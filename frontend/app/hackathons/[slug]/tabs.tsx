@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 
 import { Measure } from "../../components/primitives";
@@ -80,6 +80,8 @@ function One({ tab, chosen, count }: { tab: Tab; chosen: boolean; count: number 
         </span>
       )}
 
+      <Pending />
+
       {chosen && (
         <motion.span
           aria-hidden
@@ -92,4 +94,20 @@ function One({ tab, chosen, count }: { tab: Tab; chosen: boolean; count: number 
       )}
     </Link>
   );
+}
+
+/**
+ * A faint rule under a tab that has been pressed and is still loading.
+ *
+ * Each tab is rendered on the server, so a press is a round trip, and with
+ * nothing on screen to answer it a slow one read as a click that missed.
+ * Pressing again then queued a second navigation behind the first. This says
+ * the press landed the moment it lands, and goes when the tab arrives.
+ */
+function Pending() {
+  const { pending } = useLinkStatus();
+
+  return pending ? (
+    <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 animate-pulse bg-ink/40" />
+  ) : null;
 }
