@@ -234,6 +234,16 @@ export async function contributionsOf(contractId: string): Promise<Contribution[
 async function sponsorship(contractId: string, index: number): Promise<Contribution | null> {
   const raw = await ask(contractId, "sponsorship", [await arg.u32(index)]);
 
+  return contributionFrom(raw);
+}
+
+/**
+ * One contribution as the contract returned it, decoded.
+ *
+ * Exported for `lib/cached-chain.ts`, which reads the same record from the
+ * cache and has to decode it the same way.
+ */
+export function contributionFrom(raw: unknown): Contribution | null {
   if (raw === null || typeof raw !== "object") {
     return null;
   }

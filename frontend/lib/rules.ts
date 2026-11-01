@@ -218,6 +218,21 @@ export async function rulesFor(contractId: string): Promise<Rules | null> {
     ask("state").catch(() => null),
   ]);
 
+  return rulesFrom(constitution, state);
+}
+
+/**
+ * The rules from the two answers `rulesFor` asks the contract for.
+ *
+ * Apart from the asking so the server can answer from its cache instead (see
+ * `lib/cached-chain.ts`) and still read the document exactly the way the
+ * browser does. Two decoders for one document would be two places for the
+ * extended schedule to be forgotten.
+ */
+export function rulesFrom(
+  constitution: Record<string, unknown> | null,
+  state: Record<string, unknown> | null,
+): Rules | null {
   if (constitution === null) {
     /* Absent rather than a default. A hackathon whose contract could not be
        reached has unknown rules, and every surface built on this says so

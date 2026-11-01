@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 
-import { CONSTITUTION_VERSION, rulesFor, type Rules } from "./rules";
+import { cachedRulesFor } from "./cached-chain";
+import { CONSTITUTION_VERSION, type Rules } from "./rules";
 
 /**
  * Reading a hackathon, the way an observer reads one.
@@ -212,7 +213,7 @@ export async function listHackathons(filter: Filter = {}): Promise<HackathonSumm
       card rather than losing it. A slow node should cost a number, not a row.
     */
     const rules = await Promise.all(
-      batch.map((summary) => rulesOf(summary.contract_id).catch(() => null)),
+      batch.map((summary) => rulesOf(summary.contract_id, summary.phase).catch(() => null)),
     );
 
     batch.forEach((summary, index) => {
@@ -458,6 +459,7 @@ function standing(hackathon: HackathonSummary): number {
  */
 async function rulesOf(
   contractId: string,
+  phase: number | null,
 ): Promise<{
   version: number;
   prize: bigint;
@@ -466,7 +468,7 @@ async function rulesOf(
   registrationClosesAt: number;
   asset: string | null;
 } | null> {
-  const rules = await rulesFor(contractId);
+  const rules = await cachedRulesFor(contractId, phase);
 
   return rules === null
     ? null
@@ -508,17 +510,21 @@ export async function findHackathon(slug: string): Promise<HackathonDetail | nul
 
   const contractId = String((written as Record<string, unknown>)["contract_id"]);
 
-  /* Both at once. The indexer's row and the contract's own document are
-     independent reads and a page needs both before it can render anything, so
-     making them wait for each other costs a round trip for nothing. */
-  const [{ data: chain }, rules] = await Promise.all([
-    db
-      .from("hackathon_state")
-      .select("phase, visibility, organizer, constitution_hash, prize_asset, vault_id")
-      .eq("contract_id", contractId)
-      .maybeSingle(),
-    rulesFor(contractId),
-  ]);
+  /* The indexer's row first, because its phase is what says whether the
+     contract's document is locked and so safe to answer from the cache. The
+     database answers in a few hundred milliseconds and the node, uncached,
+     in up to seven seconds, so waiting on the first to skip the second is the
+     cheap order. */
+  const { data: chain } = await db
+    .from("hackathon_state")
+    .select("phase, visibility, organizer, constitution_hash, prize_asset, vault_id")
+    .eq("contract_id", contractId)
+    .maybeSingle();
+
+  const rules = await cachedRulesFor(
+    contractId,
+    chain === null || chain === undefined ? null : Number(chain["phase"]),
+  );
 
   /* Not found rather than shown, so a hackathon dropped from the listing is not
      still reachable by typing its address. Absent rules are a node that could

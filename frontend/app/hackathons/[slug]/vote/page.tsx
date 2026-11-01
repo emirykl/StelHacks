@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 
 import { findHackathon } from "../../../../lib/chain";
 import { cardsOf } from "../../../../lib/project";
-import { rulesFor } from "../../../../lib/rules";
 import { entriesOf } from "../../../../lib/submissions";
 import { Ballot } from "./ballot";
 
@@ -31,10 +30,12 @@ export default async function Vote({ params }: PageProps<"/hackathons/[slug]/vot
     notFound();
   }
 
-  const [entries, cards, rules] = await Promise.all([
+  /* The rules came with the hackathon. Asking the contract for them a second
+     time was a second wait on the node for the same document. */
+  const rules = hackathon.rules;
+  const [entries, cards] = await Promise.all([
     entriesOf(hackathon.contract_id, false),
     cardsOf(hackathon.contract_id),
-    rulesFor(hackathon.contract_id),
   ]);
 
   /* A project struck out in screening is not in the running, and a point placed

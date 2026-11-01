@@ -6,7 +6,8 @@ import { prizeLabel, units, worthOf } from "../../../lib/money";
 import { Sponsor } from "./sponsor";
 import { TokenMark } from "../../components/token";
 import { backersOf } from "../../../lib/backers";
-import { canSponsor, contributionsOf, positionsOf, type Position } from "../../../lib/sponsor";
+import { cachedContributionsOf, cachedPositionsOf } from "../../../lib/cached-chain";
+import { canSponsor, type Position } from "../../../lib/sponsor";
 import { codeFor } from "../../../lib/prizes";
 import { titleOf } from "../../../lib/words";
 import type { HackathonDetail } from "../../../lib/chain";
@@ -48,7 +49,7 @@ export async function Details({ hackathon }: { hackathon: HackathonDetail }) {
      showing two different figures for the same prize, and the frozen one was on
      the table everybody reads. */
   const positions =
-    rules === null ? [] : await positionsOf(hackathon.contract_id, rules);
+    rules === null ? [] : await cachedPositionsOf(hackathon.contract_id, rules);
 
   const parts: Part[] = [
     { id: "introduction", title: "Introduction", when: hackathon.description !== null },
@@ -95,7 +96,7 @@ export async function Details({ hackathon }: { hackathon: HackathonDetail }) {
                         rules={rules}
                         phase={hackathon.phase}
                         positions={positions}
-                        contributions={await contributionsOf(hackathon.contract_id)}
+                        contributions={await cachedContributionsOf(hackathon.contract_id)}
                         backers={await backersOf(hackathon.contract_id)}
                         code={codeOf(hackathon.asset)}
                       />

@@ -3,7 +3,7 @@ import Link from "next/link";
 import styles from "./hackathon-card.module.css";
 import { TokenMark } from "./token";
 import { prizeLabel, worthOf } from "../../lib/money";
-import { contributionsOf } from "../../lib/sponsor";
+import { cachedContributionsOf } from "../../lib/cached-chain";
 import type { HackathonSummary } from "../../lib/chain";
 import { howLong } from "../../lib/schedule";
 
@@ -40,7 +40,7 @@ export async function HackathonCard({
   const contributions =
     hackathon.prize === null
       ? []
-      : await contributionsOf(hackathon.contract_id).catch(() => []);
+      : await cachedContributionsOf(hackathon.contract_id).catch(() => []);
   const currentPrize =
     hackathon.prize === null
       ? null
