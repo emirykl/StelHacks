@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 
 import { cachedRulesFor } from "./cached-chain";
+import { phaseOf, runningOf } from "./running";
 import { CONSTITUTION_VERSION, type Rules } from "./rules";
 
 /**
@@ -212,9 +213,19 @@ export async function listHackathons(filter: Filter = {}): Promise<HackathonSumm
       All of them at once, and a hackathon whose prize cannot be read keeps its
       card rather than losing it. A slow node should cost a number, not a row.
     */
-    const rules = await Promise.all(
-      batch.map((summary) => rulesOf(summary.contract_id, summary.phase).catch(() => null)),
-    );
+    const [rules, phases] = await Promise.all([
+      Promise.all(
+        batch.map((summary) => rulesOf(summary.contract_id, summary.phase).catch(() => null)),
+      ),
+      /* The contract's own phase for any hackathon the indexer has not reached.
+         Without it a freshly opened event drew as "Soon" with no way in, while
+         the chain had been taking registrations for an hour. */
+      Promise.all(
+        batch.map((summary) =>
+          summary.phase === null ? phaseOf(summary.contract_id) : Promise.resolve(summary.phase),
+        ),
+      ),
+    ]);
 
     batch.forEach((summary, index) => {
       const document = rules[index];
@@ -235,6 +246,7 @@ export async function listHackathons(filter: Filter = {}): Promise<HackathonSumm
 
       cards.push({
         ...summary,
+        phase: phases[index] ?? null,
         prize: document?.prize ?? null,
         closesAt: document?.closesAt ?? null,
         registrationOpensAt: document?.registrationOpensAt ?? null,
@@ -515,11 +527,24 @@ export async function findHackathon(slug: string): Promise<HackathonDetail | nul
      database answers in a few hundred milliseconds and the node, uncached,
      in up to seven seconds, so waiting on the first to skip the second is the
      cheap order. */
-  const { data: chain } = await db
+  const { data: indexed } = await db
     .from("hackathon_state")
     .select("phase, visibility, organizer, constitution_hash, prize_asset, vault_id")
     .eq("contract_id", contractId)
     .maybeSingle();
+
+  /* The contract itself when the indexer has no row. A hackathon opened while
+     the indexer was down drew as "Not published yet" with an empty "Taking
+     part" box: no Register button for anybody, no Manage button for its
+     organizer, on an event the chain was already taking registrations for. */
+  const chain: Record<string, unknown> | null =
+    indexed ?? (await runningOf(contractId).then(
+      (read) =>
+        read.phase === null
+          ? null
+          : { phase: read.phase, organizer: read.organizer, vault_id: read.vault },
+      () => null,
+    ));
 
   const rules = await cachedRulesFor(
     contractId,
