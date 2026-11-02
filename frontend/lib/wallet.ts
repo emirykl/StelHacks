@@ -49,7 +49,7 @@ async function kit() {
        one line. */
     StellarWalletsKit.init({
       modules: [
-        new FreighterModule(),
+        varial(new FreighterModule()),
         new xBullModule(),
         new LobstrModule(),
         new AlbedoModule(),
@@ -64,6 +64,26 @@ async function kit() {
   }
 
   return StellarWalletsKit;
+}
+
+/**
+ * Freighter was renamed Varial in October 2026, and the kit still says
+ * Freighter. Showing the old name beside an extension that now calls itself
+ * something else makes people wonder whether they have the right one.
+ *
+ * Only the label, the link and the mark change. The id stays "freighter"
+ * because the kit keys its connection on it and the extension still answers
+ * the same API. The icon is served from here for the same reason as the
+ * others: no third party fetch on every page.
+ */
+function varial<T extends { productName: string; productUrl: string; productIcon: string }>(
+  module: T,
+): T {
+  module.productName = "Varial";
+  module.productUrl = "https://varialwallet.com";
+  module.productIcon = "/wallets/varial.png";
+
+  return module;
 }
 
 /**

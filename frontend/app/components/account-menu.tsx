@@ -494,10 +494,18 @@ function Figure() {
  * creit.tech. That URL would make the header fetch an image from a third party
  * on every page a connected person opens, and tell them about it each time.
  */
-const drawn = new Set(["freighter", "albedo", "xbull", "lobstr"]);
+const drawn: Record<string, string> = {
+  /* Freighter is Varial now; the kit still calls it by the old id. */
+  freighter: "varial",
+  albedo: "albedo",
+  xbull: "xbull",
+  lobstr: "lobstr",
+};
 
 function Icon({ id, name }: { id: string; name: string }) {
-  if (!drawn.has(id)) {
+  const file = drawn[id];
+
+  if (file === undefined) {
     /* A wallet added later has no file here yet. A dot keeps the pill the same
        shape rather than collapsing it. */
     return <span aria-hidden className="size-4 rounded-full bg-ink-faint" />;
@@ -505,8 +513,8 @@ function Icon({ id, name }: { id: string; name: string }) {
 
   return (
     <img
-      src={`/wallets/${id}.png`}
-      alt={name}
+      src={`/wallets/${file}.png`}
+      alt={name === "Freighter" ? "Varial" : name}
       width={16}
       height={16}
       className="size-4 rounded-[0.2rem]"
