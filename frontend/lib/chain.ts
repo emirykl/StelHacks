@@ -171,12 +171,14 @@ export async function listHackathons(filter: Filter = {}): Promise<HackathonSumm
     .map((row) => merge(row, byContract.get(String(row.contract_id)) ?? {}));
 
   /*
-    Narrowed and ordered before the chain is asked anything, so a filtered page
-    pays for the cards it shows rather than for every hackathon that exists.
+    Narrowed before the chain is asked anything, so a filtered page pays for
+    the cards it shows rather than for every hackathon that exists.
+
+    Newest first, as the query returned them. Grouping running events above
+    the rest put a hackathon created a minute ago below ones that finished
+    weeks earlier; the stage filter is there for anybody who wants one group.
   */
-  const candidates = all
-    .filter((hackathon) => matches(hackathon, filter))
-    .sort((a, b) => standing(a) - standing(b));
+  const candidates = all.filter((hackathon) => matches(hackathon, filter));
 
   /*
     Read a page at a time until a page's worth survives.
@@ -442,14 +444,7 @@ export async function countHackathons(filter: Filter = {}): Promise<number> {
   ).length;
 }
 
-/**
- * The order a reader wants, which is not the order they were created in.
- *
- * What is running comes first, because that is the only group anybody can still
- * join. Then what has not opened yet, which is worth watching. Finished events
- * come last and are kept rather than hidden: a platform that shows only live
- * hackathons is a platform with no record, and the record is the product.
- */
+/** Which stage filter a hackathon falls under: running, not open yet, finished. */
 function standing(hackathon: HackathonSummary): number {
   if (hackathon.phase === null) {
     return 1;
