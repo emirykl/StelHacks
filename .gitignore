@@ -30,6 +30,7 @@ yarn-error.log*
 docs/roadmap.md
 docs/pitch-assets/
 project-summary.txt
+scf.txt
 
 # Editors and OS
 .DS_Store
