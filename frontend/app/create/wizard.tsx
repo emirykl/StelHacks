@@ -1852,15 +1852,6 @@ interface Dates {
 }
 
 /**
- * A month long event starting next week, which is what most of them are.
- *
- * Opening in the morning and every deadline in the evening, because that is
- * when events actually run and a default of one minute to midnight is a time
- * nobody chose. Computed lazily rather than at module load, and safe from a
- * hydration mismatch because the form does not render until the wallet has been
- * checked on the client.
- */
-/**
  * The waits an organizer may put between the ranking and the first payment.
  *
  * A short list rather than a free number of seconds. The choice is about how
@@ -1926,21 +1917,28 @@ const SETTLEMENT_DELAYS = [
   { seconds: 3 * 86_400, label: "Three days after the ranking" },
 ] as const;
 
+/**
+ * Every moment starts at the present minute, for the organizer to move.
+ *
+ * Suggested dates were tried twice, a month out and then a fortnight, and both
+ * times they were the first thing everybody had to throw away: nobody's event
+ * happens to fall where a default guessed. Starting from now puts the picker on
+ * today, which is the closest any guess gets, and the order check below says
+ * what still has to move before the form will seal.
+ *
+ * Computed lazily rather than at module load, and safe from a hydration
+ * mismatch because the form does not render until the wallet has been checked
+ * on the client.
+ */
 function defaultDates(): Dates {
-  const day = 86_400_000;
-  const from = Date.now();
+  const now = momentAt(Math.floor(Date.now() / 1000));
 
-  /* Under a fortnight from here to the result, because that is the shape of
-     almost every hackathon somebody comes here to run. The first draft of this
-     opened in a week and finished in six, which is a conference season rather
-     than a hackathon and meant the suggested dates were the first thing
-     everybody had to throw away. */
   return {
-    opens: momentOf(from + 2 * day, 9, 0),
-    registrationCloses: momentOf(from + 7 * day, 23, 59),
-    submissionCloses: momentOf(from + 9 * day, 18, 0),
-    screeningCloses: momentOf(from + 10 * day, 18, 0),
-    judgingCloses: momentOf(from + 12 * day, 18, 0),
+    opens: now,
+    registrationCloses: now,
+    submissionCloses: now,
+    screeningCloses: now,
+    judgingCloses: now,
   };
 }
 
