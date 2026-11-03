@@ -12,6 +12,7 @@ import { deploy, send, type Sent } from "../../lib/send";
 import { PRIZE_ASSETS } from "../../lib/money";
 import { feeBpsForPrize } from "../../lib/organizing";
 import { proveAddressHex } from "../../lib/wallet";
+import { isAccountAddress } from "../../lib/address";
 import { rulesFor } from "../../lib/rules";
 import { symbolOf, titleOf } from "../../lib/words";
 import {
@@ -587,7 +588,7 @@ export function Wizard({
     priced.every(complete) &&
     /* A crowd decided event asks for no judges, so there is nothing here to
        wait for: the organizer's own address stands in below. */
-    (communityBps === WEIGHT_TOTAL_BPS || judges.some((judge) => judge.length === 56));
+    (communityBps === WEIGHT_TOTAL_BPS || judges.some(isAccountAddress));
 
   async function create() {
     /* The fee is checked here as well as in `ready`, because this is the guard
@@ -617,7 +618,7 @@ export function Wizard({
          is still honoured, so changing your mind twice loses nothing. */
       judges: (() => {
         const named = judges
-          .filter((judge) => judge.length === 56)
+          .filter(isAccountAddress)
           .map((address) => ({ address, tracks: [] }));
 
         return named.length > 0 ? named : [{ address: wallet.address, tracks: [] }];
@@ -1113,6 +1114,7 @@ export function Wizard({
                   onChange={(next) => setJudges(judges.map((j, i) => (i === index ? next : j)))}
                   placeholder="G…"
                   mono
+                  valid={judge.trim().length === 0 ? null : isAccountAddress(judge.trim())}
                 />
               </div>
 
@@ -1756,12 +1758,15 @@ function Field({
   onChange,
   placeholder,
   mono = false,
+  valid = null,
 }: {
   label: string;
   value: string;
   onChange: (next: string) => void;
   placeholder: string;
   mono?: boolean;
+  /** Whether what was typed checks out. Null says nothing, for an empty field. */
+  valid?: boolean | null;
 }) {
   return (
     <label className="grid gap-2">
@@ -1776,14 +1781,36 @@ function Field({
           "StellarTürkiye" and the field looks broken rather than strict. What
           gets saved is trimmed at submit, which is where it belongs: a value is
           tidied when it is committed, not while somebody is still typing it. */}
-      <input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        className={`h-12 rounded-[0.625rem] bg-paper px-4 text-[1.0625rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink ${
-          mono ? "tabular text-[0.9375rem]" : ""
-        }`}
-      />
+      <span className="relative">
+        <input
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          aria-invalid={valid === false}
+          className={`h-12 w-full rounded-[0.625rem] bg-paper px-4 text-[1.0625rem] text-ink ring-1 ring-inset outline-none transition-shadow duration-150 ease-settle focus:ring-2 ${
+            valid === true
+              ? "pr-12 ring-verified focus:ring-verified"
+              : valid === false
+                ? "pr-12 ring-broken focus:ring-broken"
+                : "ring-rule focus:ring-ink"
+          } ${mono ? "tabular text-[0.9375rem]" : ""}`}
+        />
+
+        {valid === true && (
+          <span
+            aria-label="Valid address"
+            className="absolute right-3.5 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full bg-verified text-paper"
+          >
+            <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3.5 8.5l3 3 6-7" />
+            </svg>
+          </span>
+        )}
+      </span>
+
+      {valid === false && (
+        <span className="text-[0.875rem] text-broken">This is not a valid Stellar address.</span>
+      )}
     </label>
   );
 }
