@@ -395,6 +395,7 @@ export function Wizard({
   */
   const kept = `stelhacks.create.draft.${userId}`;
   const [restored, setRestored] = useState(editing !== null);
+  const [pending, setPending] = useState<Partial<Kept> | null>(null);
 
   useEffect(() => {
     if (editing !== null) {
@@ -407,57 +408,21 @@ export function Wizard({
       if (held !== null) {
         const was = JSON.parse(held) as Partial<Kept>;
 
-        /* Every field checked on the way in. This came from disk, which means
-           it could be a draft written by an older build of this form, and a
-           shape that no longer matches must read as no draft rather than as a
-           form that throws while somebody is looking at it. */
-        text(was.asset, setAsset);
-        text(was.name, setName);
-        text(was.tagline, setTagline);
-        text(was.location, setLocation);
-        text(was.tags, setTags);
-        text(was.logo, setLogo);
-        text(was.banner, setBanner);
+        /* Offered rather than loaded. Somebody who comes back to start a
+           second hackathon should not find the first one's leftovers already
+           typed in, and somebody whose wallet prompt failed halfway should be
+           able to pick up where they were. Saving waits until they choose, or
+           the empty form would overwrite the draft it is offering. */
+        const typed =
+          (typeof was.name === "string" && was.name.trim().length > 0) ||
+          (typeof was.tagline === "string" && was.tagline.trim().length > 0) ||
+          (Array.isArray(was.tracks) &&
+            was.tracks.some((track) => typeof track?.id === "string" && track.id.trim().length > 0));
 
-        if (Array.isArray(was.tracks) && was.tracks.length > 0) {
-          setTracks(was.tracks);
-        }
-
-        if (Array.isArray(was.judges) && was.judges.length > 0) {
-          setJudges(was.judges);
-        }
-
-        /* Order only. A draft left on this machine overnight has an opening
-           moment in the past through no fault of its own, and throwing it away
-           for that would lose everything else somebody typed. */
-        if (was.dates !== undefined && disordered(was.dates, false) === null) {
-          setDates(was.dates);
-        }
-
-        if (typeof was.settlementDelay === "number") {
-          setSettlementDelay(was.settlementDelay);
-        }
-
-        const kept = was.allowance;
-
-        if (typeof kept === "number" && EXTENSION_ALLOWANCES[kept] !== undefined) {
-          setAllowance(kept);
-        }
-
-        if (was.requires !== undefined) {
-          setRequires(was.requires);
-        }
-
-        if (typeof was.openRegistration === "boolean") {
-          setOpenRegistration(was.openRegistration);
-        }
-
-        if (typeof was.communityBps === "number") {
-          setCommunityBps(was.communityBps);
-        }
-
-        if (typeof was.visibility === "number") {
-          setVisibility(asVisibility(was.visibility));
+        /* A draft holding only the defaults is not worth asking about. */
+        if (typed) {
+          setPending(was);
+          return;
         }
       }
     } catch {
@@ -467,6 +432,75 @@ export function Wizard({
 
     setRestored(true);
   }, [editing, kept]);
+
+  function resume(was: Partial<Kept>) {
+    /* Every field checked on the way in. This came from disk, which means
+       it could be a draft written by an older build of this form, and a
+       shape that no longer matches must read as no draft rather than as a
+       form that throws while somebody is looking at it. */
+    text(was.asset, setAsset);
+    text(was.name, setName);
+    text(was.tagline, setTagline);
+    text(was.location, setLocation);
+    text(was.tags, setTags);
+    text(was.logo, setLogo);
+    text(was.banner, setBanner);
+
+    if (Array.isArray(was.tracks) && was.tracks.length > 0) {
+      setTracks(was.tracks);
+    }
+
+    if (Array.isArray(was.judges) && was.judges.length > 0) {
+      setJudges(was.judges);
+    }
+
+    /* Order only. A draft left on this machine overnight has an opening
+       moment in the past through no fault of its own, and throwing it away
+       for that would lose everything else somebody typed. */
+    if (was.dates !== undefined && disordered(was.dates, false) === null) {
+      setDates(was.dates);
+    }
+
+    if (typeof was.settlementDelay === "number") {
+      setSettlementDelay(was.settlementDelay);
+    }
+
+    const kept = was.allowance;
+
+    if (typeof kept === "number" && EXTENSION_ALLOWANCES[kept] !== undefined) {
+      setAllowance(kept);
+    }
+
+    if (was.requires !== undefined) {
+      setRequires(was.requires);
+    }
+
+    if (typeof was.openRegistration === "boolean") {
+      setOpenRegistration(was.openRegistration);
+    }
+
+    if (typeof was.communityBps === "number") {
+      setCommunityBps(was.communityBps);
+    }
+
+    if (typeof was.visibility === "number") {
+      setVisibility(asVisibility(was.visibility));
+    }
+
+    setPending(null);
+    setRestored(true);
+  }
+
+  function discard() {
+    try {
+      window.localStorage.removeItem(kept);
+    } catch {
+      /* Nothing to remove, or storage refused. Starting fresh works either way. */
+    }
+
+    setPending(null);
+    setRestored(true);
+  }
 
   useEffect(() => {
     /* Not before the restore has run, or the first render would write the empty
@@ -495,6 +529,7 @@ export function Wizard({
           tags,
           logo,
           banner,
+          savedAt: Date.now(),
         } satisfies Kept),
       );
     } catch {
@@ -808,6 +843,39 @@ export function Wizard({
 
   return (
     <div className="space-y-6">
+      {pending !== null && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-[1.25rem] bg-signal/20 p-6 ring-1 ring-inset ring-signal-deep sm:px-8">
+          <div className="grid gap-1">
+            <p className="text-[1.125rem] font-semibold text-ink">You have an unfinished draft</p>
+
+            <p className="text-[0.9375rem] text-ink-soft">
+              {typeof pending.name === "string" && pending.name.trim().length > 0
+                ? pending.name.trim()
+                : "Untitled hackathon"}
+              {typeof pending.savedAt === "number" &&
+                `, last saved ${new Date(pending.savedAt).toLocaleString(undefined, {
+                  day: "numeric",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}`}
+            </p>
+          </div>
+
+          <div className="flex gap-2">
+            <Button onClick={() => resume(pending)}>Continue draft</Button>
+
+            <button
+              type="button"
+              onClick={discard}
+              className="h-11 rounded-full px-5 text-[0.9375rem] text-ink ring-1 ring-inset ring-rule-strong transition-colors duration-150 ease-settle hover:bg-paper"
+            >
+              Start new
+            </button>
+          </div>
+        </div>
+      )}
+
       <Section index={1} title="What it is">
         <Grid>
           <Field
@@ -2024,6 +2092,8 @@ interface Kept {
   tags: string;
   logo: string;
   banner: string;
+  /** When this was last written, so the offer to resume can say how old it is. */
+  savedAt: number;
 }
 
 /** Unknown or older draft values fail closed rather than opening a gallery. */
