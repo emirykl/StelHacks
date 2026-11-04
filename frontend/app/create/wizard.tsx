@@ -1377,13 +1377,13 @@ export function Wizard({
                 the sentence under each one, so the card read as six lines of
                 explanation with figures beside them rather than three things
                 being told to you. */}
-            <p className="label text-[1.0625rem] text-night-ink">Total prize</p>
+            <p className="text-[1.375rem] font-semibold text-night-ink">Total reward prize</p>
 
             {/* Said, because the figure is a sum of things typed far apart. A
                 number this size with a bare label reads as one prize rather
                 than as every place in every track added together. */}
-            <p className="mt-1 text-[0.875rem] text-night-ink-soft">
-              Every place in every track, added up
+            <p className="mt-1 text-[1rem] text-night-ink-soft">
+              All prizes across every track
             </p>
           </div>
 
@@ -1394,7 +1394,7 @@ export function Wizard({
             otherwise indistinguishable from a line somebody forgot to look
             for. */}
         <div className="mt-5 flex flex-wrap items-baseline justify-between gap-4 border-t border-night-rule pt-5">
-          <p className="label text-[1.0625rem] text-night-ink">
+          <p className="text-[1.25rem] font-semibold text-night-ink">
             Platform fee {(feeBps / 100).toFixed(feeBps % 100 === 0 ? 0 : 2)}%
           </p>
 
@@ -1403,10 +1403,10 @@ export function Wizard({
 
         <div className="mt-4 flex flex-wrap items-baseline justify-between gap-4 border-t border-night-rule pt-4">
           <div>
-            <p className="label text-[1.0625rem] text-night-ink">You deposit</p>
+            <p className="text-[1.375rem] font-semibold text-night-ink">Your deposit</p>
 
-            <p className="mt-1 text-[0.875rem] text-night-ink-soft">
-              What the vault has to hold before the event can open
+            <p className="mt-1 text-[1rem] text-night-ink-soft">
+              The prize amount you transfer to the contract
             </p>
           </div>
 
