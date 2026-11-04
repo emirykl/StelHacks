@@ -436,7 +436,7 @@ function Remaining({
   const waiting = opensAt !== null && opensAt > now;
 
   if (waiting) {
-    return <>{`sign-ups in ${howLong(opensAt - now)}`}</>;
+    return <>{`registration opens in ${howLong(opensAt - now)}`}</>;
   }
 
   /* The clock the reader is on. Somebody who can still sign up is deciding

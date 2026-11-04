@@ -455,12 +455,16 @@ export interface Window {
 export function windowsOf(rules: Rules, now = Math.floor(Date.now() / 1000)): Window[] {
   const { schedule } = rules;
 
+  /* The start is a row of its own. Folded into the registration window it was
+     invisible until it had passed, and the one question somebody arriving
+     early has is when they can get in. */
   const spans: [string, number, number | null][] = [
-    ["Registration ends", schedule.registrationOpens, schedule.registrationCloses],
-    ["Submissions end", schedule.submissionOpens, schedule.submissionCloses],
-    ["Entry check ends", schedule.screeningCloses, null],
+    ["Hackathon starts", schedule.registrationOpens, null],
+    ["Registration closes", schedule.registrationOpens, schedule.registrationCloses],
+    ["Submissions close", schedule.submissionOpens, schedule.submissionCloses],
+    ["Eligibility review ends", schedule.screeningCloses, null],
     ...(rules.communityBps > 0
-      ? ([["Community vote ends", schedule.communityVoteOpens, schedule.communityVoteCloses]] as [
+      ? ([["Community vote closes", schedule.communityVoteOpens, schedule.communityVoteCloses]] as [
           string,
           number,
           number | null,

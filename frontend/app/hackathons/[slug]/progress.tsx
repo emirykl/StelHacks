@@ -36,7 +36,7 @@ const WALK = [2, 3, 4, 5, 6, 7, 8] as const;
 /** What each stage is called to somebody who does not read the contract. */
 const SPOKEN: Record<number, string> = {
   2: "Open",
-  3: "Entry check",
+  3: "Eligibility review",
   4: "Judging",
   5: "Reveal",
   6: "Ranking",

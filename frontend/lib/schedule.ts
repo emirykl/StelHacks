@@ -46,9 +46,9 @@ export function howLong(seconds: number): string {
 
 /** The contract's own numbering, which is what `extend_deadline` takes. */
 export const DEADLINES = [
-  { at: 0, name: "Sign-ups close", field: "registration_closes_at" },
+  { at: 0, name: "Registration closes", field: "registration_closes_at" },
   { at: 1, name: "Build deadline", field: "submission_closes_at" },
-  { at: 2, name: "Entry check ends", field: "screening_closes_at" },
+  { at: 2, name: "Eligibility review ends", field: "screening_closes_at" },
   { at: 3, name: "Judging ends", field: "judging_closes_at" },
   { at: 4, name: "Community vote closes", field: "community_vote_closes_at" },
   /* The one opening a schedule may move. Everything else that opens decides who

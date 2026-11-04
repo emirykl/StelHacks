@@ -17,9 +17,9 @@ const DAY = 24 * HOUR;
 /** A running hackathon, with the vote enabled and nothing passed yet. */
 function schedule(): Moveable[] {
   return [
-    { at: 0, name: "Sign-ups close", moment: 10 * DAY, timesMoved: 0, secondsAdded: 0 },
+    { at: 0, name: "Registration closes", moment: 10 * DAY, timesMoved: 0, secondsAdded: 0 },
     { at: 1, name: "Build deadline", moment: 12 * DAY, timesMoved: 0, secondsAdded: 0 },
-    { at: 2, name: "Entry check ends", moment: 14 * DAY, timesMoved: 0, secondsAdded: 0 },
+    { at: 2, name: "Eligibility review ends", moment: 14 * DAY, timesMoved: 0, secondsAdded: 0 },
     { at: 3, name: "Judging ends", moment: 18 * DAY, timesMoved: 0, secondsAdded: 0 },
     { at: 4, name: "Community vote closes", moment: 17 * DAY, timesMoved: 0, secondsAdded: 0 },
     { at: 5, name: "Community vote opens", moment: 14 * DAY, timesMoved: 0, secondsAdded: 0 },

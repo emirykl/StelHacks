@@ -39,8 +39,8 @@ export function phaseName(phase: number | null): string {
  */
 export const JOURNEY = [
   { title: "Setup", phases: [0, 1] },
-  { title: "Sign-ups", phases: [2] },
-  { title: "Entry check", phases: [3] },
+  { title: "Registration", phases: [2] },
+  { title: "Eligibility review", phases: [3] },
   { title: "Judging", phases: [4, 5] },
   { title: "Results", phases: [6] },
   { title: "Payouts", phases: [7, 8] },

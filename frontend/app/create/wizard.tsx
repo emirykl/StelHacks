@@ -1164,31 +1164,36 @@ export function Wizard({
       >
         <div className="border-t border-rule">
           <Moment
-            label="Opens"
+            label="Hackathon starts"
+            hint="Registration opens and teams can start building."
             value={dates.opens}
             onChange={(v) => setDates({ ...dates, opens: v })}
           />
 
           <Moment
             label="Registration closes"
+            hint="The last moment to register for the hackathon."
             value={dates.registrationCloses}
             onChange={(v) => setDates({ ...dates, registrationCloses: v })}
           />
 
           <Moment
             label="Submissions close"
+            hint="Projects have to be submitted by this time."
             value={dates.submissionCloses}
             onChange={(v) => setDates({ ...dates, submissionCloses: v })}
           />
 
           <Moment
-            label="Entry check ends"
+            label="Eligibility review ends"
+            hint="You check each submission against the rules and remove the ineligible ones, so judges only score valid projects. A few hours is usually enough."
             value={dates.screeningCloses}
             onChange={(v) => setDates({ ...dates, screeningCloses: v })}
           />
 
           <Moment
             label="Judging ends"
+            hint="Judges submit their scores. The ranking is calculated right after."
             value={dates.judgingCloses}
             onChange={(v) => setDates({ ...dates, judgingCloses: v })}
           />
@@ -1825,16 +1830,22 @@ function Field({
  */
 function Moment({
   label,
+  hint,
   value,
   onChange,
 }: {
   label: string;
+  /** What happens at this moment, for somebody who has not run one before. */
+  hint: string;
   value: string;
   onChange: (next: string) => void;
 }) {
   return (
     <label className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-rule py-4">
-      <span className="label text-[0.875rem] text-ink">{label}</span>
+      <span className="grid max-w-[30rem] gap-1">
+        <span className="text-[1.0625rem] font-semibold text-ink">{label}</span>
+        <span className="text-[0.9375rem] leading-snug text-ink-soft">{hint}</span>
+      </span>
 
       <input
         type="datetime-local"

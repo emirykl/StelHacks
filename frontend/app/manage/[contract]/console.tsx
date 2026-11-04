@@ -370,7 +370,7 @@ export function Console({
 
               <Fact name="Applications">{applicants === null ? "…" : applicants.length}</Fact>
 
-              <Fact name="Sign-ups close">
+              <Fact name="Registration closes">
                 <Moment at={rules.schedule.registrationCloses} />
               </Fact>
 
@@ -1065,7 +1065,7 @@ function headline(running: Running & { phase: number }, funded: boolean): string
     case 2:
       return "Applications";
     case 3:
-      return "Entry check";
+      return "Eligibility review";
     case 4:
       return "Judging";
     case 5:

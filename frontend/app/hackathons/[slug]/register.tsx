@@ -469,7 +469,7 @@ function Next({
      the window, so the button could only ever have cost a signature to be told
      so. Amber rather than grey, because this door is going to open. */
   if (opensIn !== null && (standing === null || standing.application === "none")) {
-    return <Waiting>Sign-ups open in {opensIn}</Waiting>;
+    return <Waiting>Registration opens in {opensIn}</Waiting>;
   }
 
   /* Applying is over, and nobody applied in time. Said rather than offered: the
