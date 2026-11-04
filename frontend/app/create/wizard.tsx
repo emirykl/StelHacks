@@ -1198,131 +1198,135 @@ export function Wizard({
             onChange={(v) => setDates({ ...dates, judgingCloses: v })}
           />
 
-          {/*
-            What a submission has to carry, decided here rather than assumed.
+        </div>
 
-            This was fixed in code at "a repository, and nothing else", which is
-            the common answer and was nobody's choice. It is frozen with
-            everything else, so a team reads it before they build and the
-            submission form holds them to it.
+        {outOfOrder !== null && (
+          <p className="mt-5 rounded-[0.75rem] bg-broken/10 px-4 py-3 text-[0.9375rem] leading-relaxed text-broken">
+            {outOfOrder}
+          </p>
+        )}
+      </Section>
 
-            The contract does not enforce it: `submit_project` takes one link
-            and a digest and never reads these flags. That is why they are worth
-            announcing well — screening is where a breach is acted on, and an
-            organizer striking out an entry should be pointing at a rule that
-            was on the page from the start.
-          */}
-          {/* Before what a submission carries, because it comes first in the
-              event: who is in the room, then what they hand in. */}
-          <div className="border-b border-rule py-4">
-            <p className="label text-[0.875rem] text-ink">Who gets in</p>
+      {/*
+        The doors, decided before anybody arrives: who is let in, who can read
+        what they hand in, and whether anybody else may add money. Each is a
+        card with a sentence under it, because a bare radio row left people
+        guessing what "restricted" would hide and from whom.
+      */}
+      <Section index={6} title="Participation and visibility">
+        <div className="space-y-8">
+          <Choices title="Who can join">
+            <Option
+              title="Open registration"
+              detail="Anyone who registers takes part straight away."
+              chosen={openRegistration}
+              onChoose={() => setOpenRegistration(true)}
+            />
 
-            <div className="mt-4 grid gap-1">
-              <Admission
-                label="Anybody who applies"
-                chosen={openRegistration}
-                onChoose={() => setOpenRegistration(true)}
-              />
+            <Option
+              title="Approval required"
+              detail="You review each application and approve who takes part."
+              chosen={!openRegistration}
+              onChoose={() => setOpenRegistration(false)}
+            />
+          </Choices>
 
-              <Admission
-                label="Only the people you approve"
-                chosen={!openRegistration}
-                onChoose={() => setOpenRegistration(false)}
-              />
-            </div>
-          </div>
+          <Choices title="Who can see submitted projects">
+            <Option
+              title="Public"
+              detail="Anyone can view them, no account needed."
+              chosen={visibility === 0}
+              onChoose={() => setVisibility(0)}
+            />
 
-          <div className="border-b border-rule py-4">
-            <p className="label text-[0.875rem] text-ink">Who can see submitted projects</p>
+            <Option
+              title="Participants"
+              detail="Approved participants, organizers and judges."
+              chosen={visibility === 1}
+              onChoose={() => setVisibility(1)}
+            />
 
-            <div className="mt-4 grid gap-1">
-              <Admission
-                label="Public — anyone, even without an account"
-                chosen={visibility === 0}
-                onChoose={() => setVisibility(0)}
-              />
+            <Option
+              title="Private"
+              detail="Only organizers and judges."
+              chosen={visibility === 2}
+              onChoose={() => setVisibility(2)}
+            />
+          </Choices>
 
-              <Admission
-                label="Participants — approved participants, organizers and judges"
-                chosen={visibility === 1}
-                onChoose={() => setVisibility(1)}
-              />
+          {visibilityConflictsWithVote && (
+            <p className="rounded-[0.75rem] bg-broken/10 px-4 py-3 text-[0.9375rem] leading-relaxed text-broken">
+              A community vote needs participants to see the projects. Choose
+              Public or Participants, or let the judges decide alone.
+            </p>
+          )}
 
-              <Admission
-                label="Restricted — only organizers and judges"
-                chosen={visibility === 2}
-                onChoose={() => setVisibility(2)}
-              />
-            </div>
+          <Choices title="Sponsorship">
+            <Option
+              title="Open to sponsors"
+              detail="Anyone can add funds to an existing prize."
+              chosen={sponsorship === "money"}
+              onChoose={() => setSponsorship("money")}
+            />
 
-            {visibilityConflictsWithVote && (
-              <p className="mt-3 text-[0.875rem] leading-relaxed text-broken">
-                A community vote needs participants to read the projects. Choose Public or Participants,
-                or turn the community share off.
-              </p>
-            )}
-          </div>
+            <Option
+              title="Sponsors and new tracks"
+              detail="Sponsors can add funds and propose up to two tracks of their own."
+              chosen={sponsorship === "categories"}
+              onChoose={() => setSponsorship("categories")}
+            />
 
-          {/* Beside who gets in, because it is the same kind of decision: a
-              door that is open or shut before anybody arrives and cannot be
-              touched afterwards. */}
-          <div className="border-b border-rule py-4">
-            <p className="label text-[0.875rem] text-ink">Can other people add to the prize</p>
+            <Option
+              title="Closed"
+              detail="Only the prizes you fund yourself."
+              chosen={sponsorship === "closed"}
+              onChoose={() => setSponsorship("closed")}
+            />
+          </Choices>
+        </div>
+      </Section>
 
-            <div className="mt-4 grid gap-1">
-              <Admission
-                label="Yes, anyone can add to a prize"
-                chosen={sponsorship === "money"}
-                onChoose={() => setSponsorship("money")}
-              />
+      <Section index={7} title="Submissions and payout">
+        <div className="space-y-8">
+          <div>
+            <p className="text-[1.0625rem] font-semibold text-ink">Submission requirements</p>
 
-              <Admission
-                label="Yes, and they can ask for a category of their own"
-                chosen={sponsorship === "categories"}
-                onChoose={() => setSponsorship("categories")}
-              />
+            <p className="mt-1 text-[0.9375rem] text-ink-soft">
+              What each project has to include. Teams see this before they start.
+            </p>
 
-              <Admission
-                label="No, only what you fund"
-                chosen={sponsorship === "closed"}
-                onChoose={() => setSponsorship("closed")}
-              />
-            </div>
-          </div>
-
-          <div className="border-b border-rule py-4">
-            <p className="label text-[0.875rem] text-ink">What a submission carries</p>
-
-            <div className="mt-4 grid gap-1">
-              {/* Named the way the submission form names each field. A rule
-                  under a word the team never sees leaves an organizer setting
-                  something they cannot picture. */}
+            <div className="mt-4 divide-y divide-rule rounded-[0.875rem] px-5 ring-1 ring-inset ring-rule">
+              {/* Named the way the submission form names each field. The
+                  contract never reads these flags: `submit_project` takes one
+                  link and a digest. Eligibility review is where a breach is
+                  acted on, which is why they are announced before anyone
+                  builds. */}
               <Requirement
-                label="A repository"
+                label="Repository"
                 rule={requires.repository}
                 onChange={(next) => setRequires({ ...requires, repository: next })}
               />
 
               <Requirement
-                label="A demo video"
+                label="Demo video"
                 rule={requires.demoVideo}
                 onChange={(next) => setRequires({ ...requires, demoVideo: next })}
               />
 
               <Requirement
-                label="A live site"
+                label="Live site"
                 rule={requires.liveUrl}
                 onChange={(next) => setRequires({ ...requires, liveUrl: next })}
               />
 
               <Requirement
-                label="A pitch deck"
+                label="Pitch deck"
                 rule={requires.pitchDeck}
                 onChange={(next) => setRequires({ ...requires, pitchDeck: next })}
               />
 
               <Requirement
-                label="A deployed contract"
+                label="Deployed contract"
                 rule={requires.deployedContract}
                 onChange={(next) => setRequires({ ...requires, deployedContract: next })}
               />
@@ -1332,12 +1336,17 @@ export function Wizard({
           {/* A duration rather than a moment, because it is counted from the
               ranking and nobody knows when that will be until it happens. */}
           <label className="grid gap-2">
-            <span className="label text-ink-soft">Payments open</span>
+            <span className="text-[1.0625rem] font-semibold text-ink">Payout timing</span>
+
+            <span className="text-[0.9375rem] text-ink-soft">
+              How long after the ranking the prizes are paid. A delay gives you
+              time to correct a mistake before the money leaves the contract.
+            </span>
 
             <select
               value={String(settlementDelay)}
               onChange={(event) => setSettlementDelay(Number(event.target.value))}
-              className="w-full rounded-[0.75rem] border border-rule bg-paper px-4 py-3 text-[1rem] text-ink outline-none transition-colors duration-150 ease-settle focus:border-ink"
+              className="mt-1 h-12 w-full rounded-[0.625rem] bg-paper px-4 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
             >
               {SETTLEMENT_DELAYS.map((choice) => (
                 <option key={choice.seconds} value={choice.seconds}>
@@ -1345,17 +1354,8 @@ export function Wizard({
                 </option>
               ))}
             </select>
-
-            <span className="text-[0.875rem] text-ink-faint">
-              How long after the ranking before the vault may pay. A gap gives
-              you time to catch a mistake while the money is still in the vault.
-            </span>
           </label>
         </div>
-
-        {outOfOrder !== null && (
-          <p className="mt-5 text-[0.9375rem] leading-relaxed text-broken">{outOfOrder}</p>
-        )}
       </Section>
 
       {/*
@@ -1448,7 +1448,7 @@ export function Wizard({
             {wrongNetwork !== null
               ? "Your wallet is on another network, so nothing here can be signed until you switch it."
               : collides
-                ? "Two of your tracks come down to the same name on chain. Capitals and spaces are not part of it, so \"Smart Contracts\" and \"smart contracts\" are one track — give them different words."
+                ? "Two of your tracks come down to the same name on chain. Capitals and spaces are not part of it, so \"Smart Contracts\" and \"smart contracts\" are one track. Give them different names."
                 : visibilityConflictsWithVote
                   ? "Restricted projects cannot be used with a community vote, because participants would be asked to vote on work they cannot read."
                 : "This deployment is set to charge a fee but has no collector address configured, so nothing can be created until it does."}
@@ -2329,20 +2329,32 @@ const RULES: { rule: FieldRule; label: string; chosen: string }[] = [
  * unticked one was wanted at all, so every event showed every field and the
  * two intentions were indistinguishable on the form a team filled in.
  */
+/** A titled group of option cards, side by side where there is room. */
+function Choices({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <fieldset>
+      <legend className="text-[1.0625rem] font-semibold text-ink">{title}</legend>
+
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+    </fieldset>
+  );
+}
+
 /**
- * One of the two ways into a hackathon.
+ * One answer to one of the door questions, as a card.
  *
- * A pair of rows rather than a switch, because a switch has a side that reads
- * as off and neither of these is: an event anybody may enter and an event you
- * pick the room for are two ordinary choices, and the label on a switch would
- * have to name one of them as the absence of the other.
+ * Cards rather than a switch, because a switch has a side that reads as off
+ * and none of these is: each is an ordinary choice, and each needs its
+ * sentence beside it to be told apart from the others.
  */
-function Admission({
-  label,
+function Option({
+  title,
+  detail,
   chosen,
   onChoose,
 }: {
-  label: string;
+  title: string;
+  detail: string;
   chosen: boolean;
   onChoose: () => void;
 }) {
@@ -2351,18 +2363,23 @@ function Admission({
       type="button"
       onClick={onChoose}
       aria-pressed={chosen}
-      className={`flex items-center gap-3 rounded-[0.625rem] px-3 py-2.5 text-left transition-colors duration-150 ease-settle ${
-        chosen ? "bg-paper-sunk text-ink" : "text-ink-faint hover:text-ink-soft"
+      className={`flex items-start gap-3 rounded-[0.875rem] px-4 py-4 text-left transition-colors duration-150 ease-settle ${
+        chosen
+          ? "bg-signal/15 ring-2 ring-inset ring-signal-deep"
+          : "bg-paper ring-1 ring-inset ring-rule hover:bg-paper-sunk"
       }`}
     >
       <span
         aria-hidden
-        className={`size-[0.875rem] shrink-0 rounded-full border transition-colors duration-150 ease-settle ${
-          chosen ? "border-[0.3125rem] border-ink" : "border-rule"
+        className={`mt-1 size-4 shrink-0 rounded-full border transition-colors duration-150 ease-settle ${
+          chosen ? "border-[0.3125rem] border-ink" : "border-rule-strong"
         }`}
       />
 
-      <span className="text-[1rem]">{label}</span>
+      <span className="grid gap-1">
+        <span className="text-[1rem] font-semibold text-ink">{title}</span>
+        <span className="text-[0.9375rem] leading-snug text-ink-soft">{detail}</span>
+      </span>
     </button>
   );
 }
@@ -2377,7 +2394,7 @@ function Requirement({
   onChange: (next: FieldRule) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-1.5">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
       <span className="text-[1rem] text-ink">{label}</span>
 
       <div className="flex gap-0.5 rounded-[0.625rem] bg-paper-sunk p-0.5">
