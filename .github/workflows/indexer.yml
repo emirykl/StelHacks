@@ -1,0 +1,63 @@
+name: Indexer
+
+# The indexer, without a machine that has to stay up for it.
+#
+# It was a long lived process, and while nothing ran it the site could not see
+# a hackathon's phase: a freshly opened event drew as never published with no
+# way to register. One sweep per run instead, over every hackathon in the
+# table, and the schedule is the wait between sweeps.
+#
+# Free on a public repository, where standard runners are not metered. Each
+# sweep reads a cursor and asks RPC for new events; a projection is rebuilt
+# only for a hackathon that had some, so an idle run costs Postgres almost
+# nothing.
+#
+# RPC keeps about a week of events. A gap longer than that loses whatever fell
+# out of it, which is why this cannot be something that runs only when a laptop
+# is open.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+# Two sweeps over the same contract would both advance its cursor.
+concurrency:
+  group: indexer
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: One sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            sdk/package-lock.json
+            backend/indexer/package-lock.json
+
+      - name: Build the SDK
+        run: npm ci && npm run build
+        working-directory: sdk
+
+      - name: Install
+        run: npm ci
+        working-directory: backend/indexer
+
+      - name: Sweep
+        run: npx tsx src/index.ts --once
+        working-directory: backend/indexer
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          STELLAR_RPC_URL: ${{ secrets.STELLAR_RPC_URL }}
+          STELLAR_NETWORK_PASSPHRASE: ${{ secrets.STELLAR_NETWORK_PASSPHRASE }}

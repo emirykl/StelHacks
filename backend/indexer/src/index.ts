@@ -19,6 +19,7 @@ import { apply, discard } from "./write.js";
  * pass that happened to run.
  *
  *   indexer                          follow every hackathon, forever
+ *   indexer --once                   one sweep over every hackathon, then stop
  *   indexer <contract id>            follow one, forever
  *   indexer <contract id> --once     one pass, then stop
  *   indexer <contract id> --rebuild  throw the projections away and rebuild
@@ -201,7 +202,57 @@ async function follow(only: string | undefined): Promise<never> {
   }
 }
 
+/**
+ * One sweep over every hackathon, then exit, for a scheduled runner.
+ *
+ * A runner cannot hold `follow` open, so each run starts with an empty
+ * `projected` set, and following's rule would rebuild every projection from
+ * its whole log every five minutes for nothing. Here a projection is rebuilt
+ * only when this run stored something for it, or when it has no state row at
+ * all, which is the hackathon created since the last run.
+ */
+async function sweep(): Promise<void> {
+  const contracts = await watching();
+  const { data: known } = await db.from("hackathon_state").select("contract_id");
+  const indexed = new Set((known ?? []).map((row) => String(row.contract_id)));
+
+  for (const contract of contracts) {
+    try {
+      let found = 0;
+
+      /* Until the head, so a backlog clears in one run rather than a page
+         every five minutes. The job's timeout bounds it. */
+      for (;;) {
+        found += await pass(contract);
+
+        if ((await health(contract)).lag <= NEAR_THE_HEAD) {
+          break;
+        }
+      }
+
+      if (found > 0 || !indexed.has(contract)) {
+        await reproject(contract);
+      }
+
+      console.log(`${contract}: ingested ${found}`);
+    } catch (thrown) {
+      console.error(
+        `${contract}: ${
+          fellOffTheWindow(thrown)
+            ? "stranded, its events are older than anything RPC still serves"
+            : explain(thrown)
+        }`,
+      );
+    }
+  }
+}
+
 const [contract, mode] = process.argv.slice(2);
+
+if (contract === "--once") {
+  await sweep();
+  process.exit(0);
+}
 
 /* The two maintenance modes still take one contract, because both are things
    somebody does to a particular hackathon after looking at it. Following is the
