@@ -8,6 +8,7 @@ import { TopUp } from "./top-up";
 import type { Running } from "../../../lib/running";
 import { units } from "../../../lib/money";
 import type { Rules } from "../../../lib/rules";
+import { titleOf } from "../../../lib/words";
 
 /**
  * Everything between a written hackathon and an open one, as one decision.
@@ -50,23 +51,23 @@ type StepId = "freeze" | "pot" | "money" | "open";
 const STEPS: { id: StepId; title: string; blurb: string }[] = [
   {
     id: "freeze",
-    title: "Freeze the rules",
-    blurb: "Hashed onto the chain.",
+    title: "Rules are locked",
+    blurb: "Everything above is written on chain and can no longer be edited.",
   },
   {
     id: "pot",
-    title: "Create the prize pot",
-    blurb: "No owner, no withdrawals.",
+    title: "Prize vault is created",
+    blurb: "A contract with no owner and no way to withdraw.",
   },
   {
     id: "money",
-    title: "Move the prize money in",
-    blurb: "From your wallet.",
+    title: "Prize money is deposited",
+    blurb: "The prize amount moves from your wallet into the vault.",
   },
   {
     id: "open",
-    title: "Open for sign-ups",
-    blurb: "People can join.",
+    title: "Registration opens",
+    blurb: "Participants can register from the start time you set.",
   },
 ];
 
@@ -176,28 +177,26 @@ export function Opening({
     <div className="grid gap-8">
       {rules !== null && <Reading rules={rules} running={running} code={code} />}
 
-      {/* Titled, because four greyed lines with circles beside them read as a
-          list of things to go and do rather than as what one button is about to
-          do. Numbered for the same reason. */}
-      <div>
-        <h3 className="text-[1.25rem] font-bold text-ink">What one press does</h3>
+      {/* Said as what will happen, in order, rather than as a list of chores.
+          Boxed and side by side so the four read as one sequence. */}
+      <section className="rounded-[1.25rem] bg-paper p-6 ring-1 ring-rule sm:p-8">
+        <h3 className="text-[1.25rem] font-bold text-ink">
+          When you open the hackathon
+        </h3>
 
-        <div className="mt-5 grid gap-4">
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map((step, at) => (
             <Move
               key={step.id}
               number={at + 1}
               step={step}
               standing={standingOf(step.id)}
-              /* Staggered, so the four arrive in the order they will run in.
-                 A tenth of a second apart is enough to be read as an order and
-                 short enough that the whole list is there before somebody has
-                 finished reading the heading above it. */
+              /* Staggered, so the four arrive in the order they will run in. */
               after={at * 0.09}
             />
           ))}
         </div>
-      </div>
+      </section>
 
       {/* Wrapped, because the grid around it would otherwise stretch a button
           that says one short thing across the whole column. */}
@@ -230,37 +229,37 @@ function Move({
   after: number;
 }) {
   return (
-    <div className="rise flex items-start gap-4" style={{ animationDelay: `${after}s` }}>
+    <div
+      className={`rise grid content-start gap-3 rounded-[0.875rem] p-4 ring-1 ring-inset ${
+        standing === "done"
+          ? "bg-verified/10 ring-verified/40"
+          : standing === "failed"
+            ? "bg-broken/10 ring-broken/40"
+            : "bg-paper-sunk ring-rule"
+      }`}
+      style={{ animationDelay: `${after}s` }}
+    >
       {/* The number is the marker until the move is done, and the tick replaces
-          it afterwards. Two separate things, a number and a state, would take
-          two columns to say what one shape says here. */}
+          it afterwards. */}
       <span
         aria-hidden
-        className={`tabular mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-[0.75rem] ${
+        className={`tabular grid size-8 place-items-center rounded-full text-[0.875rem] font-semibold ${
           standing === "done"
             ? "bg-verified text-paper"
             : standing === "doing"
               ? "animate-pulse bg-ink text-paper"
               : standing === "failed"
                 ? "bg-broken text-paper"
-                : "text-ink-faint ring-1 ring-inset ring-rule"
+                : "bg-signal text-signal-ink"
         }`}
       >
         {standing === "done" ? "✓" : number}
       </span>
 
-      <div className="min-w-0">
-        <p
-          className={`text-[1rem] font-bold ${
-            standing === "waiting" ? "text-ink-soft" : "text-ink"
-          }`}
-        >
-          {step.title}
-        </p>
+      <div className="grid gap-1">
+        <p className="text-[1rem] font-bold text-ink">{step.title}</p>
 
-        <p className="mt-0.5 max-w-[34rem] text-[0.9375rem] leading-relaxed text-ink-faint">
-          {step.blurb}
-        </p>
+        <p className="text-[0.9375rem] leading-snug text-ink-soft">{step.blurb}</p>
       </div>
     </div>
   );
@@ -298,71 +297,104 @@ function Reading({
         <TopUp assetContract={running.prizeAsset} needed={short} />
       )}
 
-    <section className="rounded-[1.25rem] bg-paper p-7 ring-1 ring-rule sm:p-9">
-      {/* Half a line where there were three. What an organizer needs at this
-          moment is the fact that it is permanent, not a paragraph explaining
-          permanence to them. */}
-      <h3 className="text-[1.25rem] font-bold text-ink">Check this, then freeze it</h3>
+      {/* Three boxes, each with a heading: the money, the setup, and the
+          dates in order. One grid of eight uppercase labels was too even to
+          scan, and this is the last look anybody gets before it is frozen. */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Box title="Prize" tone="signal">
+          <Line name="Total reward prize">
+            {units(rules.total)} {code}
+          </Line>
 
-      <p className="mt-2 max-w-[38rem] text-[0.9375rem] leading-relaxed text-ink-soft">
-        Only cancelling undoes it.
-      </p>
+          <Line
+            name="Your deposit"
+            note={
+              fee > BigInt(0)
+                ? `Includes ${units(fee)}${code.length > 0 ? ` ${code}` : ""} platform fee${
+                    rules.platformFeeBps > 0 ? ` (${percent(rules.platformFeeBps)})` : ""
+                  }`
+                : "The prize amount transferred to the contract"
+            }
+          >
+            {units(running.required)} {code}
+          </Line>
 
-      <dl className="mt-7 grid gap-x-10 gap-y-4 border-t border-rule pt-6 sm:grid-cols-2">
-        <Line name="Prizes">
-          {units(rules.total)} {code}
-        </Line>
+          <Line name="Payout">
+            {rules.settlementDelay === 0
+              ? "Right after the ranking"
+              : rules.settlementDelay >= 86_400
+                ? `${Math.round(rules.settlementDelay / 86_400)} day${Math.round(rules.settlementDelay / 86_400) === 1 ? "" : "s"} after the ranking`
+                : `${Math.round(rules.settlementDelay / 3_600)} hour${Math.round(rules.settlementDelay / 3_600) === 1 ? "" : "s"} after the ranking`}
+          </Line>
+        </Box>
 
-        {/* The cut is said as a rate and as an amount on its own line, because
-            they answer different questions. "750" tells an organizer what
-            leaves their wallet; "5%" tells them whether that is the deal they
-            agreed to, and a rate buried mid-sentence beside the total was being
-            read as neither. */}
-        <Line
-          name="You deposit"
-          note={
-            fee > BigInt(0)
-              ? `Prizes plus ${units(fee)}${code.length > 0 ? ` ${code}` : ""} platform fee${
-                  rules.platformFeeBps > 0 ? ` (${percent(rules.platformFeeBps)})` : ""
-                }`
-              : null
-          }
-        >
-          {units(running.required)} {code}
-        </Line>
+        <Box title="Setup" tone="plain">
+          <Line name={rules.tracks.length === 1 ? "Track" : "Tracks"}>
+            {rules.tracks.map((track) => titleOf(track.id)).join(", ")}
+          </Line>
 
-        <Line name="Categories">
-          {rules.tracks.length === 1
-            ? (rules.tracks[0]?.id ?? "One category")
-            : `${rules.tracks.length} categories`}
-        </Line>
+          <Line name="Judges">
+            {rules.judges === 1 ? "1 judge" : `${rules.judges} judges`}
+          </Line>
+        </Box>
 
-        <Line name="Judges">
-          {rules.judges === 1 ? "One judge" : `${rules.judges} judges`}
-        </Line>
+        <Box title="Schedule" tone="plain" wide>
+          <ol className="grid gap-3 sm:grid-cols-5">
+            {[
+              ["Hackathon starts", rules.schedule.registrationOpens],
+              ["Registration closes", rules.schedule.registrationCloses],
+              ["Submissions close", rules.schedule.submissionCloses],
+              ["Eligibility review ends", rules.schedule.screeningCloses],
+              ["Judging ends", rules.schedule.judgingCloses],
+            ].map(([name, at], index) => (
+              <li key={String(name)} className="grid content-start gap-1.5 rounded-[0.75rem] bg-paper-sunk p-3.5">
+                <span className="flex items-center gap-2">
+                  <span className="tabular grid size-5 place-items-center rounded-full bg-ink text-[0.6875rem] text-paper">
+                    {index + 1}
+                  </span>
+                  <span className="text-[0.875rem] font-semibold text-ink">{name}</span>
+                </span>
 
-        <Line name="Sign-ups close">
-          <Moment at={rules.schedule.registrationCloses} />
-        </Line>
-
-        <Line name="Build deadline">
-          <Moment at={rules.schedule.submissionCloses} />
-        </Line>
-
-        <Line name="Judging ends">
-          <Moment at={rules.schedule.judgingCloses} />
-        </Line>
-
-        <Line name="Payout">
-          {rules.settlementDelay === 0
-            ? "Right after ranking"
-            : rules.settlementDelay >= 86_400
-              ? `${Math.round(rules.settlementDelay / 86_400)}d after ranking`
-              : `${Math.round(rules.settlementDelay / 3_600)}h after ranking`}
-        </Line>
-      </dl>
-    </section>
+                <span className="tabular text-[1rem] text-ink">
+                  <Moment at={Number(at)} />
+                </span>
+              </li>
+            ))}
+          </ol>
+        </Box>
+      </div>
     </div>
+  );
+}
+
+/** A headed box of the summary. */
+function Box({
+  title,
+  tone,
+  wide = false,
+  children,
+}: {
+  title: string;
+  tone: "signal" | "plain";
+  wide?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      className={`overflow-hidden rounded-[1.25rem] ring-1 ${
+        tone === "signal" ? "bg-signal/10 ring-signal-deep/50" : "bg-paper ring-rule"
+      } ${wide ? "lg:col-span-2" : ""}`}
+    >
+      <h3
+        className={`px-6 py-3.5 text-[1.0625rem] font-bold ${
+          tone === "signal" ? "bg-signal text-signal-ink" : "bg-paper-sunk text-ink"
+        }`}
+      >
+        {title}
+      </h3>
+
+      <div className="grid gap-4 p-6">{children}</div>
+    </section>
   );
 }
 
@@ -377,25 +409,23 @@ function Line({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid gap-1">
+    <dl className="grid gap-1">
       {/* Spelled out rather than reaching for `.label`, because this one is
           bigger and heavier than a label anywhere else on the site: it is
           naming a term that is about to become permanent, and it has to be
           scannable by somebody checking eight of them one last time. */}
-      <dt className="text-[0.875rem] font-bold tracking-[0.045em] text-ink-soft uppercase">
-        {name}
-      </dt>
+      <dt className="text-[0.9375rem] font-bold text-ink">{name}</dt>
       {/* The note lives inside the `dd` rather than beside it: a `dl` may hold
           only terms and descriptions, and the breakdown is part of the figure
           it sits under. */}
-      <dd className="text-[1.0625rem] text-ink">
+      <dd className="text-[1.125rem] text-ink">
         {children}
 
         {note !== undefined && note !== null && (
           <span className="mt-0.5 block text-[0.875rem] text-ink-faint">{note}</span>
         )}
       </dd>
-    </div>
+    </dl>
   );
 }
 
