@@ -100,6 +100,7 @@ export async function Masthead({ hackathon }: { hackathon: HackathonDetail }) {
 
             <Panel label="Timeline · UTC">
               <Countdown
+                opensAt={hackathon.rules?.schedule.registrationOpens ?? null}
                 closesAt={hackathon.closesAt}
                 registrationClosesAt={hackathon.rules?.schedule.registrationCloses ?? null}
                 phase={hackathon.phase}
@@ -251,10 +252,13 @@ function Panel({
  * page re-render forever for a number nobody watches change.
  */
 function Countdown({
+  opensAt,
   closesAt,
   registrationClosesAt,
   phase,
 }: {
+  /** When registration opens. Until then that is the only clock that matters. */
+  opensAt: number | null;
   closesAt: number | null;
   /** When signing up stops, which closes before the build deadline does. */
   registrationClosesAt: number | null;
@@ -276,6 +280,14 @@ function Countdown({
     clock. Once that has gone, the people left are the ones already in, and
     theirs is the build deadline.
   */
+  if (!finished && opensAt !== null && opensAt > now) {
+    return (
+      <p className="bg-signal px-3 py-2 text-[1rem] font-bold text-signal-ink">
+        Registration opens in {spanOf(opensAt - now)}
+      </p>
+    );
+  }
+
   const registering = registrationClosesAt !== null && registrationClosesAt > now;
   const deadline = registering ? registrationClosesAt : closesAt;
   const left = deadline === null ? 0 : deadline - now;
@@ -289,24 +301,27 @@ function Countdown({
   }
 
   const what = registering ? "to register" : "to submit";
-  const days = Math.floor(left / 86_400);
-  const hours = Math.floor((left % 86_400) / 3_600);
-  const minutes = Math.floor((left % 3_600) / 60);
-
-  const span =
-    days > 0
-      ? `${days} ${days === 1 ? "day" : "days"}`
-      : hours > 0
-        ? `${hours} ${hours === 1 ? "hour" : "hours"}`
-        /* Minutes in the last hour. Rounded to hours it read "0 hours left" for
-           the whole of it, on the one page where that hour still counts. */
-        : `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 
   return (
     <p className="bg-verified px-3 py-2 text-[1rem] font-bold text-paper">
-      {span} left {what}
+      {spanOf(left)} left {what}
     </p>
   );
+}
+
+/** A stretch of time in its largest whole unit. */
+function spanOf(left: number): string {
+  const days = Math.floor(left / 86_400);
+  const hours = Math.floor((left % 86_400) / 3_600);
+  const minutes = Math.max(1, Math.floor((left % 3_600) / 60));
+
+  return days > 0
+    ? `${days} ${days === 1 ? "day" : "days"}`
+    : hours > 0
+      ? `${hours} ${hours === 1 ? "hour" : "hours"}`
+      /* Minutes in the last hour. Rounded to hours it read "0 hours left" for
+         the whole of it, on the one page where that hour still counts. */
+      : `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }
 
 /**
