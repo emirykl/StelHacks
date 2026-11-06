@@ -195,12 +195,7 @@ export function Details({
   return (
     <div className="grid gap-6">
       <section className="rounded-[1.25rem] bg-paper p-6 ring-1 ring-rule sm:p-8">
-        <h2 className="text-[1.25rem] font-semibold text-ink">How it is presented</h2>
-
-        <p className="mt-2 max-w-[40rem] text-[0.9375rem] leading-relaxed text-ink-soft">
-          Filled in from the create form, and here so it can be corrected. None
-          of it is frozen: it is not in the rules and it decides nothing.
-        </p>
+        <h2 className="text-[1.375rem] font-bold text-ink">Public page details</h2>
 
         <div className="mt-7 grid gap-6">
           <div className="grid gap-6 sm:grid-cols-2">
