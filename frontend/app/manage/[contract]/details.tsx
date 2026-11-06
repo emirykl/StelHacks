@@ -268,13 +268,18 @@ export function Details({
       </section>
 
       <div className="flex flex-wrap items-center gap-5">
-        <Button disabled={busy || written.name.trim().length === 0} onClick={() => void save()}>
-          {busy ? "Signing" : "Save"}
+        <Button
+          disabled={busy || written.name.trim().length === 0}
+          onClick={() => void save()}
+          className="h-14 min-w-[12rem] px-10 text-[1.125rem]"
+        >
+          {busy ? "Signing" : "Save changes"}
         </Button>
 
-        <p className="max-w-[34rem] text-[0.9375rem] leading-relaxed text-ink-soft">
-          {said ?? "One signature, and it proves the key rather than moving anything on chain."}
-        </p>
+        {/* Only what happened after a press. */}
+        {said !== null && (
+          <p className="max-w-[34rem] text-[0.9375rem] leading-relaxed text-ink-soft">{said}</p>
+        )}
       </div>
     </div>
   );

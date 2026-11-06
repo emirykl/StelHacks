@@ -141,6 +141,7 @@ export function Wizard({
      contract afterwards and can be corrected. */
   const [name, setName] = useState("");
   const [tagline, setTagline] = useState("");
+  const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
   const [tags, setTags] = useState("");
   const [logo, setLogo] = useState("");
@@ -442,6 +443,7 @@ export function Wizard({
     text(was.asset, setAsset);
     text(was.name, setName);
     text(was.tagline, setTagline);
+    text(was.description, setDescription);
     text(was.location, setLocation);
     text(was.tags, setTags);
     text(was.logo, setLogo);
@@ -526,6 +528,7 @@ export function Wizard({
           visibility,
           name,
           tagline,
+          description,
           location,
           tags,
           logo,
@@ -552,6 +555,7 @@ export function Wizard({
     visibility,
     name,
     tagline,
+    description,
     location,
     tags,
     logo,
@@ -805,6 +809,7 @@ export function Wizard({
           ...(proof ?? {}),
           name: name.trim(),
           tagline: tagline.trim(),
+          description: description.trim(),
           location: location.trim(),
           logo_url: logo.trim(),
           banner_url: banner.trim(),
@@ -897,6 +902,25 @@ export function Wizard({
             onChange={setTagline}
             placeholder="Build payments that settle in five seconds"
           />
+
+          {/* Asked here rather than only in the panel afterwards, because the
+              public page opens with it and a hackathon published without one
+              opens with nothing. */}
+          <label className="grid gap-2">
+            <span className="label text-[0.875rem] text-ink">Full description</span>
+
+            <textarea
+              value={description}
+              rows={8}
+              onChange={(event) => setDescription(event.target.value)}
+              placeholder="What the event is, who it is for, what you expect people to build, and anything a team should know before entering."
+              className="w-full resize-y rounded-[0.625rem] bg-paper px-4 py-3 text-[1.0625rem] leading-relaxed text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
+            />
+
+            <span className="text-[0.875rem] text-ink-faint">
+              The introduction on the public page. Line breaks are kept.
+            </span>
+          </label>
 
           <TagField value={tags} onChange={setTags} />
 
@@ -2126,6 +2150,7 @@ interface Kept {
   visibility: 0 | 1 | 2;
   name: string;
   tagline: string;
+  description: string;
   location: string;
   tags: string;
   logo: string;
