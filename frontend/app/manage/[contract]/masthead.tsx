@@ -27,13 +27,11 @@ export function Masthead({
   banner,
   location,
   tags,
-  slug,
   phase,
   applications,
   submissions,
   prize,
   prizeCode,
-  live,
 }: {
   contractId: string;
   /** Whose events the switcher lists. Null before the wallet is known. */
@@ -44,8 +42,6 @@ export function Masthead({
   banner: string | null;
   location: string | null;
   tags: string[];
-  /** The public page, once there is one to link to. */
-  slug: string | null;
   phase: string;
   /** Null until the counts have been read. */
   applications: number | null;
@@ -54,7 +50,6 @@ export function Masthead({
   prize: string | null;
   /** Its ticker, kept apart from the figure so the mark can be drawn beside it. */
   prizeCode: string | null;
-  live: boolean;
 }) {
   return (
     <section>
@@ -109,7 +104,7 @@ export function Masthead({
             </Panel>
           </div>
 
-          <Panel label="Prize pot">
+          <Panel label="Prize pot" last>
             {prize === null ? (
               <p className="text-[0.9375rem] text-ink-faint">Not readable from the contract.</p>
             ) : (
@@ -130,7 +125,7 @@ export function Masthead({
           </Panel>
 
           {(location !== null || tags.length > 0) && (
-            <div className="grid border-b border-rule sm:grid-cols-2 sm:divide-x sm:divide-rule">
+            <div className="grid border-t border-rule sm:grid-cols-2 sm:divide-x sm:divide-rule">
               {location !== null && (
                 <Panel label="Where" bare>
                   <p className="text-[1rem] font-semibold text-ink">{location}</p>
@@ -154,29 +149,6 @@ export function Masthead({
             </div>
           )}
 
-          {/* Three answers, not two. An open event with no page is not the
-              same as one that has not opened, and saying the second when the
-              first is true sends somebody looking for a fault in the wrong
-              place: what is missing is the name, and the tab that writes it is
-              two inches below. */}
-          <Panel label="Public page" last>
-            {!live ? (
-              <p className="text-[0.9375rem] text-ink-faint">
-                Nothing is public until the hackathon opens.
-              </p>
-            ) : slug === null ? (
-              <p className="text-[0.9375rem] text-ink-soft">
-                No name saved yet, so there is no page. Write one under Details.
-              </p>
-            ) : (
-              <a
-                href={`/hackathons/${slug}`}
-                className="text-[1rem] text-ink underline decoration-rule underline-offset-4 transition-colors duration-150 ease-settle hover:decoration-ink"
-              >
-                /hackathons/{slug}
-              </a>
-            )}
-          </Panel>
         </div>
       </div>
     </section>

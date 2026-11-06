@@ -248,7 +248,6 @@ export function Console({
         banner={written?.banner ?? null}
         location={written?.location ?? null}
         tags={written?.tags ?? []}
-        slug={written?.slug ?? null}
         phase={phaseName(state.phase)}
         applications={applicants?.length ?? null}
         submissions={entries?.length ?? null}
@@ -258,7 +257,6 @@ export function Console({
            nobody will ever be given. */
         prize={rules === null ? null : units(rules.total)}
         prizeCode={code.length > 0 ? code : null}
-        live={live}
       />
 
       {/* Where the event has got to, above the tabs and unchanged by them. The
