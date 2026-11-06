@@ -649,8 +649,8 @@ function Stages({ at }: { at: number }) {
 function Fact({ name, children }: { name: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-1">
-      <dt className="label text-[0.8125rem] font-semibold text-ink">{name}</dt>
-      <dd className="text-[1rem] text-ink-soft">{children}</dd>
+      <dt className="text-[1rem] font-bold text-ink">{name}</dt>
+      <dd className="text-[1.0625rem] text-ink-soft">{children}</dd>
     </div>
   );
 }
