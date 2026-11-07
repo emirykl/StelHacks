@@ -31,8 +31,8 @@ describe("telling an organizer a moment will be refused", () => {
     expect(orderProblem(1, 13 * DAY, schedule())).toBeNull();
   });
 
-  it("refuses a build deadline pushed past the entry check", () => {
-    expect(orderProblem(1, 15 * DAY, schedule())).toMatch(/entry check/i);
+  it("refuses a build deadline pushed past the eligibility review", () => {
+    expect(orderProblem(1, 15 * DAY, schedule())).toMatch(/eligibility review/i);
   });
 
   /**
@@ -52,8 +52,8 @@ describe("telling an organizer a moment will be refused", () => {
    * The case that made the vote's opening movable in the first place: a vote
    * cannot open before the round it follows has finished.
    */
-  it("refuses a vote that opens before the entry check ends", () => {
-    expect(orderProblem(5, 13 * DAY, schedule())).toMatch(/entry check/i);
+  it("refuses a vote that opens before the eligibility review ends", () => {
+    expect(orderProblem(5, 13 * DAY, schedule())).toMatch(/eligibility review/i);
   });
 
   it("refuses a vote that closes after judging has ended", () => {
@@ -82,7 +82,7 @@ describe("carrying a move through to the deadlines after it", () => {
 
   /**
    * Ordered by the moment each deadline holds rather than by its number. The
-   * vote sits between the entry check and the end of judging while being
+   * vote sits between the eligibility review and the end of judging while being
    * numbered after both, so numbering would put the run out of sequence.
    */
   it("leaves sign-ups alone when a later deadline is the one moving", () => {
