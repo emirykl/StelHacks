@@ -78,7 +78,7 @@ function Lifecycle() {
   return (
     <section className="hatch border-b border-rule">
       <Measure wide className="py-16 sm:py-20">
-        <SpecLabel index="1">Lifecycle</SpecLabel>
+        <SpecLabel>Lifecycle</SpecLabel>
 
         <SpecHeading className="mt-3">The stages, in order</SpecHeading>
 
@@ -224,7 +224,7 @@ function Checking() {
   return (
     <section className="hatch">
       <Measure wide className="py-16 sm:py-20">
-        <SpecLabel index="2">Without an account</SpecLabel>
+        <SpecLabel>Without an account</SpecLabel>
 
         <SpecHeading className="mt-3">What you can check yourself</SpecHeading>
 

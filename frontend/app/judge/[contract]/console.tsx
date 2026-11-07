@@ -547,7 +547,9 @@ function Scoresheet({
     <section className="rounded-[1.25rem] bg-paper p-6 ring-1 ring-rule sm:p-8">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-12">
         <div>
-          <SpecLabel index={String(entry.team)}>{titleOf(entry.track)}</SpecLabel>
+          <SpecLabel>
+            Team {entry.team} · {titleOf(entry.track)}
+          </SpecLabel>
 
           <div className="relative mt-4 aspect-[16/7] overflow-hidden rounded-[0.75rem] bg-paper-sunk">
             {card?.bannerUrl == null ? (

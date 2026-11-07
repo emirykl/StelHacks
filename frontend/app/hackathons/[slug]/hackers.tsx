@@ -23,7 +23,7 @@ export async function Hackers({ contractId }: { contractId: string }) {
 
   return (
     <Measure wide className="py-14">
-      <SpecLabel index="1">Approved</SpecLabel>
+      <SpecLabel>Approved</SpecLabel>
 
       <SpecHeading className="mt-3">
         {hackers.length === 0

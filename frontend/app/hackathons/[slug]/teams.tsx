@@ -164,7 +164,7 @@ export function Teams({ contractId }: { contractId: string }) {
             read, and the doing goes above the reading. */}
         {inbox.length > 0 && (
           <div className="mb-14">
-            <SpecLabel index="3">Waiting on you</SpecLabel>
+            <SpecLabel>Waiting on you</SpecLabel>
 
             <SpecHeading className="mt-3">
               {inbox.length === 1 ? "One person wants in" : `${inbox.length} people want in`}
@@ -202,7 +202,7 @@ export function Teams({ contractId }: { contractId: string }) {
           </div>
         )}
 
-        <SpecLabel index={inbox.length > 0 ? "04" : "03"}>Teams</SpecLabel>
+        <SpecLabel>Teams</SpecLabel>
 
         <div className="mt-3 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
           <SpecHeading>Join one, or start your own</SpecHeading>

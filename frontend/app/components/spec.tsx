@@ -18,25 +18,13 @@ function join(...classes: (string | false | undefined)[]): string {
 }
 
 /**
- * A bracketed index and a name, the way a specification numbers its sections.
+ * The small name above a section heading.
  *
- * The brackets are not decoration: they are the convention a reader of
- * technical documents already knows, and borrowing it says what kind of
- * document this is before the words do.
+ * It carried a bracketed index, "[03]", borrowed from technical documents.
+ * On a page people read rather than cite it looked generated, so it went.
  */
-export function SpecLabel({
-  index,
-  children,
-}: {
-  index?: string;
-  children: ReactNode;
-}) {
-  return (
-    <p className="label text-ink-faint">
-      {index !== undefined && <span className="text-ink-soft">[{index}]</span>}
-      {children}
-    </p>
-  );
+export function SpecLabel({ children }: { children: ReactNode }) {
+  return <p className="label text-ink-faint">{children}</p>;
 }
 
 /** A heading in the chain's voice: condensed, capitalised, tracked in. */
