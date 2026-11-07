@@ -222,11 +222,7 @@ export function Details({
             note="Shown under the name on the listing."
           />
 
-          {/* The long one, and until now there was nowhere to write it. The
-              create form says the full description comes later, the column has
-              been in the table since the beginning and the public page prints
-              it as its introduction — but no screen ever asked for it, so every
-              hackathon on the site opened with an empty introduction. */}
+          {/* Written first on the create form, and corrected here. */}
           <Field
             label="Full description"
             lines={8}
