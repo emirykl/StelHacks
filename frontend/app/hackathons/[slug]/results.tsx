@@ -153,9 +153,7 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
           <h2 className="text-[2rem] leading-tight">Results</h2>
 
           <p className="mt-4 max-w-[38rem] text-[1rem] leading-relaxed text-ink-soft">
-            Nothing is ranked yet. When judging closes, the contract works out
-            the placings and they appear here — the scores, what settled each
-            tie, and what was paid.
+            Results appear here once judging closes.
           </p>
         </div>
       </section>

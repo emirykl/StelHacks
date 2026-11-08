@@ -222,7 +222,7 @@ export function Teams({ contractId }: { contractId: string }) {
           {matching.length === 0 ? (
             <p className="max-w-[38rem] text-[1rem] leading-relaxed text-ink-soft">
               {roster.teams.length === 0
-                ? "Nobody has founded a team yet. Whoever goes first is its captain, and a team of one is a team."
+                ? "No teams yet."
                 : "No team matches that."}
             </p>
           ) : (

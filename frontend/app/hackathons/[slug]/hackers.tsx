@@ -33,9 +33,7 @@ export async function Hackers({ contractId }: { contractId: string }) {
 
       {hackers.length === 0 ? (
         <p className="mt-6 max-w-[36rem] text-[1rem] leading-relaxed text-ink-soft">
-          Either registration has not opened, or the organizer has not approved
-          anybody yet. The contract is the record either way, and this list is
-          rebuilt from its approval events rather than kept alongside them.
+          No approved participants yet.
         </p>
       ) : (
         <ul className="mt-10 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
