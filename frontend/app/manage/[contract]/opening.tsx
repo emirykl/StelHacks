@@ -347,12 +347,17 @@ function Reading({
               ["Eligibility review ends", rules.schedule.screeningCloses],
               ["Judging ends", rules.schedule.judgingCloses],
             ].map(([name, at], index) => (
-              <li key={String(name)} className="grid content-start gap-1.5 rounded-[0.75rem] bg-paper-sunk p-3.5">
-                <span className="flex items-center gap-2">
-                  <span className="tabular grid size-5 place-items-center rounded-full bg-ink text-[0.6875rem] text-paper">
-                    {index + 1}
-                  </span>
-                  <span className="text-[0.875rem] font-semibold text-ink">{name}</span>
+              /* Number, name and date each on a row of their own, with the
+                 name given two lines whether it needs them or not. Side by side
+                 the longer names wrapped and pushed their dates down, so the
+                 five dates sat at different heights. */
+              <li key={String(name)} className="grid content-start gap-2 rounded-[0.75rem] bg-paper-sunk p-3.5">
+                <span className="tabular grid size-6 place-items-center rounded-full bg-ink text-[0.75rem] text-paper">
+                  {index + 1}
+                </span>
+
+                <span className="min-h-[2.5rem] text-[0.875rem] font-semibold leading-tight text-ink">
+                  {name}
                 </span>
 
                 <span className="tabular text-[1rem] text-ink">
