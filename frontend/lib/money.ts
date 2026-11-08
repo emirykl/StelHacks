@@ -183,7 +183,7 @@ export function prizeLabel(worth: Worth, amount: bigint | null): { figure: strin
   /* No honest conversion, so the token amount stands on its own rather than
      being dressed up as money nobody quoted. */
   return {
-    figure: amount === null ? "—" : round(Number(amount) / 10_000_000),
+    figure: amount === null ? "…" : round(Number(amount) / 10_000_000),
     code: worth.code,
   };
 }

@@ -280,7 +280,7 @@ export function Wizard({
   */
   const figure = (units: bigint): string =>
     !inTokens && quote === null
-      ? "—"
+      ? "…"
       : `${format(units)}${assetCode.length > 0 ? ` ${assetCode}` : ""}`;
 
   /* Null when this deployment was told to charge and has nowhere to send it,

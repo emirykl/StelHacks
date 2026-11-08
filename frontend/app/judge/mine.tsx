@@ -69,7 +69,7 @@ export function Mine() {
     return (
       <Note>
         No hackathon has named this wallet as a judge. If you were expecting one,
-        check with the organizer that they used this address — it cannot be
+        check with the organizer that they used this address. It cannot be
         changed after the rules are locked.
       </Note>
     );

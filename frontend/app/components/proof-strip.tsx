@@ -103,7 +103,7 @@ export function ProofStrip({ proofs, action }: { proofs: Proof[]; action?: React
             <ul className="mt-3 grid gap-2">
               {broken.map((proof) => (
                 <li key={proof.key} className="text-[0.875rem] text-ink-soft">
-                  <span className="font-semibold text-ink">{proof.claim}</span> — the contract
+                  <span className="font-semibold text-ink">{proof.claim}</span>: the contract
                   says <span className="tabular break-all text-ink">{proof.found}</span>
                 </li>
               ))}

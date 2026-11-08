@@ -207,7 +207,7 @@ function Panel({
 function Figure({ value }: { value: number | null }) {
   return (
     <p className={`tabular text-[1.5rem] ${value === null ? "text-ink-faint" : "text-ink"}`}>
-      {value === null ? "—" : value}
+      {value === null ? "…" : value}
     </p>
   );
 }

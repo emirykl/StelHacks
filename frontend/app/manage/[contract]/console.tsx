@@ -347,7 +347,7 @@ export function Console({
                 {state.held < state.required && (
                   <span className="text-broken">
                     {" "}
-                    — {units(state.required - state.held)} still to deposit
+                    ({units(state.required - state.held)} still to deposit)
                   </span>
                 )}
               </Fact>

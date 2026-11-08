@@ -114,7 +114,7 @@ export function Sponsor({
       {alreadyRunning(phase) && (
         <p className="text-[0.875rem] leading-relaxed text-ink-faint">
           This one has already started, so a contribution now will not have drawn
-          anybody in — but it still reaches whoever wins.
+          anybody in, but it still reaches whoever wins.
         </p>
       )}
 

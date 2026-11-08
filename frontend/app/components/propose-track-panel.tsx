@@ -119,7 +119,7 @@ export function ProposeTrackPanel({
             <p className="mt-2 text-[0.9375rem] leading-relaxed text-ink-soft">
               Teams can enter it like any other, and the winner is paid out of
               the same vault. It is scored against this hackathon&rsquo;s own
-              rubric by this hackathon&rsquo;s own judges — you are putting up a
+              rubric by this hackathon&rsquo;s own judges. You are putting up a
               prize, not picking who wins it.
             </p>
           </div>

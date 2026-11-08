@@ -404,7 +404,7 @@ export function CashOut({ asset, token: assetContract }: { asset: PrizeAsset; to
           A balance does not become lira: it leaves, and lira arrives somewhere
           else that is not on this network at all. */}
       <p className="mt-3 text-[0.875rem] leading-relaxed text-ink-faint">
-        The {codeOf(asset)} leaves your wallet. Lira never arrives on Stellar —
+        The {codeOf(asset)} leaves your wallet. Lira never arrives on Stellar;
         it reaches a bank. Keeping the {codeOf(asset)} instead is a fine answer;
         it is yours either way.
       </p>
