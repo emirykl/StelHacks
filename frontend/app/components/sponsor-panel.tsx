@@ -283,21 +283,16 @@ export function SponsorPanel({
              that is genuinely a decision rather than a description — that a late
              contribution will not have drawn anybody in — is a step of its own
              below, where it has to be answered instead of scrolled past. */
-          <div className="grid gap-6">
-            <h2 className="display text-[1.5rem] font-bold text-ink">
-              Become a Sponsor for Hackathon
-            </h2>
+          <div className="grid gap-7">
+            <h2 className="display text-[1.5rem] font-bold text-ink">Sponsor this hackathon</h2>
 
-            {/* Shown even when there is only one, which looks like asking
-                somebody to confirm the only answer and is not. The rank rows
-                below say "1st", not "main · 1st", so with this row hidden a
-                single track event never names the competition being backed
-                anywhere on the form. One chip, already chosen, is the label
-                that was missing. */}
-            <div className="grid gap-2">
-              <p className="label text-[0.8125rem] text-ink-faint">Track</p>
+            {/* Shown even when there is only one, so a single track event
+                still names the competition being backed somewhere on the
+                form. */}
+            <div className="grid gap-2.5">
+              <p className={LABEL}>Track</p>
 
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-2">
                 {tracks.map((one) => (
                   <button
                     key={one}
@@ -306,10 +301,10 @@ export function SponsorPanel({
                       setTrack(one);
                       setChoice(EVERY_PLACE);
                     }}
-                    className={`border px-4 py-2.5 text-[0.9375rem] transition-colors ${
+                    className={`rounded-full px-4 py-2 text-[0.9375rem] transition-colors duration-150 ease-settle ${
                       one === track
-                        ? "border-ink bg-paper-sunk text-ink"
-                        : "border-rule text-ink-soft hover:border-ink-faint"
+                        ? "bg-ink text-paper"
+                        : "text-ink-soft ring-1 ring-inset ring-rule hover:text-ink hover:ring-ink"
                     }`}
                   >
                     {titleOf(one)}
@@ -318,10 +313,10 @@ export function SponsorPanel({
               </div>
             </div>
 
-            <div className="grid gap-2">
-              <p className="label text-[0.8125rem] text-ink-faint">Which prize</p>
+            <div className="grid gap-2.5">
+              <p className={LABEL}>Prize</p>
 
-              <div className="grid gap-1">
+              <div className="grid gap-2">
                 {/* First, and selected by default. A sponsor who wants one
                     place can still say so; what they should not have to do is
                     pick a winner in order to give. */}
@@ -329,20 +324,18 @@ export function SponsorPanel({
                   <button
                     type="button"
                     onClick={() => setChoice(EVERY_PLACE)}
-                    className={`flex items-baseline justify-between gap-4 border px-4 py-3 text-left transition-colors ${
-                      spreading ? "border-ink bg-paper-sunk" : "border-rule hover:border-ink-faint"
-                    }`}
+                    className={`${CHOICE} ${spreading ? CHOSEN : UNCHOSEN}`}
                   >
-                    <span className="text-[0.9375rem] text-ink">
-                      Every place{" "}
-                      <span className="text-ink-faint">· {inTrack.length} prizes</span>
+                    <span className="text-[0.9375rem] font-semibold text-ink">
+                      All places{" "}
+                      <span className="font-normal text-ink-faint">({inTrack.length})</span>
                     </span>
 
                     <span className="tabular text-[0.9375rem] font-semibold text-verified">
                       {units(trackWorth)} {code}
 
                       {spreading && amount > BigInt(0) && (
-                        <span className="ml-2 text-[0.8125rem] font-semibold text-signal-deep dark:text-signal">
+                        <span className="ml-2 text-[0.8125rem] font-semibold text-signal-deep">
                           + {units(amount)}
                         </span>
                       )}
@@ -358,22 +351,16 @@ export function SponsorPanel({
                       key={`${one.track}-${one.rank}`}
                       type="button"
                       onClick={() => setChoice(one.rank)}
-                      className={`flex items-baseline justify-between gap-4 border px-4 py-3 text-left transition-colors ${
-                        one.rank === position?.rank
-                          ? "border-ink bg-paper-sunk"
-                          : "border-rule hover:border-ink-faint"
-                      }`}
+                      className={`${CHOICE} ${one.rank === position?.rank ? CHOSEN : UNCHOSEN}`}
                     >
                       <span className="text-[0.9375rem] text-ink">{placeName(one.rank)}</span>
 
                       <span className="tabular text-[0.9375rem] font-semibold text-verified">
                         {units(one.worth)} {code}
-                        {/* The share this place would get, on the place
-                            itself. "Split evenly" is a promise; these are the
-                            figures that let somebody check it before they
-                            sign rather than afterwards. */}
+                        {/* The share this place would get, on the place itself,
+                            so it can be checked before signing. */}
                         {gets > BigInt(0) ? (
-                          <span className="ml-2 text-[0.8125rem] font-semibold text-signal-deep dark:text-signal">
+                          <span className="ml-2 text-[0.8125rem] font-semibold text-signal-deep">
                             + {units(gets)}
                           </span>
                         ) : (
@@ -391,94 +378,95 @@ export function SponsorPanel({
             </div>
 
             {/* Only where it decides something. With one place in the track
-                the two rules agree, and with nothing typed there is nothing
-                to divide yet. */}
+                the two rules agree. */}
             {spreading && (
-              <div className="grid gap-2">
-                <p className="label text-[0.8125rem] text-ink-faint">How to divide it</p>
+              <div className="grid gap-2.5">
+                <p className={LABEL}>Split</p>
 
-                <div className="flex flex-wrap gap-1">
+                <div className="grid grid-cols-2 gap-2">
                   <Divide
                     chosen={split === "evenly"}
                     onPick={() => setSplit("evenly")}
                     name="Equally"
-                    says="The same amount behind every place"
                   />
 
                   <Divide
                     chosen={split === "byWorth"}
                     onPick={() => setSplit("byWorth")}
                     name="By prize size"
-                    says="Keeps the table's shape, so first stays ahead"
                   />
                 </div>
               </div>
             )}
 
-            <div className="grid gap-2">
-              <label
-                htmlFor="sponsor-amount"
-                className="label text-[0.8125rem] text-ink-faint"
-              >
-                How much
+            <div className="grid gap-2.5">
+              <label htmlFor="sponsor-amount" className={LABEL}>
+                Amount
               </label>
 
-              {/* The floor is the placeholder rather than a line under the box.
-                  It is the smallest thing that can be typed here, so the field
-                  showing it says as much as a sentence did, and it stops saying
-                  it the moment somebody types. The refusal still spells it out
-                  if they go under. */}
-              <input
-                id="sponsor-amount"
-                inputMode="decimal"
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-                placeholder={units(floor)}
-                className="tabular w-full border border-rule bg-paper px-4 py-3 text-[1.125rem] text-ink outline-none focus:border-ink"
-              />
+              {/* The floor is the placeholder: the smallest thing that can be
+                  typed here. The refusal spells it out if they go under. */}
+              <div className="relative">
+                <input
+                  id="sponsor-amount"
+                  inputMode="decimal"
+                  value={typed}
+                  onChange={(event) => setTyped(event.target.value)}
+                  placeholder={units(floor)}
+                  className={`${INPUT} tabular pr-20 text-[1.125rem]`}
+                />
+
+                <span className="tabular pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[0.9375rem] font-semibold text-ink-soft">
+                  {code}
+                </span>
+              </div>
             </div>
 
-            {/* Who is backing it, which the chain cannot hold and the page has
-                to be told. The three of them are hashed together into the note
-                the contract stores against this contribution, so what ends up
-                on the wall is what was signed for rather than whatever a row
-                said later. The name is asked for; the other two are offered. */}
-            <Field
-              id="sponsor-name"
-              label="Company or name"
-              value={name}
-              onChange={setName}
-              placeholder="Who should the wall credit"
-            />
+            {/* Who is backing it, which the chain cannot hold. The three are
+                hashed together into the note the contract stores against this
+                contribution, so what ends up on the wall is what was signed
+                for. */}
+            <div className="grid gap-4 border-t border-rule pt-6">
+              <p className="text-[1.0625rem] font-bold text-ink">Sponsor details</p>
 
-            <Field
-              id="sponsor-site"
-              label="Website"
-              value={site}
-              onChange={setSite}
-              placeholder="https://"
-            />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  id="sponsor-name"
+                  label="Company or name"
+                  value={name}
+                  onChange={setName}
+                  placeholder="Acme Labs"
+                />
 
-            <div className="grid gap-2">
-              <label htmlFor="sponsor-about" className="label text-[0.8125rem] text-ink-faint">
-                About
-              </label>
+                <Field
+                  id="sponsor-site"
+                  label="Website"
+                  value={site}
+                  onChange={setSite}
+                  placeholder="https://"
+                />
+              </div>
 
-              <textarea
-                id="sponsor-about"
-                rows={3}
-                value={about}
-                onChange={(event) => setAbout(event.target.value)}
-                placeholder="One line about who you are"
-                className="w-full resize-y border border-rule bg-paper px-4 py-3 text-[0.9375rem] leading-relaxed text-ink outline-none focus:border-ink"
-              />
+              <div className="grid gap-2.5">
+                <label htmlFor="sponsor-about" className={LABEL}>
+                  About
+                </label>
+
+                <textarea
+                  id="sponsor-about"
+                  rows={3}
+                  value={about}
+                  onChange={(event) => setAbout(event.target.value)}
+                  placeholder="A short description"
+                  className="w-full resize-y rounded-[0.625rem] bg-paper px-4 py-3 text-[1rem] leading-relaxed text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
+                />
+              </div>
             </div>
 
-            {/* The bargain, whole. Three lines rather than one total, because the
-                middle one is the only place anybody learns what we take, and a
-                fee folded into a sum is a fee nobody read. */}
-            <dl className="grid gap-2 border-t border-rule pt-4 text-[0.9375rem]">
-              <Line name={spreading ? "Goes to the winners" : "Goes to the winner"}>
+            {/* The bargain, whole. Three lines rather than one total, because
+                the middle one is the only place anybody learns what we take. */}
+            <dl className="grid gap-2.5 rounded-[0.875rem] bg-paper-sunk p-5 text-[0.9375rem]">
+              <Line name={spreading ? "To the winners" : "To the winner"}>
                 {units(amount)} {code}
               </Line>
 
@@ -486,9 +474,11 @@ export function SponsorPanel({
                 {units(fee)} {code}
               </Line>
 
-              <Line name="You pay" strong>
-                {units(amount + fee)} {code}
-              </Line>
+              <div className="border-t border-rule pt-2.5">
+                <Line name="Total" strong>
+                  {units(amount + fee)} {code}
+                </Line>
+              </div>
             </dl>
 
             <Trouble
@@ -524,38 +514,36 @@ export function SponsorPanel({
   );
 }
 
-/**
- * One of the two ways to divide a contribution over a table.
- *
- * The second line is the whole reason this control can be offered at all.
- * "Equally" and "by prize size" are not self explanatory to somebody who has
- * never thought about it, and a choice nobody understands is a choice nobody
- * should be made to make.
- */
+/** One of the two ways to divide a contribution over a table. */
 function Divide({
   chosen,
   onPick,
   name,
-  says,
 }: {
   chosen: boolean;
   onPick: () => void;
   name: string;
-  says: string;
 }) {
   return (
     <button
       type="button"
       onClick={onPick}
-      className={`flex-1 basis-[13rem] border px-4 py-2.5 text-left transition-colors ${
-        chosen ? "border-ink bg-paper-sunk" : "border-rule hover:border-ink-faint"
-      }`}
+      aria-pressed={chosen}
+      className={`${CHOICE} justify-center ${chosen ? CHOSEN : UNCHOSEN}`}
     >
-      <span className="block text-[0.9375rem] text-ink">{name}</span>
-      <span className="mt-0.5 block text-[0.8125rem] leading-snug text-ink-faint">{says}</span>
+      <span className="text-[0.9375rem] font-semibold text-ink">{name}</span>
     </button>
   );
 }
+
+/* One look for every control on the form, matching the create form. */
+const LABEL = "text-[0.9375rem] font-semibold text-ink";
+const INPUT =
+  "h-12 w-full rounded-[0.625rem] bg-paper px-4 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink";
+const CHOICE =
+  "flex items-center justify-between gap-4 rounded-[0.75rem] px-4 py-3 text-left transition-colors duration-150 ease-settle";
+const CHOSEN = "bg-signal/15 ring-2 ring-inset ring-signal-deep";
+const UNCHOSEN = "bg-paper ring-1 ring-inset ring-rule hover:bg-paper-sunk";
 
 /** One labelled line, because three of them in a row is three of the same thing. */
 function Field({
@@ -572,8 +560,8 @@ function Field({
   placeholder: string;
 }) {
   return (
-    <div className="grid gap-2">
-      <label htmlFor={id} className="label text-[0.8125rem] text-ink-faint">
+    <div className="grid gap-2.5">
+      <label htmlFor={id} className={LABEL}>
         {label}
       </label>
 
@@ -582,7 +570,7 @@ function Field({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="w-full border border-rule bg-paper px-4 py-3 text-[0.9375rem] text-ink outline-none focus:border-ink"
+        className={INPUT}
       />
     </div>
   );
@@ -742,8 +730,8 @@ function Line({
 }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <dt className={strong ? "text-ink" : "text-ink-soft"}>{name}</dt>
-      <dd className={`tabular ${strong ? "font-semibold text-ink" : "text-ink-soft"}`}>
+      <dt className={strong ? "font-bold text-ink" : "text-ink-soft"}>{name}</dt>
+      <dd className={`tabular ${strong ? "font-bold text-ink" : "text-ink-soft"}`}>
         {children}
       </dd>
     </div>
