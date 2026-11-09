@@ -350,9 +350,71 @@ impl HackathonCore {
     ) -> Result<i128, Error> {
         sponsor.require_auth();
 
-        let constitution = Self::open_to_sponsors(&env, amount)?;
         let tiers = Self::tiers_of(&env, &track)?;
-        let (shares, before) = Self::shares_of(&env, &track, &tiers, amount, split)?;
+
+        Self::spread(&env, &sponsor, &track, &tiers, amount, split, &note)
+    }
+
+    /// Adds to the positions a sponsor picked, in one signature.
+    //
+    // Between `sponsor_tier` and `sponsor_places` there was nothing: somebody
+    // who wanted to stand behind first and second, and not third, had to sign
+    // twice and appear on the wall twice. This takes the ranks they chose and
+    // divides the money over those alone, by the same rule and through the
+    // same gate as a spread over the whole track.
+    //
+    // Every rank has to be in the track's table and none may repeat. A rank
+    // named twice would count its position twice in an even split, which is a
+    // weighting the sponsor did not choose.
+    pub fn sponsor_ranks(
+        env: Env,
+        sponsor: Address,
+        track: Symbol,
+        ranks: Vec<u32>,
+        amount: i128,
+        split: Split,
+        note: BytesN<32>,
+    ) -> Result<i128, Error> {
+        sponsor.require_auth();
+
+        if ranks.is_empty() {
+            return Err(Error::SponsorshipRefused);
+        }
+
+        let table = Self::tiers_of(&env, &track)?;
+        let mut tiers = Vec::new(&env);
+
+        for (at, rank) in ranks.iter().enumerate() {
+            if ranks.first_index_of(rank) != Some(at as u32) {
+                return Err(Error::SponsorshipRefused);
+            }
+
+            let tier = table
+                .iter()
+                .find(|tier| tier.rank == rank)
+                .ok_or(Error::NotFound)?;
+
+            tiers.push_back(tier);
+        }
+
+        Self::spread(&env, &sponsor, &track, &tiers, amount, split, &note)
+    }
+
+    /// One contribution divided over the given positions of one track.
+    //
+    // Shared by the whole track and a chosen few, so the gate, the cut and the
+    // record are written once and cannot come to differ between the two.
+    fn spread(
+        env: &Env,
+        sponsor: &Address,
+        track: &Symbol,
+        tiers: &Vec<PrizeTier>,
+        amount: i128,
+        split: Split,
+        note: &BytesN<32>,
+    ) -> Result<i128, Error> {
+        let constitution = Self::open_to_sponsors(env, amount)?;
+        let (shares, before) = Self::shares_of(env, track, tiers, amount, split)?;
 
         for (at, tier) in tiers.iter().enumerate() {
             let share = shares.get_unchecked(at as u32);
@@ -362,21 +424,21 @@ impl HackathonCore {
             a position nobody added to, which is the same as every position
             nobody added to, so it gets no write rather than a write of zero. */
             if share > 0 {
-                storage::add_bonus(&env, &track, tier.rank, share);
+                storage::add_bonus(env, track, tier.rank, share);
             }
         }
 
         let fee = constitution.platform_fee.amount_on(amount)?;
 
-        storage::add_sponsored_fee(&env, fee);
+        storage::add_sponsored_fee(env, fee);
         storage::record_sponsorship(
-            &env,
+            env,
             &Sponsorship {
                 sponsor: sponsor.clone(),
                 track: track.clone(),
-                /* The sentinel. One contribution over a whole table has no
-                rank, and inventing one would put a number on the wall that
-                does not describe where the money went. */
+                /* The sentinel. One contribution over more than one place has
+                no single rank, and inventing one would put a number on the
+                wall that does not describe where the money went. */
                 rank: 0,
                 amount,
                 fee,
@@ -388,13 +450,13 @@ impl HackathonCore {
         /* Last, as in `sponsor_tier`, so a wallet that cannot cover it takes
         the whole invocation down and leaves no bonus behind for money that
         never arrived. */
-        let vault = storage::load_vault(&env)?;
-        VaultClient::new(&env, &vault).deposit(&sponsor, &(amount + fee));
+        let vault = storage::load_vault(env)?;
+        VaultClient::new(env, &vault).deposit(sponsor, &(amount + fee));
 
-        /* The whole track rather than one position, which is what `rank: 0`
+        /* The positions it went to taken together, which is what `rank: 0`
         means here too. Every stroop was placed, so this is exact. */
         let worth = before + amount;
-        events::sponsored(&env, &sponsor, &track, 0, amount, fee, worth, &note);
+        events::sponsored(env, sponsor, track, 0, amount, fee, worth, note);
 
         Ok(worth)
     }

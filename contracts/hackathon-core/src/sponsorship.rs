@@ -31,7 +31,7 @@ pub struct Sponsorship {
     /// The track whose position this was aimed at.
     pub track: Symbol,
     /// The rank within that track, or zero for a contribution spread over
-    /// every position in it.
+    /// more than one position in it, whether all of them or a chosen few.
     //
     // Zero is free to carry that meaning because no real position can ever
     // hold it: `validate_prize_tiers` refuses a table containing a rank of

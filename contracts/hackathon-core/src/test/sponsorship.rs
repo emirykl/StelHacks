@@ -691,6 +691,145 @@ mod spread {
         assert_eq!(by_worth.client.payable(&payments(), &4), 1_013);
     }
 
+    /// Without it a sponsor who chose first and second would see third grow
+    /// as well, and money would reach a place they deliberately left out.
+    #[test]
+    fn a_contribution_to_chosen_places_leaves_the_others_alone() {
+        let fixture = four_places();
+        during_the_event(&fixture);
+
+        let sponsor = sponsor_holding(&fixture, 1_050);
+        let worth = fixture.client.sponsor_ranks(
+            &sponsor,
+            &payments(),
+            &vec![&fixture.env, 1, 2],
+            &1_000,
+            &Split::Evenly,
+            &note(&fixture),
+        );
+
+        assert_eq!(fixture.client.payable(&payments(), &1), 3_500);
+        assert_eq!(fixture.client.payable(&payments(), &2), 2_500);
+        assert_eq!(fixture.client.payable(&payments(), &3), 1_500);
+        assert_eq!(fixture.client.payable(&payments(), &4), 1_000);
+        assert_eq!(worth, 6_000, "the chosen places together, not the track");
+    }
+
+    /// Without it a weighted split over two places would be weighed against
+    /// the whole table, and the two chosen places would not receive the full
+    /// contribution between them.
+    #[test]
+    fn a_weighted_split_over_chosen_places_weighs_only_those_places() {
+        let fixture = four_places();
+        during_the_event(&fixture);
+
+        let sponsor = sponsor_holding(&fixture, 945);
+        fixture.client.sponsor_ranks(
+            &sponsor,
+            &payments(),
+            &vec![&fixture.env, 1, 3],
+            &900,
+            &Split::ByWorth,
+            &note(&fixture),
+        );
+
+        assert_eq!(fixture.client.payable(&payments(), &1), 3_600);
+        assert_eq!(fixture.client.payable(&payments(), &3), 1_800);
+        assert_eq!(fixture.client.payable(&payments(), &2), 2_000);
+    }
+
+    /// Without it a contribution to two places would take two slots of
+    /// `MAX_SPONSORSHIPS` and print the sponsor's name twice.
+    #[test]
+    fn a_contribution_to_chosen_places_files_as_one_line_on_the_wall() {
+        let fixture = four_places();
+        during_the_event(&fixture);
+
+        let sponsor = sponsor_holding(&fixture, 210);
+        fixture.client.sponsor_ranks(
+            &sponsor,
+            &payments(),
+            &vec![&fixture.env, 2, 4],
+            &200,
+            &Split::Evenly,
+            &note(&fixture),
+        );
+
+        assert_eq!(fixture.client.sponsorship_count(), 1);
+        assert_eq!(fixture.client.sponsorship(&0).amount, 200);
+        assert_eq!(fixture.client.sponsorship(&0).rank, 0);
+    }
+
+    /// Without it a rank named twice would count its place twice in an even
+    /// split, a weighting the sponsor never chose.
+    #[test]
+    fn a_place_named_twice_is_refused() {
+        let fixture = four_places();
+        during_the_event(&fixture);
+
+        let sponsor = sponsor_holding(&fixture, 1_050);
+        assert_eq!(
+            fixture
+                .client
+                .try_sponsor_ranks(
+                    &sponsor,
+                    &payments(),
+                    &vec![&fixture.env, 1, 1],
+                    &1_000,
+                    &Split::Evenly,
+                    &note(&fixture)
+                )
+                .err(),
+            Some(Ok(Error::SponsorshipRefused))
+        );
+    }
+
+    /// Without it money could be credited to a place no team can win.
+    #[test]
+    fn a_place_outside_the_table_cannot_be_chosen() {
+        let fixture = four_places();
+        during_the_event(&fixture);
+
+        let sponsor = sponsor_holding(&fixture, 1_050);
+        assert_eq!(
+            fixture
+                .client
+                .try_sponsor_ranks(
+                    &sponsor,
+                    &payments(),
+                    &vec![&fixture.env, 1, 9],
+                    &1_000,
+                    &Split::Evenly,
+                    &note(&fixture)
+                )
+                .err(),
+            Some(Ok(Error::NotFound))
+        );
+    }
+
+    /// Without it an empty choice would divide the money by zero places.
+    #[test]
+    fn choosing_no_place_is_refused() {
+        let fixture = four_places();
+        during_the_event(&fixture);
+
+        let sponsor = sponsor_holding(&fixture, 1_050);
+        assert_eq!(
+            fixture
+                .client
+                .try_sponsor_ranks(
+                    &sponsor,
+                    &payments(),
+                    &soroban_sdk::Vec::new(&fixture.env),
+                    &1_000,
+                    &Split::Evenly,
+                    &note(&fixture)
+                )
+                .err(),
+            Some(Ok(Error::SponsorshipRefused))
+        );
+    }
+
     /// The table in `frontend/lib/sponsor.test.ts`, to the stroop.
     fn four_places() -> Fixture {
         Fixture::funded_and_open_with(|constitution| {
