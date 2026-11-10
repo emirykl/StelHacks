@@ -1,5 +1,5 @@
 use soroban_sdk::{
-    contract, contractimpl, contracttype, vec, Address, BytesN, Env, String, Symbol, Vec,
+    contract, contractimpl, contracttype, vec, Address, BytesN, Env, Map, String, Symbol, Vec,
 };
 
 use crate::ballot::{validate_ballot, VoteChoice};
@@ -350,81 +350,105 @@ impl HackathonCore {
     ) -> Result<i128, Error> {
         sponsor.require_auth();
 
+        let constitution = Self::open_to_sponsors(&env, amount)?;
         let tiers = Self::tiers_of(&env, &track)?;
+        let (shares, before) = Self::shares_of(&env, &track, &tiers, amount, split)?;
 
-        Self::spread(&env, &sponsor, &track, &tiers, amount, split, &note)
+        let mut credits = Map::new(&env);
+
+        for (at, tier) in tiers.iter().enumerate() {
+            credits.set(tier.rank, shares.get_unchecked(at as u32));
+        }
+
+        Self::credit(
+            &env,
+            &constitution,
+            &sponsor,
+            &track,
+            &credits,
+            amount,
+            before,
+            &note,
+        )
     }
 
-    /// Adds to the positions a sponsor picked, in one signature.
+    /// Adds to the places a sponsor picked, with an amount they typed for each.
     //
     // Between `sponsor_tier` and `sponsor_places` there was nothing: somebody
-    // who wanted to stand behind first and second, and not third, had to sign
-    // twice and appear on the wall twice. This takes the ranks they chose and
-    // divides the money over those alone, by the same rule and through the
-    // same gate as a spread over the whole track.
+    // who wanted seven behind first and three behind second, and nothing
+    // behind third, had to sign twice and appear on the wall twice. This takes
+    // the amount for every place they chose and files it as one contribution,
+    // through the same gate and under the same cut as the other two.
     //
-    // Every rank has to be in the track's table and none may repeat. A rank
-    // named twice would count its position twice in an even split, which is a
-    // weighting the sponsor did not choose.
-    pub fn sponsor_ranks(
+    // A map rather than two lists, so a rank cannot be named twice: the keys
+    // are unique by construction. Every rank has to be in the track's table and
+    // every amount has to be positive. The announced floor is measured against
+    // the total, for the reason `sponsor_places` gives: one contribution is one
+    // line on the wall however many places it reaches.
+    pub fn sponsor_amounts(
         env: Env,
         sponsor: Address,
         track: Symbol,
-        ranks: Vec<u32>,
-        amount: i128,
-        split: Split,
+        amounts: Map<u32, i128>,
         note: BytesN<32>,
     ) -> Result<i128, Error> {
         sponsor.require_auth();
 
-        if ranks.is_empty() {
+        if amounts.is_empty() {
             return Err(Error::SponsorshipRefused);
         }
 
-        let table = Self::tiers_of(&env, &track)?;
-        let mut tiers = Vec::new(&env);
+        let mut total = 0i128;
 
-        for (at, rank) in ranks.iter().enumerate() {
-            if ranks.first_index_of(rank) != Some(at as u32) {
+        for (_, amount) in amounts.iter() {
+            if amount <= 0 {
                 return Err(Error::SponsorshipRefused);
             }
 
-            let tier = table
-                .iter()
-                .find(|tier| tier.rank == rank)
-                .ok_or(Error::NotFound)?;
-
-            tiers.push_back(tier);
+            total = total.checked_add(amount).ok_or(Error::SponsorshipRefused)?;
         }
 
-        Self::spread(&env, &sponsor, &track, &tiers, amount, split, &note)
+        let constitution = Self::open_to_sponsors(&env, total)?;
+        let mut before = 0i128;
+
+        for (rank, _) in amounts.iter() {
+            before += Self::base_of(&env, &track, rank)? + storage::load_bonus(&env, &track, rank);
+        }
+
+        Self::credit(
+            &env,
+            &constitution,
+            &sponsor,
+            &track,
+            &amounts,
+            total,
+            before,
+            &note,
+        )
     }
 
-    /// One contribution divided over the given positions of one track.
+    /// One contribution credited to several places of one track.
     //
-    // Shared by the whole track and a chosen few, so the gate, the cut and the
-    // record are written once and cannot come to differ between the two.
-    fn spread(
+    // Shared by the whole track and a chosen few, so the cut, the record and
+    // the deposit are written once and cannot come to differ between the two.
+    #[allow(clippy::too_many_arguments)]
+    fn credit(
         env: &Env,
+        constitution: &Constitution,
         sponsor: &Address,
         track: &Symbol,
-        tiers: &Vec<PrizeTier>,
+        credits: &Map<u32, i128>,
         amount: i128,
-        split: Split,
+        before: i128,
         note: &BytesN<32>,
     ) -> Result<i128, Error> {
-        let constitution = Self::open_to_sponsors(env, amount)?;
-        let (shares, before) = Self::shares_of(env, track, tiers, amount, split)?;
-
-        for (at, tier) in tiers.iter().enumerate() {
-            let share = shares.get_unchecked(at as u32);
-
+        for (rank, share) in credits.iter() {
             /* A place can be owed nothing, when the contribution is smaller
             than the number of places or a weighted slice rounds away. That is
             a position nobody added to, which is the same as every position
             nobody added to, so it gets no write rather than a write of zero. */
             if share > 0 {
-                storage::add_bonus(env, track, tier.rank, share);
+                storage::add_bonus(env, track, rank, share);
             }
         }
 

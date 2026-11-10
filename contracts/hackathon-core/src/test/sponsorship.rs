@@ -393,7 +393,7 @@ fn several_sponsors_can_stand_behind_one_position() {
 mod spread {
     use super::*;
 
-    use soroban_sdk::vec;
+    use soroban_sdk::{vec, Map};
 
     use crate::constitution::PrizeTier;
     use crate::sponsorship::Split;
@@ -691,51 +691,56 @@ mod spread {
         assert_eq!(by_worth.client.payable(&payments(), &4), 1_013);
     }
 
-    /// Without it a sponsor who chose first and second would see third grow
-    /// as well, and money would reach a place they deliberately left out.
+    fn amounts(fixture: &Fixture, pairs: &[(u32, i128)]) -> Map<u32, i128> {
+        let mut map = Map::new(&fixture.env);
+
+        for (rank, amount) in pairs {
+            map.set(*rank, *amount);
+        }
+
+        map
+    }
+
+    /// Without it a sponsor who typed seven for first and three for second
+    /// would see the money divided by some rule they did not choose, or reach
+    /// a place they left out.
     #[test]
-    fn a_contribution_to_chosen_places_leaves_the_others_alone() {
+    fn each_chosen_place_receives_the_amount_typed_for_it() {
         let fixture = four_places();
         during_the_event(&fixture);
 
         let sponsor = sponsor_holding(&fixture, 1_050);
-        let worth = fixture.client.sponsor_ranks(
+        let worth = fixture.client.sponsor_amounts(
             &sponsor,
             &payments(),
-            &vec![&fixture.env, 1, 2],
-            &1_000,
-            &Split::Evenly,
+            &amounts(&fixture, &[(1, 700), (2, 300)]),
             &note(&fixture),
         );
 
-        assert_eq!(fixture.client.payable(&payments(), &1), 3_500);
-        assert_eq!(fixture.client.payable(&payments(), &2), 2_500);
+        assert_eq!(fixture.client.payable(&payments(), &1), 3_700);
+        assert_eq!(fixture.client.payable(&payments(), &2), 2_300);
         assert_eq!(fixture.client.payable(&payments(), &3), 1_500);
         assert_eq!(fixture.client.payable(&payments(), &4), 1_000);
         assert_eq!(worth, 6_000, "the chosen places together, not the track");
     }
 
-    /// Without it a weighted split over two places would be weighed against
-    /// the whole table, and the two chosen places would not receive the full
-    /// contribution between them.
+    /// Without it the cut would be charged per place, or not at all, and the
+    /// sponsor would pay a different fee for the same money.
     #[test]
-    fn a_weighted_split_over_chosen_places_weighs_only_those_places() {
+    fn the_cut_on_chosen_places_is_taken_on_their_total() {
         let fixture = four_places();
         during_the_event(&fixture);
 
-        let sponsor = sponsor_holding(&fixture, 945);
-        fixture.client.sponsor_ranks(
+        let sponsor = sponsor_holding(&fixture, 1_050);
+        fixture.client.sponsor_amounts(
             &sponsor,
             &payments(),
-            &vec![&fixture.env, 1, 3],
-            &900,
-            &Split::ByWorth,
+            &amounts(&fixture, &[(1, 700), (3, 300)]),
             &note(&fixture),
         );
 
-        assert_eq!(fixture.client.payable(&payments(), &1), 3_600);
-        assert_eq!(fixture.client.payable(&payments(), &3), 1_800);
-        assert_eq!(fixture.client.payable(&payments(), &2), 2_000);
+        assert_eq!(token(&fixture).balance(&sponsor), 0);
+        assert_eq!(fixture.client.sponsorship(&0).fee, 50);
     }
 
     /// Without it a contribution to two places would take two slots of
@@ -746,12 +751,10 @@ mod spread {
         during_the_event(&fixture);
 
         let sponsor = sponsor_holding(&fixture, 210);
-        fixture.client.sponsor_ranks(
+        fixture.client.sponsor_amounts(
             &sponsor,
             &payments(),
-            &vec![&fixture.env, 2, 4],
-            &200,
-            &Split::Evenly,
+            &amounts(&fixture, &[(2, 150), (4, 50)]),
             &note(&fixture),
         );
 
@@ -760,10 +763,40 @@ mod spread {
         assert_eq!(fixture.client.sponsorship(&0).rank, 0);
     }
 
-    /// Without it a rank named twice would count its place twice in an even
-    /// split, a weighting the sponsor never chose.
+    /// Without it the floor could be dodged, or a small slice on one place
+    /// would be refused although the contribution as a whole clears it.
     #[test]
-    fn a_place_named_twice_is_refused() {
+    fn the_floor_is_measured_against_the_total_over_chosen_places() {
+        let fixture = four_places();
+        during_the_event(&fixture);
+
+        let sponsor = sponsor_holding(&fixture, 210);
+        fixture.client.sponsor_amounts(
+            &sponsor,
+            &payments(),
+            &amounts(&fixture, &[(1, 60), (2, 40)]),
+            &note(&fixture),
+        );
+
+        let stingy = sponsor_holding(&fixture, 210);
+        assert_eq!(
+            fixture
+                .client
+                .try_sponsor_amounts(
+                    &stingy,
+                    &payments(),
+                    &amounts(&fixture, &[(1, 60), (2, 39)]),
+                    &note(&fixture)
+                )
+                .err(),
+            Some(Ok(Error::SponsorshipRefused))
+        );
+    }
+
+    /// Without it a zero or negative amount could sit beside a positive one
+    /// and take money away from a place under cover of a contribution.
+    #[test]
+    fn an_amount_that_is_not_positive_is_refused() {
         let fixture = four_places();
         during_the_event(&fixture);
 
@@ -771,12 +804,10 @@ mod spread {
         assert_eq!(
             fixture
                 .client
-                .try_sponsor_ranks(
+                .try_sponsor_amounts(
                     &sponsor,
                     &payments(),
-                    &vec![&fixture.env, 1, 1],
-                    &1_000,
-                    &Split::Evenly,
+                    &amounts(&fixture, &[(1, 1_100), (2, -100)]),
                     &note(&fixture)
                 )
                 .err(),
@@ -794,12 +825,10 @@ mod spread {
         assert_eq!(
             fixture
                 .client
-                .try_sponsor_ranks(
+                .try_sponsor_amounts(
                     &sponsor,
                     &payments(),
-                    &vec![&fixture.env, 1, 9],
-                    &1_000,
-                    &Split::Evenly,
+                    &amounts(&fixture, &[(1, 500), (9, 500)]),
                     &note(&fixture)
                 )
                 .err(),
@@ -807,7 +836,7 @@ mod spread {
         );
     }
 
-    /// Without it an empty choice would divide the money by zero places.
+    /// Without it an empty choice would file a contribution of nothing.
     #[test]
     fn choosing_no_place_is_refused() {
         let fixture = four_places();
@@ -817,12 +846,10 @@ mod spread {
         assert_eq!(
             fixture
                 .client
-                .try_sponsor_ranks(
+                .try_sponsor_amounts(
                     &sponsor,
                     &payments(),
-                    &soroban_sdk::Vec::new(&fixture.env),
-                    &1_000,
-                    &Split::Evenly,
+                    &Map::new(&fixture.env),
                     &note(&fixture)
                 )
                 .err(),
