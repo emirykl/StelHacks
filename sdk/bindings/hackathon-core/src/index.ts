@@ -1443,12 +1443,6 @@ export interface Client {
   reveal_ballot: ({voter, choices, proof}: {voter: string, choices: Array<VoteChoice>, proof: Array<Buffer>}, options?: MethodOptions) => Promise<AssembledTransaction<Result<void>>>
 
   /**
-   * Construct and simulate a sponsor_ranks transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
-   * Adds to the positions a sponsor picked, in one signature.
-   */
-  sponsor_ranks: ({sponsor, track, ranks, amount, split, note}: {sponsor: string, track: string, ranks: Array<u32>, amount: i128, split: Split, note: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<Result<i128>>>
-
-  /**
    * Construct and simulate a sponsor_track transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
    * One sponsored track, whatever has become of it.
    */
@@ -1520,6 +1514,12 @@ export interface Client {
    * Pays every member of one prize position who can be paid right now.
    */
   settle_position: ({track, rank}: {track: string, rank: u32}, options?: MethodOptions) => Promise<AssembledTransaction<Result<u32>>>
+
+  /**
+   * Construct and simulate a sponsor_amounts transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Adds to the places a sponsor picked, with an amount they typed for each.
+   */
+  sponsor_amounts: ({sponsor, track, amounts, note}: {sponsor: string, track: string, amounts: Map<u32, i128>, note: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<Result<i128>>>
 
   /**
    * Construct and simulate a sweep_unclaimed transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
@@ -1854,7 +1854,6 @@ export class Client extends ContractClient {
         "AAAAAAAAACZPcGVucyBhIHRyYWNrJ3MgbW92ZSB0byBhd2FyZCBub3RoaW5nLgAAAAAADW9wZW5fbm9fYXdhcmQAAAAAAAACAAAAAAAAAAV0cmFjawAAAAAAABEAAAAAAAAABnJlYXNvbgAAAAAD7gAAACAAAAABAAAD6QAAAAIAAAAD",
         "AAAAAAAAAEZBc2tzIHRoZSBvcmdhbml6ZXIgZm9yIGEgdHJhY2sgb2YgdGhpcyBzcG9uc29yJ3Mgb3duLCBhbmQgcGF5cyBmb3IgaXQuAAAAAAANcHJvcG9zZV90cmFjawAAAAAAAAQAAAAAAAAAB3Nwb25zb3IAAAAAEwAAAAAAAAACaWQAAAAAABEAAAAAAAAABXRpZXJzAAAAAAAD6gAAB9AAAAAJUHJpemVUaWVyAAAAAAAAAAAAAARub3RlAAAD7gAAACAAAAABAAAD6QAAAAIAAAAD",
         "AAAAAAAAACZPcGVucyBvbmUgc2VhbGVkIGJhbGxvdCBhbmQgY291bnRzIGl0LgAAAAAADXJldmVhbF9iYWxsb3QAAAAAAAADAAAAAAAAAAV2b3RlcgAAAAAAABMAAAAAAAAAB2Nob2ljZXMAAAAD6gAAB9AAAAAKVm90ZUNob2ljZQAAAAAAAAAAAAVwcm9vZgAAAAAAA+oAAAPuAAAAIAAAAAEAAAPpAAAAAgAAAAM=",
-        "AAAAAAAAADlBZGRzIHRvIHRoZSBwb3NpdGlvbnMgYSBzcG9uc29yIHBpY2tlZCwgaW4gb25lIHNpZ25hdHVyZS4AAAAAAAANc3BvbnNvcl9yYW5rcwAAAAAAAAYAAAAAAAAAB3Nwb25zb3IAAAAAEwAAAAAAAAAFdHJhY2sAAAAAAAARAAAAAAAAAAVyYW5rcwAAAAAAA+oAAAAEAAAAAAAAAAZhbW91bnQAAAAAAAsAAAAAAAAABXNwbGl0AAAAAAAH0AAAAAVTcGxpdAAAAAAAAAAAAAAEbm90ZQAAA+4AAAAgAAAAAQAAA+kAAAALAAAAAw==",
         "AAAAAAAAAC9PbmUgc3BvbnNvcmVkIHRyYWNrLCB3aGF0ZXZlciBoYXMgYmVjb21lIG9mIGl0LgAAAAANc3BvbnNvcl90cmFjawAAAAAAAAEAAAAAAAAAAmlkAAAAAAARAAAAAQAAA+kAAAfQAAAADFNwb25zb3JUcmFjawAAAAM=",
         "AAAAAAAAAFpXaGF0IHRoZSBwbGF0Zm9ybSBpcyBvd2VkIG9uIHRob3NlIGNvbnRyaWJ1dGlvbnMsIG9uIHRvcCBvZiB3aGF0IHRoZQpmcm96ZW4gdGFibGUgb3dlcyBpdC4AAAAAAA1zcG9uc29yZWRfZmVlAAAAAAAAAAAAAAEAAAAL",
         "AAAAAAAAADtGaWxlcyB0aGUgdGVhbSdzIGFuc3dlciwgaW5zaWRlIHRoZSB3aW5kb3cgdGhleSB3ZXJlIGdpdmVuLgAAAAANc3VibWl0X2FwcGVhbAAAAAAAAAMAAAAAAAAABm1lbWJlcgAAAAAAEwAAAAAAAAAHdGVhbV9pZAAAAAAEAAAAAAAAAAZhcHBlYWwAAAAAA+4AAAAgAAAAAQAAA+kAAAACAAAAAw==",
@@ -1867,6 +1866,7 @@ export class Client extends ContractClient {
         "AAAAAAAAACVXaGV0aGVyIHRoZSBwcml6ZSBpcyBjb3ZlcmVkIGluIGZ1bGwuAAAAAAAAD2lzX2Z1bGx5X2Z1bmRlZAAAAAAAAAAAAQAAA+kAAAABAAAAAw==",
         "AAAAAAAAADRPcGVucyBzZXR0bGVtZW50IG9uY2UgdGhlIHNhZmV0eSB3aW5kb3cgaGFzIHJ1biBvdXQuAAAAD29wZW5fc2V0dGxlbWVudAAAAAAAAAAAAQAAA+kAAAACAAAAAw==",
         "AAAAAAAAAEJQYXlzIGV2ZXJ5IG1lbWJlciBvZiBvbmUgcHJpemUgcG9zaXRpb24gd2hvIGNhbiBiZSBwYWlkIHJpZ2h0IG5vdy4AAAAAAA9zZXR0bGVfcG9zaXRpb24AAAAAAgAAAAAAAAAFdHJhY2sAAAAAAAARAAAAAAAAAARyYW5rAAAABAAAAAEAAAPpAAAABAAAAAM=",
+        "AAAAAAAAAEhBZGRzIHRvIHRoZSBwbGFjZXMgYSBzcG9uc29yIHBpY2tlZCwgd2l0aCBhbiBhbW91bnQgdGhleSB0eXBlZCBmb3IgZWFjaC4AAAAPc3BvbnNvcl9hbW91bnRzAAAAAAQAAAAAAAAAB3Nwb25zb3IAAAAAEwAAAAAAAAAFdHJhY2sAAAAAAAARAAAAAAAAAAdhbW91bnRzAAAAA+wAAAAEAAAACwAAAAAAAAAEbm90ZQAAA+4AAAAgAAAAAQAAA+kAAAALAAAAAw==",
         "AAAAAAAAACtSZXR1cm5zIGEgcG9zaXRpb24gdGhhdCBuZXZlciBoYWQgYSB3aW5uZXIuAAAAAA9zd2VlcF91bmNsYWltZWQAAAAAAgAAAAAAAAAFdHJhY2sAAAAAAAARAAAAAAAAAARyYW5rAAAABAAAAAEAAAPpAAAACwAAAAM=",
         "AAAAAAAAACRUaGUgbGFyZ2VzdCB0b3RhbCBhbnkgcHJvamVjdCBob2xkcy4AAAAPdG9wX3ZvdGVfd2VpZ2h0AAAAAAAAAAABAAAABA==",
         "AAAAAAAAADlBZGRzIGEgaGVscGVyIHdobyBjYW4gd29yayB0aHJvdWdoIHRoZSBhcHBsaWNhdGlvbiBxdWV1ZS4AAAAAAAAQYWRkX2NvbGxhYm9yYXRvcgAAAAEAAAAAAAAADGNvbGxhYm9yYXRvcgAAABMAAAABAAAD6QAAAAIAAAAD",
@@ -1955,7 +1955,6 @@ export class Client extends ContractClient {
         open_no_award: this.txFromJSON<Result<void>>,
         propose_track: this.txFromJSON<Result<void>>,
         reveal_ballot: this.txFromJSON<Result<void>>,
-        sponsor_ranks: this.txFromJSON<Result<i128>>,
         sponsor_track: this.txFromJSON<Result<SponsorTrack>>,
         sponsored_fee: this.txFromJSON<i128>,
         submit_appeal: this.txFromJSON<Result<void>>,
@@ -1968,6 +1967,7 @@ export class Client extends ContractClient {
         is_fully_funded: this.txFromJSON<Result<boolean>>,
         open_settlement: this.txFromJSON<Result<void>>,
         settle_position: this.txFromJSON<Result<u32>>,
+        sponsor_amounts: this.txFromJSON<Result<i128>>,
         sweep_unclaimed: this.txFromJSON<Result<i128>>,
         top_vote_weight: this.txFromJSON<u32>,
         add_collaborator: this.txFromJSON<Result<void>>,
