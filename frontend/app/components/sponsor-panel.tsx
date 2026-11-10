@@ -16,8 +16,8 @@ import {
   placeName,
   sharesOf,
   sponsorPlaces,
+  sponsorRanks,
   sponsorTier,
-  EVERY_PLACE,
   type Position,
   type Split,
 } from "../../lib/sponsor";
@@ -86,14 +86,12 @@ export function SponsorPanel({
   /*
     Every place, until somebody narrows it.
 
-    The old default was first place, because it was the top row of a list that
-    had to have something in it. That made the commonest sponsor — somebody
-    with a hundred dollars who wants the prizes to be bigger — answer a
-    question about which of four strangers benefits, and answer it by pressing
-    whatever was already selected. Spreading it is the answer they meant, so
-    it is the one already filled in.
+    Null is every place; a list is the ranks somebody ticked. Several may be
+    ticked at once, so a sponsor can stand behind first and second and leave
+    third alone. The commonest sponsor wants the prizes bigger without picking
+    a stranger, so every place is what is already filled in.
   */
-  const [choice, setChoice] = useState<number | typeof EVERY_PLACE>(EVERY_PLACE);
+  const [picked, setPicked] = useState<number[] | null>(null);
   const [split, setSplit] = useState<Split>("evenly");
   const [typed, setTyped] = useState("");
   const [name, setName] = useState("");
@@ -108,10 +106,15 @@ export function SponsorPanel({
   /* A track that pays one place has nothing to spread over. Offering the
      choice anyway would be asking somebody to divide a hundred among one. */
   const only = inTrack.length === 1 ? inTrack[0] : undefined;
-  const spreading = only === undefined && choice === EVERY_PLACE;
-  /* Falling back to every place rather than to the first row, so changing
-     track never leaves a rank selected that the new one does not have. */
-  const position = only ?? (spreading ? undefined : inTrack.find((one) => one.rank === choice));
+  const chosen =
+    only !== undefined
+      ? [only]
+      : picked === null
+        ? inTrack
+        : inTrack.filter((one) => picked.includes(one.rank));
+  const everyPlace = only === undefined && chosen.length === inTrack.length;
+  const spreading = chosen.length > 1;
+  const position = chosen.length === 1 ? chosen[0] : undefined;
   const amount = typed.trim() === "" ? BigInt(0) : toSmallestUnit(typed);
   const fee = feeOn(amount, feeBps(rules));
   const floor = rules.sponsorship.minBounty;
@@ -119,7 +122,7 @@ export function SponsorPanel({
   /* What each place would get, worked out the way the contract works it out.
      Shown on the rows themselves, because "spread it evenly" is a promise and
      the figures are what make it one somebody can check before signing. */
-  const shares = sharesOf(spreading ? amount : BigInt(0), inTrack, split);
+  const shares = sharesOf(spreading ? amount : BigInt(0), chosen, split);
   const trackWorth = inTrack.reduce((sum, one) => sum + one.worth, BigInt(0));
 
   useEffect(() => {
@@ -167,7 +170,7 @@ export function SponsorPanel({
 
   const ready =
     address !== null &&
-    (spreading ? inTrack.length > 0 : position !== undefined) &&
+    chosen.length > 0 &&
     amount > BigInt(0) &&
     !belowFloor &&
     !short &&
@@ -195,7 +198,7 @@ export function SponsorPanel({
   }
 
   async function give() {
-    if (address === null || (position === undefined && !spreading)) {
+    if (address === null || chosen.length === 0) {
       return;
     }
 
@@ -208,21 +211,24 @@ export function SponsorPanel({
        change afterwards. */
     const note = await digestOf(said);
 
-    /* Two calls rather than one taking an optional rank. Spreading files as a
-       single contribution over a whole table and naming a place files against
-       that place, and a contract entry point that did both would be deciding
-       which from the shape of its own arguments. */
+    /* One place files against that place, every place against the whole
+       table, and a chosen few against those ranks. The first two are the calls
+       every deployed contract has; the third only newer ones do, so it is used
+       only when nothing else says the same thing. */
     const outcome =
-      position === undefined
-        ? await sponsorPlaces(contractId, address, track, amount, split, note)
-        : await sponsorTier(
-            contractId,
-            address,
-            position.track,
-            position.rank,
-            amount,
-            note,
-          );
+      position !== undefined
+        ? await sponsorTier(contractId, address, position.track, position.rank, amount, note)
+        : everyPlace
+          ? await sponsorPlaces(contractId, address, track, amount, split, note)
+          : await sponsorRanks(
+              contractId,
+              address,
+              track,
+              chosen.map((one) => one.rank),
+              amount,
+              split,
+              note,
+            );
 
     if (!outcome.ok) {
       setStep({ at: "failed", why: outcome.why ?? "the wallet refused it" });
@@ -266,7 +272,7 @@ export function SponsorPanel({
           whole idea. */}
       <Celebration fire={step.at === "done"} />
 
-      <Modal open={open} onClose={onClose} title="Become a Sponsor for Hackathon">
+      <Modal open={open} onClose={onClose} title="Sponsor this hackathon">
         {step.at === "done" ? (
           <Done hash={step.hash} amount={units(amount)} code={code} onClose={finish} />
         ) : step.at === "warned" ? (
@@ -299,7 +305,7 @@ export function SponsorPanel({
                     type="button"
                     onClick={() => {
                       setTrack(one);
-                      setChoice(EVERY_PLACE);
+                      setPicked(null);
                     }}
                     className={`rounded-full px-4 py-2 text-[0.9375rem] transition-colors duration-150 ease-settle ${
                       one === track
@@ -323,10 +329,12 @@ export function SponsorPanel({
                 {only === undefined && (
                   <button
                     type="button"
-                    onClick={() => setChoice(EVERY_PLACE)}
-                    className={`${CHOICE} ${spreading ? CHOSEN : UNCHOSEN}`}
+                    onClick={() => setPicked(everyPlace ? [] : null)}
+                    aria-pressed={everyPlace}
+                    className={`${CHOICE} ${everyPlace ? CHOSEN : UNCHOSEN}`}
                   >
-                    <span className="text-[0.9375rem] font-semibold text-ink">
+                    <span className="flex items-center gap-3 text-[0.9375rem] font-semibold text-ink">
+                      <Tick on={everyPlace} />
                       All places{" "}
                       <span className="font-normal text-ink-faint">({inTrack.length})</span>
                     </span>
@@ -334,7 +342,7 @@ export function SponsorPanel({
                     <span className="tabular text-[0.9375rem] font-semibold text-verified">
                       {units(trackWorth)} {code}
 
-                      {spreading && amount > BigInt(0) && (
+                      {everyPlace && amount > BigInt(0) && (
                         <span className="ml-2 text-[0.8125rem] font-semibold text-signal-deep">
                           + {units(amount)}
                         </span>
@@ -343,17 +351,30 @@ export function SponsorPanel({
                   </button>
                 )}
 
-                {inTrack.map((one, at) => {
-                  const gets = spreading ? (shares[at] ?? BigInt(0)) : BigInt(0);
+                {inTrack.map((one) => {
+                  const at = chosen.indexOf(one);
+                  const on = at !== -1;
+                  const gets =
+                    spreading && on ? (shares[at] ?? BigInt(0)) : on ? amount : BigInt(0);
 
                   return (
                     <button
                       key={`${one.track}-${one.rank}`}
                       type="button"
-                      onClick={() => setChoice(one.rank)}
-                      className={`${CHOICE} ${one.rank === position?.rank ? CHOSEN : UNCHOSEN}`}
+                      onClick={() =>
+                        setPicked(
+                          on
+                            ? chosen.filter((other) => other !== one).map((other) => other.rank)
+                            : [...chosen, one].map((other) => other.rank),
+                        )
+                      }
+                      aria-pressed={on}
+                      className={`${CHOICE} ${on ? CHOSEN : UNCHOSEN}`}
                     >
-                      <span className="text-[0.9375rem] text-ink">{placeName(one.rank)}</span>
+                      <span className="flex items-center gap-3 text-[0.9375rem] text-ink">
+                        {only === undefined && <Tick on={on} />}
+                        {placeName(one.rank)}
+                      </span>
 
                       <span className="tabular text-[0.9375rem] font-semibold text-verified">
                         {units(one.worth)} {code}
@@ -511,6 +532,24 @@ export function SponsorPanel({
         )}
       </Modal>
     </>
+  );
+}
+
+/** The square beside a place, so several can be seen to be ticked at once. */
+function Tick({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={`grid size-[1.125rem] shrink-0 place-items-center rounded-[0.3rem] ${
+        on ? "bg-ink text-paper" : "ring-1 ring-inset ring-rule-strong"
+      }`}
+    >
+      {on && (
+        <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3.5 8.5l3 3 6-7" />
+        </svg>
+      )}
+    </span>
   );
 }
 

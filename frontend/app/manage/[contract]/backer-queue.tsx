@@ -288,7 +288,7 @@ function Backing({
             {titleOf(one.track)}
             <span className="text-ink-faint">
               {" · "}
-              {one.rank === 0 ? "every place" : placeName(one.rank)}
+              {placeName(one.rank)}
             </span>
           </dt>
 

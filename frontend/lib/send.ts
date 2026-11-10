@@ -304,6 +304,10 @@ const verdicts: Record<string, string> = {
   tx_insufficient_balance: "This account cannot cover the fee.",
   tx_too_late: "This transaction sat unsigned for too long. Try again.",
   tx_no_source_account: UNFUNDED,
+  /* A hackathon deployed before a call existed keeps the code it was
+     deployed with, and asking it for the newer call lands here. */
+  "non-existent contract function":
+    "This hackathon runs an older version of the contract that does not support this action.",
 };
 
 /**

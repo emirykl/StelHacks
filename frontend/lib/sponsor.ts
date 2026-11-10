@@ -59,20 +59,17 @@ export type Split = "evenly" | "byWorth";
 
 const SPLITS: Record<Split, number> = { evenly: 0, byWorth: 1 };
 
-/** The whole table, as one row in the picker: spread over every place. */
-export const EVERY_PLACE = "all" as const;
-
 /**
  * A place in a prize table, as a person says it.
  *
  * Zero included, because that is the contract's way of saying a contribution
- * had no rank: it was spread over the whole table. Printed as the number it
- * is, a sponsor wall would read "genesis · 0", which is a position no
- * hackathon has.
+ * had no single rank: it was spread over several places, all of them or a
+ * chosen few. Printed as the number it is, a sponsor wall would read
+ * "genesis · 0", which is a position no hackathon has.
  */
 export function placeName(rank: number): string {
   if (rank === 0) {
-    return "every place";
+    return "several places";
   }
 
   if (rank === 1) {
@@ -327,6 +324,41 @@ export async function sponsorPlaces(
   return send(
     contractId,
     "sponsor_places",
+    args.map((value) => ({ value })),
+    from,
+  );
+}
+
+/**
+ * Adds to the places a sponsor chose, in one signature.
+ *
+ * Between one place and every place: first and second, say, and not third.
+ * Divided by the same rule as `sponsorPlaces`, over the chosen places only.
+ * Hackathons deployed before the call existed do not have it.
+ */
+export async function sponsorRanks(
+  contractId: string,
+  from: string,
+  track: string,
+  ranks: number[],
+  amount: bigint,
+  split: Split,
+  note: Uint8Array,
+): Promise<Sent> {
+  const encoder = await spec();
+
+  const args = encoder.funcArgsToScVals("sponsor_ranks", {
+    sponsor: from,
+    track,
+    ranks,
+    amount,
+    split: SPLITS[split],
+    note: Buffer.from(note),
+  });
+
+  return send(
+    contractId,
+    "sponsor_ranks",
     args.map((value) => ({ value })),
     from,
   );

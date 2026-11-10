@@ -84,7 +84,7 @@ describe("dividing a contribution over a table", () => {
 
 describe("naming a place", () => {
   it("reads zero as what the contract means by it", () => {
-    expect(placeName(0)).toBe("every place");
+    expect(placeName(0)).toBe("several places");
   });
 
   it("reads a real rank as a person would say it", () => {
