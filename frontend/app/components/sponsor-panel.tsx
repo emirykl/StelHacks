@@ -15,8 +15,8 @@ import {
   feeOn,
   placeName,
   sharesOf,
+  sponsorAmounts,
   sponsorPlaces,
-  sponsorRanks,
   sponsorTier,
   type Position,
   type Split,
@@ -94,6 +94,8 @@ export function SponsorPanel({
   const [picked, setPicked] = useState<number[] | null>(null);
   const [split, setSplit] = useState<Split>("evenly");
   const [typed, setTyped] = useState("");
+  /* What was typed beside each place, when places are picked one by one. */
+  const [each, setEach] = useState<Record<number, string>>({});
   const [name, setName] = useState("");
   const [site, setSite] = useState("");
   const [about, setAbout] = useState("");
@@ -113,9 +115,21 @@ export function SponsorPanel({
         ? inTrack
         : inTrack.filter((one) => picked.includes(one.rank));
   const everyPlace = only === undefined && chosen.length === inTrack.length;
-  const spreading = chosen.length > 1;
+  /* Picked one by one: each place carries the amount typed beside it, and
+     the total is their sum. Every place keeps one amount and a split rule. */
+  const custom = only === undefined && !everyPlace;
+  const spreading = everyPlace && chosen.length > 1;
   const position = chosen.length === 1 ? chosen[0] : undefined;
-  const amount = typed.trim() === "" ? BigInt(0) : toSmallestUnit(typed);
+  const amountFor = (rank: number): bigint => {
+    const written = each[rank]?.trim() ?? "";
+
+    return written === "" ? BigInt(0) : toSmallestUnit(written);
+  };
+  const amount = custom
+    ? chosen.reduce((sum, one) => sum + amountFor(one.rank), BigInt(0))
+    : typed.trim() === ""
+      ? BigInt(0)
+      : toSmallestUnit(typed);
   const fee = feeOn(amount, feeBps(rules));
   const floor = rules.sponsorship.minBounty;
 
@@ -172,6 +186,8 @@ export function SponsorPanel({
     address !== null &&
     chosen.length > 0 &&
     amount > BigInt(0) &&
+    /* The contract refuses a place with nothing behind it. */
+    (!custom || chosen.every((one) => amountFor(one.rank) > BigInt(0))) &&
     !belowFloor &&
     !short &&
     !needsTrustline &&
@@ -220,13 +236,14 @@ export function SponsorPanel({
         ? await sponsorTier(contractId, address, position.track, position.rank, amount, note)
         : everyPlace
           ? await sponsorPlaces(contractId, address, track, amount, split, note)
-          : await sponsorRanks(
+          : await sponsorAmounts(
               contractId,
               address,
               track,
-              chosen.map((one) => one.rank),
-              amount,
-              split,
+              chosen.map((one) => ({
+                rank: one.rank,
+                amount: amountFor(one.rank),
+              })),
               note,
             );
 
@@ -276,10 +293,7 @@ export function SponsorPanel({
         {step.at === "done" ? (
           <Done hash={step.hash} amount={units(amount)} code={code} onClose={finish} />
         ) : step.at === "warned" ? (
-          <Warning
-            onGoBack={() => setStep({ at: "choosing" })}
-            onCarryOn={() => void give()}
-          />
+          <Warning onGoBack={() => setStep({ at: "choosing" })} onCarryOn={() => void give()} />
         ) : (
           /* Headings and figures, and nothing between them.
 
@@ -341,7 +355,6 @@ export function SponsorPanel({
 
                     <span className="tabular text-[0.9375rem] font-semibold text-verified">
                       {units(trackWorth)} {code}
-
                       {everyPlace && amount > BigInt(0) && (
                         <span className="ml-2 text-[0.8125rem] font-semibold text-signal-deep">
                           + {units(amount)}
@@ -354,45 +367,71 @@ export function SponsorPanel({
                 {inTrack.map((one) => {
                   const at = chosen.indexOf(one);
                   const on = at !== -1;
-                  const gets =
-                    spreading && on ? (shares[at] ?? BigInt(0)) : on ? amount : BigInt(0);
+                  const gets = spreading && on ? (shares[at] ?? BigInt(0)) : BigInt(0);
+                  const toggle = () =>
+                    setPicked(
+                      on
+                        ? chosen.filter((other) => other !== one).map((other) => other.rank)
+                        : [...chosen, one].map((other) => other.rank),
+                    );
 
                   return (
-                    <button
+                    <div
                       key={`${one.track}-${one.rank}`}
-                      type="button"
-                      onClick={() =>
-                        setPicked(
-                          on
-                            ? chosen.filter((other) => other !== one).map((other) => other.rank)
-                            : [...chosen, one].map((other) => other.rank),
-                        )
-                      }
-                      aria-pressed={on}
                       className={`${CHOICE} ${on ? CHOSEN : UNCHOSEN}`}
                     >
-                      <span className="flex items-center gap-3 text-[0.9375rem] text-ink">
-                        {only === undefined && <Tick on={on} />}
-                        {placeName(one.rank)}
-                      </span>
+                      <button
+                        type="button"
+                        onClick={toggle}
+                        aria-pressed={on}
+                        className="flex min-w-0 flex-1 items-center justify-between gap-4 text-left"
+                      >
+                        <span className="flex items-center gap-3 text-[0.9375rem] text-ink">
+                          {only === undefined && <Tick on={on} />}
+                          {placeName(one.rank)}
+                        </span>
 
-                      <span className="tabular text-[0.9375rem] font-semibold text-verified">
-                        {units(one.worth)} {code}
-                        {/* The share this place would get, on the place itself,
-                            so it can be checked before signing. */}
-                        {gets > BigInt(0) ? (
-                          <span className="ml-2 text-[0.8125rem] font-semibold text-signal-deep">
-                            + {units(gets)}
-                          </span>
-                        ) : (
-                          one.worth > one.frozen && (
-                            <span className="ml-2 text-[0.8125rem] font-normal text-ink-faint">
-                              was {units(one.frozen)}
+                        <span className="tabular text-[0.9375rem] font-semibold text-verified">
+                          {units(one.worth)} {code}
+                          {/* The share this place would get, on the place
+                              itself, so it can be checked before signing. */}
+                          {gets > BigInt(0) ? (
+                            <span className="ml-2 text-[0.8125rem] font-semibold text-signal-deep">
+                              + {units(gets)}
                             </span>
-                          )
-                        )}
-                      </span>
-                    </button>
+                          ) : (
+                            !custom &&
+                            one.worth > one.frozen && (
+                              <span className="ml-2 text-[0.8125rem] font-normal text-ink-faint">
+                                was {units(one.frozen)}
+                              </span>
+                            )
+                          )}
+                        </span>
+                      </button>
+
+                      {custom && on && (
+                        <span className="relative w-32 shrink-0">
+                          <input
+                            inputMode="decimal"
+                            value={each[one.rank] ?? ""}
+                            onChange={(event) =>
+                              setEach({
+                                ...each,
+                                [one.rank]: event.target.value,
+                              })
+                            }
+                            placeholder="0"
+                            aria-label={`Amount for ${placeName(one.rank)}`}
+                            className="tabular h-10 w-full rounded-[0.5rem] bg-paper pl-3 pr-14 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none focus:ring-2 focus:ring-ink"
+                          />
+
+                          <span className="tabular pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.8125rem] font-semibold text-ink-soft">
+                            {code}
+                          </span>
+                        </span>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -420,28 +459,37 @@ export function SponsorPanel({
               </div>
             )}
 
-            <div className="grid gap-2.5">
-              <label htmlFor="sponsor-amount" className={LABEL}>
-                Amount
-              </label>
-
-              {/* The floor is the placeholder: the smallest thing that can be
-                  typed here. The refusal spells it out if they go under. */}
-              <div className="relative">
-                <input
-                  id="sponsor-amount"
-                  inputMode="decimal"
-                  value={typed}
-                  onChange={(event) => setTyped(event.target.value)}
-                  placeholder={units(floor)}
-                  className={`${INPUT} tabular pr-20 text-[1.125rem]`}
-                />
-
-                <span className="tabular pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[0.9375rem] font-semibold text-ink-soft">
-                  {code}
+            {custom ? (
+              <p className="flex items-baseline justify-between text-[0.9375rem]">
+                <span className={LABEL}>Total</span>
+                <span className="tabular font-semibold text-ink">
+                  {units(amount)} {code}
                 </span>
+              </p>
+            ) : (
+              <div className="grid gap-2.5">
+                <label htmlFor="sponsor-amount" className={LABEL}>
+                  Amount
+                </label>
+
+                {/* The floor is the placeholder: the smallest thing that can be
+                  typed here. The refusal spells it out if they go under. */}
+                <div className="relative">
+                  <input
+                    id="sponsor-amount"
+                    inputMode="decimal"
+                    value={typed}
+                    onChange={(event) => setTyped(event.target.value)}
+                    placeholder={units(floor)}
+                    className={`${INPUT} tabular pr-20 text-[1.125rem]`}
+                  />
+
+                  <span className="tabular pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[0.9375rem] font-semibold text-ink-soft">
+                    {code}
+                  </span>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Who is backing it, which the chain cannot hold. The three are
                 hashed together into the note the contract stores against this
@@ -487,7 +535,7 @@ export function SponsorPanel({
             {/* The bargain, whole. Three lines rather than one total, because
                 the middle one is the only place anybody learns what we take. */}
             <dl className="grid gap-2.5 rounded-[0.875rem] bg-paper-sunk p-5 text-[0.9375rem]">
-              <Line name={spreading ? "To the winners" : "To the winner"}>
+              <Line name={chosen.length > 1 ? "To the winners" : "To the winner"}>
                 {units(amount)} {code}
               </Line>
 
@@ -545,7 +593,15 @@ function Tick({ on }: { on: boolean }) {
       }`}
     >
       {on && (
-        <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          viewBox="0 0 16 16"
+          className="size-3"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <path d="M3.5 8.5l3 3 6-7" />
         </svg>
       )}
@@ -554,15 +610,7 @@ function Tick({ on }: { on: boolean }) {
 }
 
 /** One of the two ways to divide a contribution over a table. */
-function Divide({
-  chosen,
-  onPick,
-  name,
-}: {
-  chosen: boolean;
-  onPick: () => void;
-  name: string;
-}) {
+function Divide({ chosen, onPick, name }: { chosen: boolean; onPick: () => void; name: string }) {
   return (
     <button
       type="button"
@@ -665,13 +713,7 @@ function Trouble({
  * the same, but it did not draw anybody in, and a sponsor paying for reach
  * should know which one they are buying.
  */
-function Warning({
-  onGoBack,
-  onCarryOn,
-}: {
-  onGoBack: () => void;
-  onCarryOn: () => void;
-}) {
+function Warning({ onGoBack, onCarryOn }: { onGoBack: () => void; onCarryOn: () => void }) {
   return (
     <div className="grid gap-5">
       <div>
@@ -682,9 +724,9 @@ function Warning({
       </div>
 
       <p className="text-[0.9375rem] leading-relaxed text-ink-soft">
-        Teams chose what to build against the prize that was on the page when
-        they signed up. Your contribution still reaches whoever wins, and it
-        cannot be taken back out, but it will not have brought anybody in.
+        Teams chose what to build against the prize that was on the page when they signed up. Your
+        contribution still reaches whoever wins, and it cannot be taken back out, but it will not
+        have brought anybody in.
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -735,8 +777,8 @@ function Done({
       </p>
 
       <p className="text-[0.9375rem] leading-relaxed text-ink-soft">
-        Your name goes on the wall once the organizer says yes. The money is
-        already there either way.
+        Your name goes on the wall once the organizer says yes. The money is already there either
+        way.
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -770,9 +812,7 @@ function Line({
   return (
     <div className="flex items-baseline justify-between gap-4">
       <dt className={strong ? "font-bold text-ink" : "text-ink-soft"}>{name}</dt>
-      <dd className={`tabular ${strong ? "font-bold text-ink" : "text-ink-soft"}`}>
-        {children}
-      </dd>
+      <dd className={`tabular ${strong ? "font-bold text-ink" : "text-ink-soft"}`}>{children}</dd>
     </div>
   );
 }

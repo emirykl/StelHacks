@@ -330,35 +330,35 @@ export async function sponsorPlaces(
 }
 
 /**
- * Adds to the places a sponsor chose, in one signature.
+ * Adds a typed amount to each place a sponsor chose, in one signature.
  *
- * Between one place and every place: first and second, say, and not third.
- * Divided by the same rule as `sponsorPlaces`, over the chosen places only.
- * Hackathons deployed before the call existed do not have it.
+ * Between one place and every place: seven behind first and three behind
+ * second, say, and nothing behind third. Hackathons deployed before the call
+ * existed do not have it.
  */
-export async function sponsorRanks(
+export async function sponsorAmounts(
   contractId: string,
   from: string,
   track: string,
-  ranks: number[],
-  amount: bigint,
-  split: Split,
+  amounts: { rank: number; amount: bigint }[],
   note: Uint8Array,
 ): Promise<Sent> {
   const encoder = await spec();
 
-  const args = encoder.funcArgsToScVals("sponsor_ranks", {
+  /* Sorted, because a Soroban map is stored in key order and the host
+     refuses one that arrives out of it. */
+  const args = encoder.funcArgsToScVals("sponsor_amounts", {
     sponsor: from,
     track,
-    ranks,
-    amount,
-    split: SPLITS[split],
+    amounts: new Map(
+      [...amounts].sort((left, right) => left.rank - right.rank).map((one) => [one.rank, one.amount]),
+    ),
     note: Buffer.from(note),
   });
 
   return send(
     contractId,
-    "sponsor_ranks",
+    "sponsor_amounts",
     args.map((value) => ({ value })),
     from,
   );
