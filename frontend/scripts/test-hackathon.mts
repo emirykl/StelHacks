@@ -52,7 +52,7 @@ const PASSPHRASE = "Test SDF Network ; September 2015";
 
 /* The two the site deploys today: the core from `app/create/wizard.tsx` and the
    vault from the opening panel. */
-const CORE_WASM = "38aacac77ca6421f5039bc0ef77a1905eb4c16ab76c0c55c115142c3fa509abe";
+const CORE_WASM = "609bea2d0fd05c6570da8d1f63b09ca64dd01820a11f77804d5f70fabcae0e78";
 const VAULT_WASM = "afc98888d9321be76160951ce072b52f08c7f3a6a0e29ee1ac9e3c0aa4783ffb";
 const XLM = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 

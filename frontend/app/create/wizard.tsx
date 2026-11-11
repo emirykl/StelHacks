@@ -65,7 +65,7 @@ import {
   is the failure worth having: it names the missing step instead of appearing
   three calls later as a rejected document.
 */
-const CORE_WASM = "38aacac77ca6421f5039bc0ef77a1905eb4c16ab76c0c55c115142c3fa509abe";
+const CORE_WASM = "609bea2d0fd05c6570da8d1f63b09ca64dd01820a11f77804d5f70fabcae0e78";
 
 export function Wizard({
   feeBps: grantedFeeBps,
