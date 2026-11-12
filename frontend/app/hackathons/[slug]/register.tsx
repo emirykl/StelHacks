@@ -345,15 +345,11 @@ export function Register({
           </div>
         )}
 
-      {result !== null && (
+      {/* Only a failure is said here. A success is already said by the state
+          above it changing to Pending or Registered. */}
+      {result !== null && !result.ok && (
         <div className="grid gap-2">
-          <p
-            className={`max-w-[22rem] text-[0.875rem] leading-relaxed ${
-              result.ok ? "text-verified" : "text-broken"
-            }`}
-          >
-            {result.ok ? "Signed and recorded." : result.why}
-          </p>
+          <p className="max-w-[22rem] text-[0.875rem] leading-relaxed text-broken">{result.why}</p>
 
           {/* The one failure with a fix on this page, so the fix is on this page.
               Sending somebody to find a faucet is sending them away from the
@@ -486,7 +482,7 @@ function Next({
   }
 
   if (standing.application === "pending") {
-    return <Waiting>Waiting for the organizer</Waiting>;
+    return <Waiting>Pending: waiting for the organizer</Waiting>;
   }
 
   if (standing.application === "rejected") {
@@ -495,7 +491,9 @@ function Next({
 
   if (standing.teams.length === 0) {
     return (
-      <div className="grid gap-2">
+      <div className="grid gap-3">
+        <Waiting done>Registered</Waiting>
+
         <CommitButton onClick={onTeam}>Start a team</CommitButton>
 
         <button
