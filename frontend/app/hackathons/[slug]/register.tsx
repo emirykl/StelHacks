@@ -494,15 +494,15 @@ function Next({
       <div className="grid gap-3">
         <Waiting done>Registered</Waiting>
 
-        <CommitButton onClick={onTeam}>Start a team</CommitButton>
+        {/* Two equal ways in. Joining was a small underlined line under the
+            first button and read as a footnote rather than as a choice. */}
+        <div className="grid grid-cols-2 gap-2">
+          <CommitButton onClick={onTeam}>Start a team</CommitButton>
 
-        <button
-          type="button"
-          onClick={onFind}
-          className="text-left text-[0.875rem] text-ink-soft underline decoration-rule underline-offset-4 transition-colors duration-150 ease-settle hover:text-ink hover:decoration-ink"
-        >
-          or join someone else&rsquo;s
-        </button>
+          <Button intent="quiet" onClick={onFind} className="h-full">
+            Join a team
+          </Button>
+        </div>
       </div>
     );
   }
