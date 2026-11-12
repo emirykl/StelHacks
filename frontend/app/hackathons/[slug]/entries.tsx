@@ -7,6 +7,7 @@ import { entriesOf, type Entry } from "../../../lib/submissions";
 import { explorerFor } from "../../../lib/explorer";
 import type { Card } from "../../../lib/project";
 import { ownersOf, type Owner } from "../../../lib/team-names";
+import { titleOf } from "../../../lib/words";
 
 /**
  * What was actually entered, for anybody to look at.
@@ -151,7 +152,7 @@ function Project({
                 : "bg-paper text-ink ring-1 ring-inset ring-rule"
             }`}
           >
-            {entry.invalid ? "Struck out" : entry.track}
+            {entry.invalid ? "Struck out" : titleOf(entry.track)}
           </span>
         </div>
       </Link>

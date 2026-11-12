@@ -22,6 +22,7 @@ import { Panel, type View } from "./panel";
 import { Screening } from "./screening";
 import { rulesFor, type Rules } from "../../../lib/rules";
 import { rootsOf } from "../../../lib/roots";
+import { titleOf } from "../../../lib/words";
 
 /**
  * Getting a hackathon from written to open, one legal call at a time.
@@ -359,7 +360,7 @@ export function Console({
               <Fact name="Categories">
                 {rules.tracks.length === 0
                   ? "None"
-                  : rules.tracks.map((track) => track.id).join(", ")}
+                  : rules.tracks.map((track) => titleOf(track.id)).join(", ")}
               </Fact>
 
               <Fact name="Judges">

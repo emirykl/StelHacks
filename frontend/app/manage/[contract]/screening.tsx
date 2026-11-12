@@ -6,6 +6,7 @@ import { arg, send, type Sent } from "../../../lib/send";
 import { reasonHash } from "../../../lib/applications";
 import type { Entry } from "../../../lib/submissions";
 import type { Card } from "../../../lib/project";
+import { titleOf } from "../../../lib/words";
 
 /**
  * Striking out the entries nobody would argue about.
@@ -155,7 +156,7 @@ export function Screening({
                           : "bg-paper text-ink ring-1 ring-inset ring-rule"
                       }`}
                     >
-                      {entry.invalid ? "Struck out" : entry.track}
+                      {entry.invalid ? "Struck out" : titleOf(entry.track)}
                     </span>
                   </div>
 
