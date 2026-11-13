@@ -10,7 +10,7 @@ import { Progress } from "./progress";
 import { ResultsBoard } from "./results";
 import { Tabs } from "./tabs";
 import { tabFrom } from "./tab";
-import { countHackers } from "../../../lib/hackers";
+import { countHackers, hackersOf } from "../../../lib/hackers";
 import { countSubmissions } from "../../../lib/submissions";
 import { findHackathon, type HackathonDetail } from "../../../lib/chain";
 
@@ -76,7 +76,12 @@ export default async function Hackathon({
           team is a different errand from entering: somebody browsing for people
           to build with is not halfway through applying, and the two stacked on
           one page read as one long form. */}
-      {at === "find-team" && <Teams contractId={hackathon.contract_id} />}
+      {at === "find-team" && (
+        <Teams
+          contractId={hackathon.contract_id}
+          people={await hackersOf(hackathon.contract_id, 500)}
+        />
+      )}
     </main>
   );
 }

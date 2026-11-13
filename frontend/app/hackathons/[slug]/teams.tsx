@@ -12,9 +12,10 @@ import {
   askToJoin,
   markAccepted,
   requestsFor,
-  withdraw,
   type Request,
 } from "../../../lib/team-requests";
+import { answer, invite, invitesFor, type Invite } from "../../../lib/team-invites";
+import type { Hacker } from "../../../lib/hackers";
 
 /**
  * Finding a team, and answering the people who found yours.
@@ -30,10 +31,18 @@ import {
  * place left and watching the second one pay a fee to find out there was not.
  */
 
-export function Teams({ contractId }: { contractId: string }) {
+export function Teams({
+  contractId,
+  people,
+}: {
+  contractId: string;
+  /** Everybody approved for this event, which is who can be invited. */
+  people: Hacker[];
+}) {
   const { wallet } = useWallet();
   const [roster, setRoster] = useState<Roster | null>(null);
   const [requests, setRequests] = useState<Request[]>([]);
+  const [invites, setInvites] = useState<Invite[]>([]);
   const [names, setNames] = useState<Map<number, string>>(new Map());
   const [owners, setOwners] = useState<Map<string, Owner>>(new Map());
   const [hunt, setHunt] = useState("");
@@ -43,15 +52,17 @@ export function Teams({ contractId }: { contractId: string }) {
   const address = wallet?.address ?? null;
 
   const reread = useCallback(async () => {
-    const [found, asked, titled] = await Promise.all([
+    const [found, asked, titled, invited] = await Promise.all([
       rosterOf(contractId),
       requestsFor(contractId),
       teamNames(contractId),
+      invitesFor(contractId),
     ]);
 
     setRoster(found);
     setRequests(asked);
     setNames(titled);
+    setInvites(invited);
 
     /* The captains looked up after the roster, because who they are is a
        question about the addresses it just returned. */
@@ -71,6 +82,10 @@ export function Teams({ contractId }: { contractId: string }) {
   const mine = address === null ? [] : roster.teams.filter((team) => team.captain === address);
   const inbox = requests.filter((request) => mine.some((team) => team.id === request.teamId));
   const already = address !== null && roster.teams.some((team) => isOn(team, address));
+  const myTeam = address === null ? undefined : roster.teams.find((team) => isOn(team, address));
+  const invitedMe = invites.filter(
+    (one) => one.invitee === address && one.status === "pending" && !already,
+  );
 
   const matching = roster.teams.filter((team) => {
     const needle = hunt.trim().toLowerCase();
@@ -156,9 +171,119 @@ export function Teams({ contractId }: { contractId: string }) {
     setBusy(null);
   }
 
+  /* Accepting is signing your half and filing it as a request; the captain's
+     signature is still what puts you on the team. */
+  async function acceptInvite(one: Invite) {
+    const team = roster?.teams.find((candidate) => candidate.id === one.teamId);
+
+    if (address === null || team === undefined) {
+      return;
+    }
+
+    setBusy(`invite-${one.id}`);
+    setSaid(null);
+
+    const signed = await signJoin(contractId, team.id, address, team.captain);
+
+    if (!("entry" in signed)) {
+      setSaid({ ok: false, text: signed.why ?? "the wallet refused it" });
+      setBusy(null);
+
+      return;
+    }
+
+    const failed = await askToJoin(
+      contractId,
+      team.id,
+      address,
+      signed.entry,
+      signed.expiresAtLedger,
+      "",
+    );
+
+    if (failed === null) {
+      await answer(one.id, "accepted");
+      setSaid({ ok: true, text: "Accepted. The captain adds you with one signature." });
+      await reread();
+    } else {
+      setSaid({ ok: false, text: failed });
+    }
+
+    setBusy(null);
+  }
+
+  async function sendInvite(team: Team, to: string) {
+    if (address === null) {
+      return;
+    }
+
+    setBusy(`send-${to}`);
+    setSaid(null);
+
+    const failed = await invite(contractId, team.id, address, to);
+
+    setSaid(failed === null ? null : { ok: false, text: failed });
+    setBusy(null);
+
+    if (failed === null) {
+      await reread();
+    }
+  }
+
   return (
     <section className="border-t border-rule">
       <div className="mx-auto w-full max-w-[96rem] px-6 py-16">
+        {invitedMe.length > 0 && (
+          <div className="mb-10 grid gap-3">
+            {invitedMe.map((one) => (
+              <div
+                key={one.id}
+                className="flex flex-wrap items-center justify-between gap-4 rounded-[1rem] bg-signal/15 p-5 ring-1 ring-inset ring-signal-deep"
+              >
+                <p className="text-[1.0625rem] text-ink">
+                  <span className="font-semibold">{names.get(one.teamId) ?? `Team ${one.teamId}`}</span>{" "}
+                  invited you to join.
+                </p>
+
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    disabled={busy !== null}
+                    onClick={() => void acceptInvite(one)}
+                  >
+                    {busy === `invite-${one.id}` ? "Signing" : "Accept"}
+                  </Button>
+
+                  <Button
+                    size="sm"
+                    intent="quiet"
+                    disabled={busy !== null}
+                    onClick={() => void answer(one.id, "declined").then(reread)}
+                  >
+                    Decline
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {myTeam !== undefined && (
+          <MyTeam
+            team={myTeam}
+            name={names.get(myTeam.id) ?? null}
+            maxSize={roster.maxSize}
+            address={address}
+            people={people}
+            roster={roster}
+            invites={invites.filter(
+              (one) => one.teamId === myTeam.id && one.status === "pending",
+            )}
+            busy={busy}
+            onInvite={(to) => void sendInvite(myTeam, to)}
+          />
+        )}
+
         {/* The inbox first, and only for somebody who has one. A captain with
             people waiting has something to do; everybody else has something to
             read, and the doing goes above the reading. */}
@@ -377,6 +502,187 @@ function Card({
             You sign your half now. The captain adds theirs when they accept.
           </p>
         </div>
+      )}
+    </li>
+  );
+}
+
+/** How a person is named on this page: their profile name, or a short address. */
+function nameFor(address: string, people: Map<string, Hacker>): string {
+  const person = people.get(address);
+
+  if (person?.displayName) {
+    return person.displayName;
+  }
+
+  if (person?.username) {
+    return `@${person.username}`;
+  }
+
+  return `${address.slice(0, 4)}…${address.slice(-4)}`;
+}
+
+/**
+ * The reader's own team: who leads it, who is on it, and a way to ask more.
+ *
+ * Adding somebody is an invitation, because the contract needs their signature
+ * as well as the captain's. The search runs over the people approved for this
+ * event, which is the only list a team can be filled from.
+ */
+function MyTeam({
+  team,
+  name,
+  maxSize,
+  address,
+  people,
+  roster,
+  invites,
+  busy,
+  onInvite,
+}: {
+  team: Team;
+  name: string | null;
+  maxSize: number;
+  address: string | null;
+  people: Hacker[];
+  roster: Roster;
+  invites: Invite[];
+  busy: string | null;
+  onInvite: (to: string) => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState("");
+
+  const byAddress = new Map(people.map((person) => [person.address, person]));
+  const captain = team.captain === address;
+  const room = hasRoom(team, maxSize);
+  const others = team.members.filter((member) => member !== team.captain);
+  const needle = query.trim().toLowerCase();
+
+  /* Only people who could actually take the place: approved, not this reader,
+     not already on a team unless the rules allow more than one. */
+  const candidates =
+    needle.length < 2
+      ? []
+      : people
+          .filter(
+            (person) =>
+              person.address !== address &&
+              !team.members.includes(person.address) &&
+              (roster.multiTeamAllowed || !roster.teams.some((one) => isOn(one, person.address))),
+          )
+          .filter(
+            (person) =>
+              (person.displayName ?? "").toLowerCase().includes(needle) ||
+              (person.username ?? "").toLowerCase().includes(needle) ||
+              person.address.toLowerCase().includes(needle),
+          )
+          .slice(0, 8);
+
+  return (
+    <div className="mb-14 rounded-[1.25rem] bg-paper p-6 ring-1 ring-rule sm:p-8">
+      <div className="flex flex-wrap items-baseline justify-between gap-4">
+        <div>
+          <p className="label text-ink-faint">My team</p>
+          <h2 className="mt-1 text-[1.5rem] font-bold text-ink">{name ?? `Team ${team.id}`}</h2>
+        </div>
+
+        <p className="tabular text-[1.125rem] text-ink">
+          {team.members.length}/{maxSize}
+        </p>
+      </div>
+
+      <ul className="mt-6 grid gap-2">
+        <Member label={nameFor(team.captain, byAddress)} badge="Captain" />
+
+        {others.map((member) => (
+          <Member key={member} label={nameFor(member, byAddress)} />
+        ))}
+
+        {invites.map((one) => (
+          <Member key={one.id} label={nameFor(one.invitee, byAddress)} badge="Invited" faint />
+        ))}
+      </ul>
+
+      {captain && room && (
+        <div className="mt-6">
+          {adding ? (
+            <div className="grid gap-3">
+              <input
+                autoFocus
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search by name or address"
+                aria-label="Search people to invite"
+                className="h-12 w-full max-w-[28rem] rounded-[0.625rem] bg-paper px-4 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none focus:ring-2 focus:ring-ink"
+              />
+
+              {needle.length >= 2 && candidates.length === 0 && (
+                <p className="text-[0.9375rem] text-ink-soft">
+                  Nobody approved for this hackathon matches that.
+                </p>
+              )}
+
+              {candidates.length > 0 && (
+                <ul className="grid max-w-[28rem] gap-2">
+                  {candidates.map((person) => {
+                    const invited = invites.some((one) => one.invitee === person.address);
+
+                    return (
+                      <li
+                        key={person.address}
+                        className="flex items-center justify-between gap-3 rounded-[0.75rem] bg-paper-sunk px-4 py-3"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-[0.9375rem] font-semibold text-ink">
+                            {nameFor(person.address, byAddress)}
+                          </span>
+                          <span className="tabular block truncate text-[0.8125rem] text-ink-faint">
+                            {person.address.slice(0, 6)}…{person.address.slice(-6)}
+                          </span>
+                        </span>
+
+                        {invited ? (
+                          <span className="label text-ink-faint">Invited</span>
+                        ) : (
+                          <Button
+                            size="sm"
+                            disabled={busy !== null}
+                            onClick={() => onInvite(person.address)}
+                          >
+                            {busy === `send-${person.address}` ? "Sending" : "Invite"}
+                          </Button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          ) : (
+            <Button intent="quiet" onClick={() => setAdding(true)}>
+              + Add a member
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Member({ label, badge, faint = false }: { label: string; badge?: string; faint?: boolean }) {
+  return (
+    <li className="flex items-center justify-between gap-3 rounded-[0.75rem] bg-paper-sunk px-4 py-3">
+      <span className={`text-[1rem] ${faint ? "text-ink-soft" : "text-ink"}`}>{label}</span>
+
+      {badge !== undefined && (
+        <span
+          className={`label rounded-full px-2.5 py-1 text-[0.75rem] ${
+            badge === "Captain" ? "bg-signal text-signal-ink" : "bg-paper text-ink-faint ring-1 ring-inset ring-rule"
+          }`}
+        >
+          {badge}
+        </span>
       )}
     </li>
   );
