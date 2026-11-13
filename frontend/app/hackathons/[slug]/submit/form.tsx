@@ -286,23 +286,29 @@ export function SubmitForm({
 
         <div className="mt-12 grid gap-6">
           <Part number={1} title="Introduction">
-            {tracks.length > 1 && (
-              <label className="grid gap-2">
-                <span className="text-[1rem] font-semibold text-ink">Category</span>
+            {/* Always asked, even with one track, so the team sees which
+                competition the entry goes into before it is filed. */}
+            <div className="grid gap-2">
+              <span className="text-[1rem] font-semibold text-ink">Track</span>
 
-                <select
-                  value={track}
-                  onChange={(event) => setTrack(event.target.value)}
-                  className="h-12 rounded-[0.625rem] bg-paper px-4 text-[1.0625rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
-                >
-                  {tracks.map((one) => (
-                    <option key={one.id} value={one.id}>
-                      {titleOf(one.id)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+              <div className="flex flex-wrap gap-2">
+                {tracks.map((one) => (
+                  <button
+                    key={one.id}
+                    type="button"
+                    onClick={() => setTrack(one.id)}
+                    aria-pressed={track === one.id}
+                    className={`rounded-full px-4 py-2.5 text-[0.9375rem] transition-colors duration-150 ease-settle ${
+                      track === one.id
+                        ? "bg-ink text-paper"
+                        : "text-ink-soft ring-1 ring-inset ring-rule hover:text-ink hover:ring-ink"
+                    }`}
+                  >
+                    {titleOf(one.id)}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <Field label="Project name" value={title} onChange={setTitle} placeholder="Lumen Split" />
 
