@@ -98,6 +98,20 @@ async function read(
 }
 
 /**
+ * The phase the contract is in now, from the fresh cache, or null.
+ *
+ * Read on every page rather than taken from the indexer's row, because the
+ * row is only as current as the last sweep, and a sweep that ran late left a
+ * hackathon in judging showing Registration. Fifteen seconds stale at worst,
+ * and one simulation per hackathon per fifteen seconds at most.
+ */
+export async function cachedPhaseOf(contractId: string): Promise<number | null> {
+  const phase = await read(fresh, contractId, "phase");
+
+  return phase === null || phase === undefined ? null : Number(phase);
+}
+
+/**
  * `rulesFor`, from the cache.
  *
  * `phase` is the indexer's, and null when it has none. Anything past Draft has

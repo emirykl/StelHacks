@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 
-import { cachedRulesFor } from "./cached-chain";
-import { phaseOf, runningOf } from "./running";
+import { cachedPhaseOf, cachedRulesFor } from "./cached-chain";
+import { runningOf } from "./running";
 import { CONSTITUTION_VERSION, type Rules } from "./rules";
 
 /**
@@ -219,12 +219,13 @@ export async function listHackathons(filter: Filter = {}): Promise<HackathonSumm
       Promise.all(
         batch.map((summary) => rulesOf(summary.contract_id, summary.phase).catch(() => null)),
       ),
-      /* The contract's own phase for any hackathon the indexer has not reached.
-         Without it a freshly opened event drew as "Soon" with no way in, while
-         the chain had been taking registrations for an hour. */
+      /* The contract's own phase, with the indexer's row only as a fallback
+         for a node that did not answer. The row is as old as the last sweep,
+         and a late sweep drew a freshly opened event as "Soon" with no way
+         in while the chain had been taking registrations for an hour. */
       Promise.all(
         batch.map((summary) =>
-          summary.phase === null ? phaseOf(summary.contract_id) : Promise.resolve(summary.phase),
+          cachedPhaseOf(summary.contract_id).then((live) => live ?? summary.phase),
         ),
       ),
     ]);
@@ -522,24 +523,33 @@ export async function findHackathon(slug: string): Promise<HackathonDetail | nul
      database answers in a few hundred milliseconds and the node, uncached,
      in up to seven seconds, so waiting on the first to skip the second is the
      cheap order. */
-  const { data: indexed } = await db
-    .from("hackathon_state")
-    .select("phase, visibility, organizer, constitution_hash, prize_asset, vault_id")
-    .eq("contract_id", contractId)
-    .maybeSingle();
+  const [{ data: indexed }, live] = await Promise.all([
+    db
+      .from("hackathon_state")
+      .select("phase, visibility, organizer, constitution_hash, prize_asset, vault_id")
+      .eq("contract_id", contractId)
+      .maybeSingle(),
+    cachedPhaseOf(contractId),
+  ]);
 
-  /* The contract itself when the indexer has no row. A hackathon opened while
-     the indexer was down drew as "Not published yet" with an empty "Taking
-     part" box: no Register button for anybody, no Manage button for its
-     organizer, on an event the chain was already taking registrations for. */
+  /* The contract itself when the indexer has no row, and its phase over the
+     row's when it has one. A hackathon opened while the indexer was down drew
+     as "Not published yet" with an empty "Taking part" box: no Register button
+     for anybody, no Manage button for its organizer, on an event the chain was
+     already taking registrations for. A row left behind by a late sweep was
+     the same fault one stage later. */
   const chain: Record<string, unknown> | null =
-    indexed ?? (await runningOf(contractId).then(
-      (read) =>
-        read.phase === null
-          ? null
-          : { phase: read.phase, organizer: read.organizer, vault_id: read.vault },
-      () => null,
-    ));
+    indexed !== null && indexed !== undefined
+      ? live === null
+        ? indexed
+        : { ...indexed, phase: live }
+      : await runningOf(contractId).then(
+          (read) =>
+            read.phase === null
+              ? null
+              : { phase: read.phase, organizer: read.organizer, vault_id: read.vault },
+          () => null,
+        );
 
   const rules = await cachedRulesFor(
     contractId,
