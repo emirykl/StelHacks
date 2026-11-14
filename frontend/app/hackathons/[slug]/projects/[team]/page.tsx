@@ -230,6 +230,18 @@ export default async function ProjectPage({
               )}
             </section>
 
+            {/* How it is built, straight after what it is. Judges read this to
+                check the claim in the description, so it sits beside it. */}
+            {project?.technicalOverview != null && (
+              <section className="rounded-[1.25rem] bg-paper p-8 ring-1 ring-rule sm:p-10">
+                <h2 className="text-[1.3125rem] text-ink">Technical overview</h2>
+
+                <div className="mt-4 whitespace-pre-line text-[1.0625rem] leading-relaxed text-ink">
+                  {project.technicalOverview}
+                </div>
+              </section>
+            )}
+
             {/* What it is, then the demo, then the deck. The video is the two
                 minutes somebody will actually spend, and putting the slides in
                 front of it asks for the longer commitment first. */}

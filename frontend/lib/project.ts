@@ -27,6 +27,8 @@ export interface Project {
   demoVideoUrl: string | null;
   /** A contract the team deployed, when they deployed one. Theirs, not ours. */
   contractAddress: string | null;
+  /** How it is built, from the submission form's technical overview. */
+  technicalOverview: string | null;
   /** What the team called itself, when it said. */
   teamName: string | null;
 }
@@ -52,7 +54,7 @@ const COLUMNS =
   been migrated yet. So it is asked for on top, and its absence costs only
   itself. The profile page learned this first and this is the same shape.
 */
-const AND_CONTRACT = `${COLUMNS}, contract_address`;
+const AND_CONTRACT = `${COLUMNS}, contract_address, technical_overview`;
 
 /**
  * What was written about a project, or nothing when nobody wrote anything.
@@ -117,6 +119,7 @@ export async function projectOf(contractId: string, teamId: number): Promise<Pro
           liveUrl: null,
           demoVideoUrl: null,
           contractAddress: null,
+          technicalOverview: null,
           teamName,
         };
   }
@@ -136,6 +139,7 @@ export async function projectOf(contractId: string, teamId: number): Promise<Pro
     liveUrl: text(row["live_url"]),
     demoVideoUrl: text(row["demo_video_url"]),
     contractAddress: text(row["contract_address"]),
+    technicalOverview: text(row["technical_overview"]),
     teamName,
   };
 }
