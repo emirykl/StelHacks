@@ -30,7 +30,7 @@ rather than removed.
 
 | Resource | Address |
 |:--|:--|
-| Production application | [stelhacks.vercel.app](https://stelhacks.vercel.app) |
+| Production application | [stelhacks.xyz](https://stelhacks.xyz) |
 | Sealer API | [stelhacks-backend.vercel.app](https://stelhacks-backend.vercel.app) |
 | Project deck | [Google Slides](https://docs.google.com/presentation/d/15NyndM7yh3oVmPaOzdC2zTSMoqqdraxtDatDKL4-lbU/edit?slide=id.g3fbaf00d6e0_1_15#slide=id.g3fbaf00d6e0_1_15) |
 | Source repository | [github.com/emirykl/StelHacks](https://github.com/emirykl/StelHacks) |
@@ -228,6 +228,13 @@ flowchart TD
 | `sealer` | Accepts sealed scorecards and ballots, publishes the committing digest, discloses entries after the deadline | Its own key, named in the constitution |
 | `clock` | Submits the transition transaction that a passed deadline requires, since a Soroban contract cannot invoke itself | Fee payment only |
 
+The indexer and the clock run as GitHub Actions workflows, one sweep per run. An
+external scheduler dispatches both every five minutes through the GitHub API,
+because GitHub's own scheduled triggers are delayed for hours under load. Each
+run reads only what changed since its cursor, so a quiet sweep costs Postgres
+almost nothing. The web application reads a hackathon's phase from its contract
+rather than from the indexer's row, so a late sweep cannot show a stale stage.
+
 The implementation stack is Rust with the Soroban SDK for the contracts,
 TypeScript across all client layers, Next.js on the App Router with React for
 the application, Supabase for Postgres, authentication, storage and row level
@@ -381,6 +388,7 @@ position in the prize table. Two entry points serve this purpose.
 |:--|:--|
 | `sponsor_tier` | Increases one named position in one track |
 | `sponsor_places` | Divides one contribution across every position in a track, by a split the sponsor selects, in a single signature |
+| `sponsor_amounts` | Adds a separately stated amount to each position the sponsor selects, filed as one contribution in a single signature |
 
 A directed contribution is accepted only when all of the following conditions
 hold. They are evaluated in `open_to_sponsors`.
@@ -389,9 +397,9 @@ hold. They are evaluated in `open_to_sponsors`.
    rules with that door closed cannot reopen it once participants have begun
    work.
 2. The contribution is not below the announced minimum, `min_bounty`. For
-   `sponsor_places` the minimum applies to the contribution as a whole rather
-   than to each slice, because the published wall records one line per
-   contribution.
+   `sponsor_places` and `sponsor_amounts` the minimum applies to the
+   contribution as a whole rather than to each slice, because the published
+   wall records one line per contribution.
 3. The recorded sponsorship count is below `MAX_SPONSORSHIPS`, which bounds the
    list that a cancellation must traverse within a single invocation.
 4. **The phase is `Open`, `Screening`, `Judging` or `Reveal`**, that is, indexes
@@ -709,10 +717,10 @@ answered in the administration surface; no party is notified of them.
 
 | Suite | Command | Count | Coverage |
 |:--|:--|:--|:--|
-| Contracts | `cargo test` in `contracts/` | 467 | Both Rust crates |
+| Contracts | `cargo test` in `contracts/` | 481 | Both Rust crates |
 | SDK | `npm test` in `sdk/` | 70 | Digests, merkle proofs, signatures, event decoding, ranking, published specification |
 | Services | `npm test` in each of `indexer/`, `sealer/`, `clock/` | 65 | Event ingestion and projection, sealed intake and omission detection, deadline detection |
-| Frontend logic | `npm test` in `frontend/` | 76 | Verdict rules, schedule arithmetic, anchor discovery, organizer signature checks, sponsorship windows, image handling, statistics |
+| Frontend logic | `npm test` in `frontend/` | 85 | Verdict rules, schedule arithmetic, anchor discovery, organizer signature checks, address checksums, sponsorship windows, image handling, statistics |
 | Database roles | `npm test` in `backend/supabase/tests/` | 50 | Role reachability, executed over HTTP against the linked project |
 
 The first four suites were executed against the current tree and pass in full.
@@ -762,7 +770,9 @@ and the scope of a signature. Defects identified by these scripts are recorded i
 ## Deployment record
 
 The production application is available at
-[stelhacks.vercel.app](https://stelhacks.vercel.app). The request driven sealer
+[stelhacks.xyz](https://stelhacks.xyz), and the original
+[stelhacks.vercel.app](https://stelhacks.vercel.app) address serves the same
+deployment. The request driven sealer
 API is available at
 [stelhacks-backend.vercel.app](https://stelhacks-backend.vercel.app). They are
 maintained as separate Vercel projects. The application builds from `frontend`,
@@ -850,7 +860,7 @@ Deferred work is recorded rather than omitted.
 |:--|:--|
 | Strict judging mode, in which judges commit and disclose on chain directly | Modelled, validated and hashed; no entry point implemented. The sealed mode is the default, and the strict mode is required only where the availability assumption of the collection service is unacceptable |
 | `RefundRoute::Depositors` as a declared route | Refused by validation rather than promised as a route the contract cannot walk. Cancellation is unaffected: recorded sponsor contributions are repaid in full from the sponsorship ledger. What is missing is proportional attribution for undirected deposits |
-| A pool exceeding the prize table | Every route out of the vault is tied to a prize position, so an undirected deposit beyond the table remains in the vault at closure. Asserted by `a_surplus_beyond_the_prize_table_has_no_route_out_yet`. Directed contributions are unaffected, since `sponsor_tier` and `sponsor_places` assign them to a position |
+| A pool exceeding the prize table | Every route out of the vault is tied to a prize position, so an undirected deposit beyond the table remains in the vault at closure. Asserted by `a_surplus_beyond_the_prize_table_has_no_route_out_yet`. Directed contributions are unaffected, since `sponsor_tier`, `sponsor_places` and `sponsor_amounts` assign them to a position |
 | Missing judge fallback | Quorum is enforced by excluding projects below quorum from the ranking; the fallback policy is unwritten |
 
 ## Documentation index
