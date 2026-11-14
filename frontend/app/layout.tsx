@@ -4,6 +4,7 @@ import { Archivo, Bricolage_Grotesque, JetBrains_Mono } from "next/font/google";
 import { Footer, Header } from "./components/chrome";
 import { NetworkNotice } from "./components/network-notice";
 import { WalletProvider } from "./components/wallet-context";
+import { SITE } from "../lib/site";
 import "./globals.css";
 
 /**
@@ -75,9 +76,31 @@ export const viewport = { colorScheme: "light" as const };
   anything this object can enforce.
 */
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE),
   title: "StelHacks",
   description:
-    "The prize is in a contract before registration opens, the rules are frozen, and you can check the result yourself.",
+    "StelHacks is a verifiable hackathon platform on Stellar. The prize is in a contract before registration opens, the rules are frozen, and you can check the result yourself.",
+  applicationName: "StelHacks",
+  keywords: ["StelHacks", "hackathon", "Stellar", "Soroban", "web3 hackathon", "verifiable hackathon"],
+  /* Every page names stelhacks.xyz as its home, so the vercel.app address
+     serving the same pages is read as a copy rather than as a rival. */
+  alternates: { canonical: "./" },
+  openGraph: {
+    type: "website",
+    siteName: "StelHacks",
+    title: "StelHacks",
+    description:
+      "Verifiable hackathons on Stellar. Prizes locked in a contract, rules frozen, results anyone can check.",
+    url: SITE,
+    images: [{ url: "/stelhacks-logo.png", width: 1254, height: 1254, alt: "StelHacks" }],
+  },
+  twitter: {
+    card: "summary",
+    title: "StelHacks",
+    description:
+      "Verifiable hackathons on Stellar. Prizes locked in a contract, rules frozen, results anyone can check.",
+    images: ["/stelhacks-logo.png"],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
