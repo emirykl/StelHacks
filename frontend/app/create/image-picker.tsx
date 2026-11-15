@@ -13,8 +13,8 @@ import { SHAPES, uploadArtwork, type Shape } from "../../lib/artwork";
  * pictures that decide what a hackathon looks like on the listing were the two
  * least likely to be filled in.
  *
- * The recommended size is printed beside the label rather than in a tooltip,
- * because it is only useful before the file is chosen.
+ * The recommended size is written under each picker, so it remains easy to
+ * find before and after a file is chosen.
  *
  * It uploads on choosing. Nothing else on the form has to be valid for a
  * picture to be a picture, and a preview that appeared immediately but only
@@ -85,17 +85,7 @@ export function ImagePicker({
       to be wider than its column is otherwise allowed to be.
     */
     <div className="grid min-w-0 content-start gap-2">
-      {/* The size beside the name rather than pushed to the far edge. Set with
-          `justify-between` it drifted to the other side of a wide card, where a
-          caption about this picker reads as a stray figure belonging to
-          whatever is nearest. */}
-      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-        <span className="label text-ink">{label}</span>
-
-        <span className="text-[0.8125rem] text-ink-faint">
-          {spec.width} × {spec.height}
-        </span>
-      </div>
+      <span className="label text-ink">{label}</span>
 
       <input
         ref={box}
@@ -180,7 +170,9 @@ export function ImagePicker({
         </div>
       )}
 
-      <span className="text-[0.8125rem] leading-relaxed text-ink-faint">{spec.note}</span>
+      <span className="text-[0.8125rem] leading-relaxed text-ink-faint">
+        Recommended size: {spec.width} × {spec.height} px. {spec.note}
+      </span>
 
       {refused !== null && (
         <span className="text-[0.8125rem] leading-relaxed text-broken">{refused}</span>
