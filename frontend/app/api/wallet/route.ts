@@ -45,6 +45,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "that is not a Stellar address" }, { status: 400 });
   }
 
+  /* Refused before the wallet is asked to sign anything. A prompt that ends in
+     "this wallet belongs to somebody else" is a signature spent on a no. */
+  if (await heldByAnother(address, user.id)) {
+    return NextResponse.json({ error: "taken" }, { status: 409 });
+  }
+
   const nonce = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + GOOD_FOR_MINUTES * 60_000).toISOString();
 
@@ -96,6 +102,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "that is not a Stellar address" }, { status: 400 });
   }
 
+  /* Asked again here rather than trusted from the GET, because the other
+     account could have linked it in the minutes between the two calls. */
+  if (await heldByAnother(address, user.id)) {
+    return NextResponse.json({ error: "taken" }, { status: 409 });
+  }
+
   /* The newest open challenge for this pair, and only this pair. Asking by
      account as well as address is what stops a nonce issued to one person from
      being answered on behalf of another. */
@@ -135,9 +147,9 @@ export async function POST(request: Request) {
 
   /* Cleared and written rather than upserted, because the service role is
      granted select, insert and delete on this table and deliberately not
-     update. An address moving to a different account is a re-link, not an
-     amendment, and doing it in two statements keeps `verified_at` honest: it
-     dates the proof that is standing, not the first one anybody ever gave. */
+     update. Only this account's own row can be standing here: one held by
+     anybody else was refused above, so a wallet moves between accounts only
+     after its owner lets go of it from their settings. */
   await fetch(`${url}/rest/v1/wallet_links?address=eq.${address}`, {
     method: "DELETE",
     headers: {
@@ -163,6 +175,60 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ ok: true });
+}
+
+/**
+ * Letting go of a wallet, so another account can prove it.
+ *
+ * Scoped to the caller's own row. One wallet belongs to one account, and the
+ * only way to move it is for the account holding it to release it here.
+ */
+export async function DELETE(request: Request) {
+  if (url === undefined || serviceRole === undefined) {
+    return NextResponse.json({ error: "not configured" }, { status: 500 });
+  }
+
+  const user = await currentUser();
+
+  if (user === null) {
+    return NextResponse.json({ error: "sign in first" }, { status: 401 });
+  }
+
+  const address = new URL(request.url).searchParams.get("address") ?? "";
+
+  if (!/^G[A-Z2-7]{55}$/.test(address)) {
+    return NextResponse.json({ error: "that is not a Stellar address" }, { status: 400 });
+  }
+
+  const removed = await fetch(
+    `${url}/rest/v1/wallet_links?address=eq.${address}&profile_id=eq.${user.id}`,
+    {
+      method: "DELETE",
+      headers: {
+        apikey: serviceRole,
+        Authorization: `Bearer ${serviceRole}`,
+        Prefer: "return=minimal",
+      },
+    },
+  );
+
+  if (!removed.ok) {
+    return NextResponse.json({ error: (await removed.text()).slice(0, 200) }, { status: 502 });
+  }
+
+  return NextResponse.json({ ok: true });
+}
+
+/** Whether a different account has already proved this address. */
+async function heldByAnother(address: string, profileId: string): Promise<boolean> {
+  const asked = await fetch(
+    `${url}/rest/v1/wallet_links?address=eq.${address}&select=profile_id`,
+    { headers: { apikey: serviceRole ?? "", Authorization: `Bearer ${serviceRole ?? ""}` } },
+  );
+
+  const [row] = (await asked.json()) as { profile_id: string }[];
+
+  return row !== undefined && row.profile_id !== profileId;
 }
 
 /**

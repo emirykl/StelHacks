@@ -19,6 +19,7 @@ import {
   watch,
   type Connection,
 } from "../../lib/wallet";
+import { ownerOf } from "../../lib/link";
 
 /**
  * One answer to "which wallet is connected", for the whole site.
@@ -44,15 +45,32 @@ interface Held {
    * lands here, because that is the only one worth stopping somebody over.
    */
   wrongNetwork: string | null;
+  /**
+   * An address that was let go because a different account owns it.
+   *
+   * One wallet belongs to one account. The kit remembers the last wallet per
+   * browser, not per account, so signing in as somebody else used to carry the
+   * previous person's wallet straight into the new session. Set when that is
+   * caught, so the page can say why the wallet is gone.
+   */
+  taken: string | null;
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
 }
 
 const Context = createContext<Held | null>(null);
 
-export function WalletProvider({ children }: { children: ReactNode }) {
+export function WalletProvider({
+  account,
+  children,
+}: {
+  /** The signed in account's id, or null. Decides whose wallet is allowed. */
+  account: string | null;
+  children: ReactNode;
+}) {
   const [wallet, setWallet] = useState<Connection | null>(null);
   const [known, setKnown] = useState(false);
+  const [taken, setTaken] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -117,9 +135,45 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const chosen = await openPicker();
 
     if (chosen !== null) {
+      setTaken(null);
       setWallet(chosen);
     }
   }, []);
+
+  /*
+    Whether the connected wallet is somebody else's.
+
+    Asked whenever the wallet or the account changes, which covers all three
+    ways in: a wallet restored from the last session, one picked just now, and
+    a different person signing in on the same browser. A wallet with no owner
+    yet is left alone; it becomes this account's when it is proved.
+  */
+  useEffect(() => {
+    const address = wallet?.address ?? null;
+
+    if (address === null || account === null) {
+      return;
+    }
+
+    let alive = true;
+
+    void ownerOf(address).then(async (owner) => {
+      if (!alive || owner === null || owner === account) {
+        return;
+      }
+
+      await forget();
+
+      if (alive) {
+        setWallet(null);
+        setTaken(address);
+      }
+    });
+
+    return () => {
+      alive = false;
+    };
+  }, [wallet?.address, account]);
 
   const disconnect = useCallback(async () => {
     await forget();
@@ -191,8 +245,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [wallet, wrongNetwork]);
 
   const held = useMemo(
-    () => ({ wallet, known, wrongNetwork, connect, disconnect }),
-    [wallet, known, wrongNetwork, connect, disconnect],
+    () => ({ wallet, known, taken, wrongNetwork, connect, disconnect }),
+    [wallet, known, taken, wrongNetwork, connect, disconnect],
   );
 
   return <Context.Provider value={held}>{children}</Context.Provider>;

@@ -11,7 +11,7 @@ import { UNFUNDED, arg, fund, onTestnet, send, type Sent } from "../../../lib/se
 import { browserClient } from "../../../lib/supabase/client";
 import { standingOf, type Standing } from "../../../lib/participate";
 import { challengeFor } from "../../../lib/organizer";
-import { isLinked, linkWallet } from "../../../lib/link";
+import { linkWallet, ownerOf } from "../../../lib/link";
 import { proveAddressHex } from "../../../lib/wallet";
 import { howLong } from "../../../lib/schedule";
 
@@ -132,7 +132,7 @@ export function Register({
       return;
     }
 
-    void isLinked(address).then((linked) => alive && setNamed(linked));
+    void ownerOf(address).then((owner) => alive && setNamed(owner !== null));
 
     return () => {
       alive = false;

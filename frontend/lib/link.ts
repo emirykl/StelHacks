@@ -27,31 +27,44 @@ export type Linked =
   | "signed-out"
   /** The wallet said no, which is a decision rather than a fault. */
   | "refused"
+  /** Another account already proved this address. One wallet, one account. */
+  | "taken"
   /** Anything else: the server, the network, a wallet without message signing. */
   | "failed";
 
 /**
- * Whether this address has already been proved to belong to somebody.
+ * Which account has proved this address, or null when none has.
  *
- * Asked before offering the proof, because a wallet that is already linked
- * should not be asked to sign again. Read with the visitor's own key, which is
- * enough: the row is public, and it is the existence of one that matters here
- * rather than whose it is.
+ * Whose it is matters, not only whether there is a row: a wallet linked to a
+ * different account must not be treated as this one's just because the browser
+ * still remembers connecting it. The row is public, so the visitor's own key
+ * can ask.
  */
-export async function isLinked(address: string): Promise<boolean> {
+export async function ownerOf(address: string): Promise<string | null> {
   const db = browserClient();
 
   if (db === null) {
-    return false;
+    return null;
   }
 
   const { data } = await db
     .from("wallet_links")
-    .select("address")
+    .select("profile_id")
     .eq("address", address)
     .maybeSingle();
 
-  return data !== null;
+  return typeof data?.profile_id === "string" ? data.profile_id : null;
+}
+
+/** Release this account's claim on an address, so another account may prove it. */
+export async function unlinkWallet(address: string): Promise<boolean> {
+  try {
+    const answer = await fetch(`/api/wallet?address=${address}`, { method: "DELETE" });
+
+    return answer.ok;
+  } catch {
+    return false;
+  }
 }
 
 /** Ask for a challenge, sign it, hand it back. One wallet prompt, no fee. */
@@ -62,6 +75,10 @@ export async function linkWallet(address: string): Promise<Linked> {
 
     if (asked.status === 401) {
       return "signed-out";
+    }
+
+    if (asked.status === 409) {
+      return "taken";
     }
 
     if (!asked.ok || issued.message === undefined) {
@@ -84,6 +101,10 @@ export async function linkWallet(address: string): Promise<Linked> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ address, signature }),
     });
+
+    if (answered.status === 409) {
+      return "taken";
+    }
 
     return answered.ok ? "linked" : "failed";
   } catch {

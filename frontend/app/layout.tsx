@@ -5,6 +5,7 @@ import { Footer, Header } from "./components/chrome";
 import { NetworkNotice } from "./components/network-notice";
 import { WalletProvider } from "./components/wallet-context";
 import { SITE } from "../lib/site";
+import { currentUser } from "../lib/supabase/server";
 import "./globals.css";
 
 /**
@@ -103,7 +104,11 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  /* Who is signed in, so the wallet provider can refuse a wallet that belongs
+     to a different account. */
+  const user = await currentUser();
+
   return (
     <html
       lang="en"
@@ -115,7 +120,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             tree. Two copies of that answer could disagree, and a header naming
             a different key from the one about to sign is the worst version of
             being wrong. */}
-        <WalletProvider>
+        <WalletProvider account={user?.id ?? null}>
           <Header />
           {/* Under the bar rather than over the page. It only appears when the
               wallet and this deployment disagree about which network they are
