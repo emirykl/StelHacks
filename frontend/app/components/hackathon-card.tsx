@@ -266,11 +266,10 @@ function Picture({
   /** Whether the submission deadline has passed, whatever the phase says. */
   shut: boolean;
 }) {
-  /* Two and a half to one, which is the shape a banner is drawn in. Fixing the
-     ratio rather than the height also keeps every card in a row the same, so a
-     grid does not go ragged because one image was a different size. */
+  /* Match the four-to-one banner requested by the upload field, so its edges
+     stay visible on the card as well as on the hackathon page. */
   return (
-    <div className="relative aspect-[5/2] overflow-hidden border-b border-rule">
+    <div className="relative aspect-[4/1] overflow-hidden border-b border-rule">
       {hackathon.banner_url === null ? (
         <div className="hatch size-full" aria-hidden />
       ) : (

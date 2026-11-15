@@ -190,7 +190,7 @@ function Picture({ hackathon }: { hackathon: HackathonDetail }) {
     hackathon.registrationClosesAt <= Math.floor(Date.now() / 1000);
 
   return (
-    <div className="relative aspect-[5/2] shrink-0 overflow-hidden border border-rule">
+    <div className="relative aspect-[4/1] shrink-0 overflow-hidden border border-rule">
       {hackathon.banner_url === null ? (
         <div className="hatch size-full" aria-hidden />
       ) : (
