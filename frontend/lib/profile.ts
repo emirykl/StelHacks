@@ -49,6 +49,16 @@ const COLUMNS = "id, username, display_name, bio, avatar_url, github_username, l
 const WITH_LATER = `${COLUMNS}, x_username, country, city`;
 const WITH_X = `${COLUMNS}, x_username`;
 
+/**
+ * Whether the profile still carries the username the sign up trigger made up.
+ *
+ * That name is `user_` and twelve hex digits of the account id, and nobody
+ * chooses it, so seeing it means the person has not set their profile up yet.
+ */
+export function isUnclaimed(profile: Profile): boolean {
+  return /^user_[0-9a-f]{12}$/.test(profile.username);
+}
+
 export async function profileOf(db: SupabaseClient, userId: string): Promise<Profile | null> {
   return read(db, "id", userId);
 }

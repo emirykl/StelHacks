@@ -19,6 +19,8 @@ export interface Saved {
   ok: boolean;
   /** Said in the person's terms, or absent when nothing went wrong. */
   message: string | null;
+  /** The handle as saved, so a first save can go on to the profile it made. */
+  username?: string;
 }
 
 export async function saveProfile(_before: Saved, form: FormData): Promise<Saved> {
@@ -85,7 +87,7 @@ export async function saveProfile(_before: Saved, form: FormData): Promise<Saved
      than only this page. */
   revalidatePath("/", "layout");
 
-  return { ok: true, message: "Saved." };
+  return { ok: true, message: "Saved.", username: edit.username };
 }
 
 function read(form: FormData, field: string): string {
@@ -130,3 +132,4 @@ export async function saveAvatar(url: string): Promise<Saved> {
 
   return { ok: true, message: null };
 }
+

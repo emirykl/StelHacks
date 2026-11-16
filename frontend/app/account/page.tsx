@@ -2,14 +2,12 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { AvatarPicker } from "./avatar-picker";
-import { Prizes } from "./prizes";
 import { WalletLink } from "./wallet-link";
 import { Measure } from "../components/primitives";
 import { countriesByName } from "../../lib/countries";
 import { ProfileForm } from "./profile-form";
-import { SignOut } from "../components/session";
 import { currentUser, serverClient } from "../../lib/supabase/server";
-import { nameOf, profileOf, providerPicture, type Profile } from "../../lib/profile";
+import { isUnclaimed, nameOf, profileOf, providerPicture } from "../../lib/profile";
 
 /**
  * Everything about the account somebody can change.
@@ -20,10 +18,9 @@ import { nameOf, profileOf, providerPicture, type Profile } from "../../lib/prof
  * box whether or not it holds anything, the empty ones are the point, and the
  * page ends in a save.
  *
- * The wallet is not on it. It was, at the top, on the argument that it is the
- * only thing that decides what somebody can do — but the header carries it on
- * every page including this one, and two controls for one connection is one of
- * them showing a stale answer eventually.
+ * Two things and only two: the profile, and the wallet it is linked to. Prizes
+ * and signing out used to sit here as well; neither is something a person sets,
+ * the record of what they won is on their profile, and leaving is in the menu.
  */
 
 /** Read fresh. A page that shows a stale session is showing somebody else's. */
@@ -60,55 +57,66 @@ export default async function Account() {
   const name = nameOf(profile, suggestedName);
   const avatar = profile?.avatarUrl ?? suggestedAvatar;
 
+  /* A username the trigger made up means nobody has filled this in yet, so
+     the page is where the profile is created rather than where it is changed.
+     Prizes and signing out have no place on a first visit, and the title says
+     what is actually being done. */
+  const creating = profile !== null && isUnclaimed(profile);
+
   return (
     <main className="flex-1">
       <section className="border-b border-rule">
-        <Measure wide className="py-12 sm:py-14">
-          {/* The title on its own line, above everything it titles. Beside the
-              portrait it was competing with a face for the top left corner and
-              no amount of nudging it up made it read as the name of the page
-              rather than as a label on the picture. */}
-          <h1 className="text-[clamp(2rem,4.5vw,3rem)]">Settings</h1>
+        <Measure wide className="py-10 sm:py-12">
+          <h1 className="text-[clamp(2rem,4.5vw,3rem)]">
+            {creating ? "Create your profile" : "Settings"}
+          </h1>
 
-          <div className="mt-9 flex min-w-0 items-center gap-4">
-            <AvatarPicker userId={user.id} src={avatar} name={name} />
-
-            <p className="min-w-0 truncate text-[1.1875rem] text-ink">{name}</p>
-          </div>
+          {creating && (
+            <p className="mt-3 max-w-[40rem] text-[1.0625rem] leading-relaxed text-ink-soft">
+              Choose a username and tell people who you are. You can change any of
+              this later in Settings.
+            </p>
+          )}
         </Measure>
       </section>
 
-      <Measure wide className="py-14">
-        <div className="grid max-w-[52rem] gap-14">
-          {profile === null ? (
-            <p className="text-[1rem] leading-relaxed text-ink-soft">
-              Your profile could not be read on this deployment, so there is
-              nothing to edit here yet.
-            </p>
-          ) : (
-            <ProfileForm
-              profile={profile}
-              email={user.email ?? null}
-              countries={countriesByName()}
-              suggestedName={suggestedName}
-            />
-          )}
+      <Measure wide className="py-12">
+        <div className="grid max-w-[52rem] gap-6">
+          <Block title="Profile">
+            <div className="flex min-w-0 items-center gap-5 border-b border-rule pb-8">
+              <AvatarPicker userId={user.id} src={avatar} name={name} />
 
-          {/* Above the sign out, because it is the last thing somebody sets up
-              rather than the last thing they do. */}
+              <div className="min-w-0">
+                <p className="truncate text-[1.1875rem] font-semibold text-ink">{name}</p>
+
+                {profile !== null && !creating && (
+                  <p className="mt-0.5 truncate text-[0.9375rem] text-ink-soft">
+                    @{profile.username}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="pt-8">
+              {profile === null ? (
+                <p className="text-[1rem] leading-relaxed text-ink-soft">
+                  Your profile could not be read on this deployment, so there is
+                  nothing to edit here yet.
+                </p>
+              ) : (
+                <ProfileForm
+                  profile={profile}
+                  email={user.email ?? null}
+                  countries={countriesByName()}
+                  suggestedName={suggestedName}
+                  creating={creating}
+                />
+              )}
+            </div>
+          </Block>
+
           <Block title="Wallet">
             <WalletLink />
-          </Block>
-
-          {/* Under the wallet, because it is the wallet's contents. A person
-              with no prizes sees one sentence saying so rather than nothing,
-              which would read as a section that failed to load. */}
-          <Block title="Prizes">
-            <Prizes />
-          </Block>
-
-          <Block title="Session">
-            <SignOut />
           </Block>
         </div>
       </Measure>
@@ -117,18 +125,20 @@ export default async function Account() {
 }
 
 /**
- * A section, named and nothing else.
+ * A section, as a card with its title in a band across the top.
  *
- * Each of these carried a line of grey explanation under its heading and all of
- * them said something the section below already showed. A page that explains
- * itself twice reads as a page that does not trust the reader to look.
+ * Bare headings stacked down the page read as one long list with no edges
+ * between its parts. The card gives each part a boundary and the band makes
+ * its title the first thing read, the way the opening summary does.
  */
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section>
-      <h2 className="text-[1.4375rem]">{title}</h2>
+    <section className="overflow-hidden rounded-[1.25rem] bg-paper ring-1 ring-rule">
+      <h2 className="border-b border-rule bg-paper-sunk px-6 py-4 text-[1.125rem] font-bold text-ink sm:px-8">
+        {title}
+      </h2>
 
-      <div className="mt-6">{children}</div>
+      <div className="p-6 sm:p-8">{children}</div>
     </section>
   );
 }
