@@ -134,6 +134,10 @@ export function AccountMenu({
 
     setLeaving(true);
     setOpen(false);
+
+    /* The wallet goes with the session. The kit remembers it per browser, so
+       leaving it connected handed it to whoever signed in next. */
+    await disconnect();
     await db.auth.signOut();
 
     /* Refresh rather than push. Every server component on the page read the
@@ -233,7 +237,7 @@ export function AccountMenu({
             onClick={() => setOpen(false)}
             className="flex w-full items-center gap-3 px-3.5 py-2.5 text-[1rem] text-ink transition-colors duration-150 ease-settle hover:bg-paper-sunk"
           >
-            <Sliders />
+            <Gear />
             <span className="flex-1 truncate">Settings</span>
             <Chevron />
           </Link>
@@ -254,7 +258,7 @@ export function AccountMenu({
                   onClick={() => setOpen(false)}
                   className="flex w-full items-center gap-3 px-3.5 py-2.5 text-[1rem] text-ink transition-colors duration-150 ease-settle hover:bg-paper-sunk"
                 >
-                  <Gavel />
+                  <Scorecard />
                   <span className="flex-1 truncate">Judging</span>
                   <Chevron />
                 </Link>
@@ -298,7 +302,7 @@ export function AccountMenu({
             }}
             className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-[1rem] text-ink transition-colors duration-150 ease-settle hover:bg-paper-sunk"
           >
-            <WalletIcon />
+            {attached ? <Swap /> : <WalletIcon />}
             <span className="flex-1 truncate">{attached ? "Switch wallet" : "Connect a wallet"}</span>
             <Chevron />
           </button>
@@ -312,8 +316,8 @@ export function AccountMenu({
               }}
               className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-[1rem] text-ink-soft transition-colors duration-150 ease-settle hover:bg-paper-sunk hover:text-ink"
             >
-              <Unplug />
-              <span className="flex-1 truncate">Disconnect</span>
+              <Unlink />
+              <span className="flex-1 truncate">Disconnect wallet</span>
             </button>
           )}
 
@@ -351,20 +355,12 @@ function Person() {
   );
 }
 
-/**
- * Sliders rather than a cog.
- *
- * A cog was here and it could not be drawn at this size. Eight teeth close the
- * gaps between them and fill in to a disc; four teeth read as a sun. Both were
- * heavier than every other mark in the menu, and one of them meant something
- * else entirely. Sliders say the same thing and survive being small.
- */
-function Sliders() {
+/** A cog, drawn on a 24 grid so its teeth stay open at this size. */
+function Gear() {
   return (
-    <svg aria-hidden viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="size-[1.125rem] shrink-0">
-      <path d="M3 6h3.25M9.75 6H17M3 14h7.25M13.75 14H17" />
-      <circle cx="8" cy="6" r="1.75" />
-      <circle cx="12" cy="14" r="1.75" />
+    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="size-[1.125rem] shrink-0">
+      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+      <circle cx="12" cy="12" r="3" />
     </svg>
   );
 }
@@ -379,14 +375,13 @@ function Stage() {
   );
 }
 
-/** A gavel, for the one role the chain hands out rather than we do. */
-function Gavel() {
+/** A scorecard, for the one role the chain hands out rather than we do. */
+function Scorecard() {
   return (
-    <svg aria-hidden viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-[1.125rem] shrink-0">
-      <path d="M4 16.5h7" />
-      <path d="M7.5 13.5 13 8" />
-      <path d="m10.75 4.5 4.75 4.75" />
-      <path d="m12.5 2.75 4.75 4.75-1.75 1.75-4.75-4.75z" />
+    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="size-[1.125rem] shrink-0">
+      <rect x="8" y="2" width="8" height="4" rx="1" />
+      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+      <path d="m9 14 2 2 4-4" />
     </svg>
   );
 }
@@ -411,12 +406,25 @@ function WalletIcon() {
   );
 }
 
-function Unplug() {
+/** Two arrows passing, for trading the connected wallet for another. */
+function Swap() {
   return (
-    <svg aria-hidden viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="size-[1.125rem] shrink-0">
-      <path d="M7.5 3v3.5M12.5 3v3.5" />
-      <path d="M5.75 6.5h8.5v3.25a4.25 4.25 0 0 1-8.5 0V6.5Z" />
-      <path d="M10 14v3" />
+    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="size-[1.125rem] shrink-0">
+      <path d="M8 3 4 7l4 4" />
+      <path d="M4 7h16" />
+      <path d="m16 21 4-4-4-4" />
+      <path d="M20 17H4" />
+    </svg>
+  );
+}
+
+/** A chain with a link let go. */
+function Unlink() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="size-[1.125rem] shrink-0">
+      <path d="m18.84 12.25 1.72-1.71a4.84 4.84 0 0 0-6.86-6.86l-1.71 1.72" />
+      <path d="m5.17 11.75-1.71 1.71a4.84 4.84 0 0 0 6.86 6.86l1.71-1.71" />
+      <path d="M8 2v3M2 8h3M16 22v-3M22 16h-3" />
     </svg>
   );
 }
@@ -502,7 +510,7 @@ const drawn: Record<string, string> = {
   lobstr: "lobstr",
 };
 
-function Icon({ id, name }: { id: string; name: string }) {
+export function Icon({ id, name }: { id: string; name: string }) {
   const file = drawn[id];
 
   if (file === undefined) {
