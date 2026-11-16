@@ -1,12 +1,16 @@
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
 
 import { ButtonLink, Measure } from "../../components/primitives";
-import { Joined } from "../../account/joined";
+import Link from "next/link";
+
 import { Mark, type Where } from "../../components/marks";
 import { currentUser } from "../../../lib/supabase/server";
 import { nameOf, profileNamed, type Profile } from "../../../lib/profile";
 import { flagOf, placeOf } from "../../../lib/countries";
+import { recordOf, type Entered, type Placing } from "../../../lib/record";
+import { codeOf } from "../../../lib/money";
+import { amountOf } from "../../../lib/prizes";
+import { titleOf } from "../../../lib/words";
 
 /**
  * Somebody, at an address you can send to a person.
@@ -26,11 +30,10 @@ import { flagOf, placeOf } from "../../../lib/countries";
  * three of them made a panel out of three links. As marks they are one gesture
  * wide and they are where somebody looks for them.
  *
- * The one thing here nobody typed is the list of hackathons, and it is read by
- * the connected wallet rather than by the profile. That means it appears on
- * your own profile and not on anybody else's, which is honest rather than
- * incomplete: the chain approved an address, and this product has no proof yet
- * that any address belongs to any account.
+ * The one thing here nobody typed is the record underneath: the hackathons
+ * this person entered and where they placed, read through the wallets they
+ * proved are theirs. It is public like the rest, because it is the chain's
+ * record and anybody could read it there.
  */
 
 export const dynamic = "force-dynamic";
@@ -49,6 +52,8 @@ export default async function PublicProfile({ params }: PageProps<"/u/[username]
 
   const me = await currentUser();
   const mine = me !== null && me.id === profile.id;
+
+  const record = await recordOf(profile.id);
 
   const name = nameOf(profile, null);
   const place = placeOf(profile.country, profile.city);
@@ -114,36 +119,147 @@ export default async function PublicProfile({ params }: PageProps<"/u/[username]
       </section>
 
       <Measure wide className="py-14">
-        {/* One card, because there is one thing down here: the part of this
-            page nobody typed. Everything else is above the rule, where it
-            belongs, beside the person it is about. */}
-        {mine && (
-          <Panel title="Hackathons entered">
-            <Joined />
-          </Panel>
-        )}
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+          <section>
+            <h2 className="text-[1.375rem]">Hackathons</h2>
+
+            {record.entered.length === 0 ? (
+              <p className="mt-5 text-[0.9375rem] leading-relaxed text-ink-soft">
+                {mine ? (
+                  <>
+                    You have not entered a hackathon yet.{" "}
+                    <Link href="/hackathons" className="text-ink underline underline-offset-4">
+                      Browse hackathons
+                    </Link>
+                    .
+                  </>
+                ) : (
+                  "No hackathons yet."
+                )}
+              </p>
+            ) : (
+              <ul className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                {record.entered.map((entry) => (
+                  <li key={entry.contractId}>
+                    <EnteredCard entry={entry} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <aside className="rounded-[1.25rem] bg-paper ring-1 ring-rule lg:sticky lg:top-24">
+            <h2 className="border-b border-rule px-6 py-4 text-[1.125rem]">Achievements</h2>
+
+            {record.placings.length === 0 ? (
+              <p className="px-6 py-5 text-[0.9375rem] leading-relaxed text-ink-soft">
+                Placings appear here once a hackathon announces its results.
+              </p>
+            ) : (
+              <ul className="divide-y divide-rule">
+                {record.placings.map((placing) => (
+                  <li key={`${placing.contractId}:${placing.track}`}>
+                    <Achievement placing={placing} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </aside>
+        </div>
       </Measure>
     </main>
   );
 }
 
 /**
- * A card, which is what a read only surface gets instead of a heading and a
- * hairline.
- *
- * The settings page groups by heading because a form is a sequence somebody
- * works down. Here there is no sequence: these are separate facts about one
- * person and a reader takes them in any order, so each one is given an edge to
- * be taken in by.
+ * One hackathon somebody entered, as a small card: the banner, the logo over
+ * its edge, the name, and when it ran.
  */
-function Panel({ title, children }: { title: string; children: ReactNode }) {
+function EnteredCard({ entry }: { entry: Entered }) {
   return (
-    <section className="rounded-lg bg-paper p-6 ring-1 ring-rule">
-      <h2 className="text-[1.1875rem]">{title}</h2>
+    <Link
+      href={`/hackathons/${entry.slug}`}
+      className="group block overflow-hidden rounded-[1rem] bg-paper ring-1 ring-rule transition-shadow duration-150 ease-settle hover:ring-ink/40"
+    >
+      <div className="aspect-[4/1] bg-paper-sunk">
+        {entry.bannerUrl !== null && (
+          <img src={entry.bannerUrl} alt="" className="size-full object-cover" />
+        )}
+      </div>
 
-      <div className="mt-5">{children}</div>
-    </section>
+      <div className="relative px-4 pb-4 pt-7">
+        <span className="absolute -top-6 left-4 grid size-12 place-items-center overflow-hidden rounded-[0.625rem] bg-paper ring-1 ring-rule">
+          {entry.logoUrl !== null && (
+            <img src={entry.logoUrl} alt="" className="size-full object-cover" />
+          )}
+        </span>
+
+        <p className="truncate text-[1.0625rem] font-semibold text-ink">{entry.name}</p>
+
+        <p className="mt-1 text-[0.875rem] text-ink-soft">{dates(entry.startsAt, entry.endsAt)}</p>
+      </div>
+    </Link>
   );
+}
+
+/** A placing: which hackathon, which track, and where they finished out of how many. */
+function Achievement({ placing }: { placing: Placing }) {
+  const podium = placing.rank <= 3;
+
+  return (
+    <Link
+      href={`/hackathons/${placing.slug}?tab=results`}
+      className="flex items-center gap-4 px-6 py-4 transition-colors duration-150 ease-settle hover:bg-paper-sunk"
+    >
+      <span
+        className={`grid size-11 shrink-0 place-items-center rounded-full text-[0.9375rem] font-bold tabular ${
+          placing.rank === 1
+            ? "bg-[#f5c542] text-ink"
+            : placing.rank === 2
+              ? "bg-[#d4d4d8] text-ink"
+              : placing.rank === 3
+                ? "bg-[#d99a6c] text-ink"
+                : "bg-paper-sunk text-ink-soft ring-1 ring-inset ring-rule"
+        }`}
+      >
+        {ordinal(placing.rank)}
+      </span>
+
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[1rem] font-semibold text-ink">{placing.name}</span>
+
+        <span className="block truncate text-[0.875rem] text-ink-soft">
+          {podium ? `${ordinal(placing.rank)} place` : `${ordinal(placing.rank)} of ${placing.of}`} ·{" "}
+          {titleOf(placing.track)}
+          {placing.paid !== null && ` · ${amountOf(placing.paid)} ${codeOf(placing.asset)}`}
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+function ordinal(n: number): string {
+  const tens = n % 100;
+  const suffix =
+    tens >= 11 && tens <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th";
+
+  return `${n}${suffix}`;
+}
+
+function dates(start: number | null, end: number | null): string {
+  const day = (seconds: number) =>
+    new Date(seconds * 1000).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+
+  if (start !== null && end !== null) {
+    return day(start) === day(end) ? day(start) : `${day(start)} – ${day(end)}`;
+  }
+
+  return start !== null ? day(start) : end !== null ? day(end) : "Dates not available";
 }
 
 function Portrait({ src, name }: { src: string | null; name: string }) {
