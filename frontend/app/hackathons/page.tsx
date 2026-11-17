@@ -84,11 +84,6 @@ export default async function Hackathons({ searchParams }: PageProps<"/hackathon
                   telling a reader something the heading under it does not. */}
               <h1 className="text-[clamp(2rem,4vw,3rem)]">Hackathons</h1>
 
-              <p className="mt-3 max-w-[40rem] text-[1.0625rem] leading-relaxed text-ink-soft">
-                Every hackathon listed here has its rules and its prize written
-                on chain before anybody registers.
-              </p>
-
               {/* Only for somebody already holding a grant. Everybody else is
                   offered the application, from the landing page and the footer,
                   and a create button that leads to a refusal would be the site
