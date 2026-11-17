@@ -123,9 +123,9 @@ export default async function Account() {
           {/* Last, and only once there is an account worth the name. On a first
               visit it would be the strangest thing on a page about starting. */}
           {!creating && (
-            <Block title="Delete account">
+            <div>
               <DeleteAccount />
-            </Block>
+            </div>
           )}
         </div>
       </Measure>

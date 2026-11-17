@@ -44,15 +44,9 @@ export function DeleteAccount() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-[32rem] text-[0.9375rem] leading-relaxed text-ink-soft">
-          Permanently delete your account, your profile and your linked wallet.
-        </p>
-
-        <Button intent="danger" onClick={() => setOpen(true)}>
-          Delete account
-        </Button>
-      </div>
+      <Button intent="danger" onClick={() => setOpen(true)}>
+        Delete account
+      </Button>
 
       <Modal open={open} onClose={() => !busy && setOpen(false)} title="Delete account">
         <div className="grid gap-5">
