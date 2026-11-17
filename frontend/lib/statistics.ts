@@ -11,6 +11,8 @@ export interface AnalyticsRows {
   submissions: { contract_id: string; team_id: number; status: number }[];
   /** Amounts arrive as decimal strings; `numeric(39, 0)` does not fit a number. */
   payments: { contract_id: string; track: string; amount: string; kind: number }[];
+  /** Every ledger a hackathon's contract published in, one row per event. */
+  ledgers: { contract_id: string; ledger: number }[];
 }
 
 export type AnalyticsScope = "current" | "all" | "past" | string;
@@ -53,39 +55,67 @@ export function summarize(rows: AnalyticsRows, scope: AnalyticsScope, now = new 
   const submissions = rows.submissions.filter((row) => ids.has(row.contract_id));
   // Only kind 0. The other two are a sweep and a returned no-award, which left
   // the vault without anybody winning them; counting those as prize money would
-  // credit a track for a prize nobody was paid.
-  const paid = new Map<string, bigint>();
+  // credit an event for a prize nobody was paid.
   // Totalled per token, never across them: a hackathon paying in XLM and one
-  // paying in USDC have nothing addable between them, and one combined figure
-  // would be an exchange rate this page never asked for.
+  // paying in USDC have nothing addable between them without a quote.
   const byAsset = new Map<string, { amount: bigint; payouts: number }>();
+  const paidByEvent = new Map<string, Map<string, bigint>>();
   const assets = new Map(rows.states.map((row) => [row.contract_id, row.prize_asset]));
   for (const row of rows.payments) {
     if (!ids.has(row.contract_id) || row.kind !== 0) continue;
-    paid.set(row.track, (paid.get(row.track) ?? BigInt(0)) + BigInt(row.amount));
     const code = codeOf(assets.get(row.contract_id) ?? null);
     const running = byAsset.get(code) ?? { amount: BigInt(0), payouts: 0 };
     byAsset.set(code, { amount: running.amount + BigInt(row.amount), payouts: running.payouts + 1 });
+    const event = paidByEvent.get(row.contract_id) ?? new Map<string, bigint>();
+    event.set(code, (event.get(code) ?? BigInt(0)) + BigInt(row.amount));
+    paidByEvent.set(row.contract_id, event);
   }
-  // Kept as a string across the boundary: a BigInt cannot be serialised to the
-  // client, and a number loses stroops long before it loses the total.
-  const tracks = [...paid]
-    .sort(([aTrack, a], [bTrack, b]) => (b > a ? 1 : b < a ? -1 : aTrack.localeCompare(bTrack)))
-    .slice(0, 5)
-    .map(([track, amount]) => ({ track, amount: amount.toString() }));
-  // The two tokens the product offers first and in their own order, so
-  // switching between hackathons does not reshuffle the panel; anything else
-  // follows alphabetically rather than being ranked against an amount it is
-  // not comparable to.
+  // The two tokens the product offers first and in their own order; anything
+  // else follows alphabetically.
   const rank = (code: string) => {
     const known = PRIZE_ASSETS.findIndex((asset) => asset.code === code);
     return known === -1 ? PRIZE_ASSETS.length : known;
   };
+  // Kept as a string across the boundary: a BigInt cannot be serialised to the
+  // client, and a number loses stroops long before it loses the total.
   const paidAssets = [...byAsset]
     .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
     .map(([code, { amount, payouts }]) => ({
       code, amount: amount.toString(), payouts, dollars: dollarsOf(code, amount, lumen),
     }));
+  // One dollar figure only when every token in it could be valued. A total
+  // that silently left the XLM out would be a smaller number presented as all
+  // of it.
+  const paidDollars = paidAssets.every((asset) => asset.dollars !== null)
+    ? paidAssets.reduce((sum, asset) => sum + (asset.dollars ?? 0), 0)
+    : null;
+  // A transaction is not recorded directly, so the ledgers a contract
+  // published in stand for them: each is at least one transaction, which
+  // makes this a floor rather than an estimate.
+  const transactions = new Set(
+    rows.ledgers.filter((row) => ids.has(row.contract_id)).map((row) => `${row.contract_id}:${row.ledger}`),
+  ).size;
+  const hackersByEvent = new Map<string, Set<string>>();
+  for (const row of participants) {
+    const set = hackersByEvent.get(row.contract_id) ?? new Set<string>();
+    set.add(row.address);
+    hackersByEvent.set(row.contract_id, set);
+  }
+  const projectsByEvent = new Map<string, number>();
+  for (const row of submissions) projectsByEvent.set(row.contract_id, (projectsByEvent.get(row.contract_id) ?? 0) + 1);
+  const breakdown = selected
+    .map((event) => ({
+      contractId: event.contract_id,
+      name: event.name,
+      slug: event.slug,
+      finished: event.phase === 8 || event.phase === 9,
+      hackers: hackersByEvent.get(event.contract_id)?.size ?? 0,
+      projects: projectsByEvent.get(event.contract_id) ?? 0,
+      paid: [...(paidByEvent.get(event.contract_id) ?? new Map<string, bigint>())]
+        .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+        .map(([code, amount]) => ({ code, amount: amount.toString() })),
+    }))
+    .sort((a, b) => b.hackers - a.hackers || a.name.localeCompare(b.name));
   const cutoff = now.getTime() - 30 * 86_400_000;
   return {
     scope, events, selected: selected.length,
@@ -94,13 +124,12 @@ export function summarize(rows: AnalyticsRows, scope: AnalyticsScope, now = new 
     totalUsers: profiles.size,
     newUsers: rows.profiles.filter((row) => Date.parse(row.created_at) >= cutoff && Date.parse(row.created_at) <= now.getTime()).length,
     registrations: participants.length,
-    wallets: new Set(participants.map((row) => row.address)).size,
+    hackers: new Set(participants.map((row) => row.address)).size,
     countryCount: countries.size,
     countries: [...countries].map(([code, count]) => ({ code, count })).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)),
     missingCountry, missingDate, timeline,
     projects: submissions.length,
-    projectStatuses: [0, 1, 2].map((status) => submissions.filter((row) => row.status === status).length),
-    tracks, paidTracks: paid.size, paidAssets,
+    paidAssets, paidDollars, transactions, breakdown,
   };
 }
 export type Statistics = ReturnType<typeof summarize>;

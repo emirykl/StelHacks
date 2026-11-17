@@ -19,6 +19,10 @@ const rows: AnalyticsRows = {
     { contract_id: "old", track: "design", amount: "90000000", kind: 1 },
     { contract_id: "new", track: "design", amount: "40000000", kind: 0 },
   ],
+  ledgers: [
+    { contract_id: "old", ledger: 1 }, { contract_id: "old", ledger: 1 },
+    { contract_id: "new", ledger: 5 }, { contract_id: "new", ledger: 6 },
+  ],
 };
 const now = new Date("2026-09-19T12:00:00Z");
 describe("public statistics", () => {
@@ -39,20 +43,26 @@ describe("public statistics", () => {
   it("counts registrations per event and unique wallets separately", () => {
     const result = summarize(rows, "all", now);
     expect(result.registrations).toBe(3);
-    expect(result.wallets).toBe(2);
+    expect(result.hackers).toBe(2);
     expect(result.countries[0].count).toBe(2);
-    expect(result.projectStatuses).toEqual([1, 0, 1]);
+    expect(result.projects).toBe(2);
     expect(summarize(rows, "past", now).registrations).toBe(1);
   });
-  it("ranks tracks on what winners were paid, not on what left the vault", () => {
-    const result = summarize(rows, "all", now);
-    // The 9 XLM sweep on "design" is kind 1: nobody won it, so it cannot put
-    // that track above the 5 XLM two winners were actually paid on "main".
-    expect(result.tracks).toEqual([
-      { track: "main", amount: "50000000" },
-      { track: "design", amount: "40000000" },
+  it("counts a ledger with two events as one transaction", () => {
+    expect(summarize(rows, "all", now).transactions).toBe(3);
+    expect(summarize(rows, "past", now).transactions).toBe(1);
+  });
+  it("gives one dollar total only when every token could be valued", () => {
+    expect(summarize(rows, "all", now, 0.2).paidDollars).toBe(5);
+    expect(summarize(rows, "all", now).paidDollars).toBeNull();
+    expect(summarize(rows, "new", now).paidDollars).toBe(4);
+  });
+  it("breaks the selection down per hackathon, busiest first", () => {
+    const { breakdown } = summarize(rows, "all", now);
+    expect(breakdown.map((row) => [row.name, row.hackers, row.projects])).toEqual([
+      ["New", 2, 1], ["Old", 1, 1], ["Draft", 0, 0],
     ]);
-    expect(summarize(rows, "past", now).tracks).toEqual([{ track: "main", amount: "50000000" }]);
+    expect(breakdown[1].paid).toEqual([{ code: "XLM", amount: "50000000" }]);
   });
   it("totals prize money per token rather than adding two currencies together", () => {
     // 5 XLM over two payments on the old event, 4 USDC over one on the new. The

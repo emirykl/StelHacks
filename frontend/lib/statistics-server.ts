@@ -21,7 +21,7 @@ async function readStatistics(scope: string) {
   // The quote rides along with the rows. It is the only value on this page that
   // is not on chain, it is allowed to be missing, and asking for it after the
   // rows had landed would add a round trip to a page that already waited once.
-  const [lumen, hackathons, states, participants, profiles, links, approvals, submissions, payments] = await Promise.all([
+  const [lumen, hackathons, states, participants, profiles, links, approvals, submissions, payments, ledgers] = await Promise.all([
     lumenPrice(),
     read("hackathons", "hackathons", "contract_id,name,slug", ["contract_id"]),
     read("states", "hackathon_state", "contract_id,phase,prize_asset", ["contract_id"]),
@@ -31,8 +31,10 @@ async function readStatistics(scope: string) {
     read("approvals", "chain_events", "contract_id,ledger,occurred_at", ["contract_id", "ledger", "event_index"]),
     read("submissions", "submissions", "contract_id,team_id,status", ["contract_id", "team_id"]),
     read("payments", "payments", "contract_id,track,amount,kind", ["contract_id", "track", "rank"]),
+    readPages<AnalyticsRows["ledgers"][number]>((from, to) =>
+      client.from("chain_events").select("contract_id,ledger").order("contract_id").order("ledger").order("event_index").range(from, to) as unknown as PromiseLike<{ data: AnalyticsRows["ledgers"]; error: { message: string } | null }>),
   ]);
-  return summarize({ hackathons, states, participants, profiles, links, approvals, submissions, payments }, scope, new Date(), lumen);
+  return summarize({ hackathons, states, participants, profiles, links, approvals, submissions, payments, ledgers }, scope, new Date(), lumen);
 }
 
 /*

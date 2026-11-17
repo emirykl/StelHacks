@@ -8,13 +8,11 @@ import { units } from "../../lib/money";
 import { TokenMark } from "../components/token";
 import type { Statistics } from "../../lib/statistics";
 import styles from "./statistics.module.css";
-import { titleOf } from "../../lib/words";
 
 const number = (value: number) => value.toLocaleString("en-US");
 const date = (value: string) => new Date(value).toLocaleDateString("en-US", {
   month: "short", day: "numeric", timeZone: "UTC",
 });
-const colors = ["#18a84b", "#2f6fed", "#9b9892"];
 
 export function Dashboard({ data }: { data: Statistics }) {
   const router = useRouter();
@@ -52,42 +50,49 @@ export function Dashboard({ data }: { data: Statistics }) {
       </header>
 
       <div className={styles.metrics}>
-        <Metric label="Total users" value={data.totalUsers} icon="users" title="All registered StelHacks profiles" />
-        <Metric label="New users (30 days)" value={data.newUsers} icon="new" title="New StelHacks profiles in the past 30 days" />
-        <Metric label="Approved registrations" value={data.registrations} icon="registrations" title={`${data.label} · ${number(data.wallets)} unique wallets`} />
-        <Metric label="Countries participating" value={data.countryCount} icon="globe" title={`${data.label} · Self-reported countries`} />
+        <Metric label="Hackathons" value={number(data.selected)} icon="trophy" title={data.label} />
+        <Metric label="Hackers" value={number(data.hackers)} icon="users" title={`${data.label} · Unique wallets approved to take part`} />
+        <Metric label="Projects" value={number(data.projects)} icon="code" title={`${data.label} · Projects submitted`} />
+        <Metric label="Prize money paid" value={prizeFigure(data)} icon="coin" title={`${data.label} · ${data.paidAssets.length ? data.paidAssets.map((asset) => `${units(BigInt(asset.amount))} ${asset.code}`).join(" + ") : "Nothing paid yet"}`} />
+        <Metric label="Total users" value={number(data.totalUsers)} icon="users" title="All StelHacks profiles" />
+        <Metric label="New users (30 days)" value={number(data.newUsers)} icon="new" title="Profiles created in the past 30 days" />
+        <Metric label="Countries" value={number(data.countryCount)} icon="globe" title={`${data.label} · Countries hackers shared on their profile`} />
+        <Metric label="On-chain transactions" value={number(data.transactions)} icon="chain" title={`${data.label} · Ledgers in which a hackathon contract recorded something on Stellar`} />
       </div>
 
       <div className={styles.grid}>
-        <Panel title="Registrations over time" detail={`${data.label} · Cumulative wallet registrations · UTC${data.missingDate ? ` · ${data.missingDate} registrations without dates excluded` : ""}`}>
+        <Panel title="Hackers joining over time" detail={`${data.label} · Cumulative approvals · UTC`}>
           <Timeline points={data.timeline} missingDates={data.missingDate > 0} />
         </Panel>
-        <Panel title="Top 10 countries by registrations" detail={`${data.label} · ${data.missingCountry} registrations without a shared country`}>
+        <Panel title="Hackers by country" detail={`${data.label} · ${data.missingCountry} without a shared country`}>
           <Countries countries={data.countries} />
         </Panel>
-        <Panel title="Prize money paid out" detail={`${data.label} · Each token's own amount, shares by approximate dollar value · Sweeps and returned no-awards excluded`}>
-          <Payouts assets={data.paidAssets} />
-        </Panel>
-        <Panel title="Project status" detail={`${data.label} · Latest indexed status per team entry`}>
-          <Pie items={[
-            { label: "Eligible", value: data.projectStatuses[0] },
-            { label: "Screened out", value: data.projectStatuses[1] },
-            { label: "Disqualified", value: data.projectStatuses[2] },
-          ]} />
-        </Panel>
-        <Panel title="Top 5 tracks by prize money paid" detail={`${data.label} · Paid to winners, in each event's own prize token · ${data.paidTracks} ${data.paidTracks === 1 ? "track has" : "tracks have"} paid out`}>
-          <Tracks tracks={data.tracks} />
-        </Panel>
+        <section className={`${styles.panel} ${styles.wide}`}>
+          <h2>Hackathons</h2>
+          <Breakdown rows={data.breakdown} />
+        </section>
       </div>
     </div>
   );
 }
 
-function Metric({ label, value, icon, title }: { label: string; value: number; icon: string; title: string }) {
+/**
+ * The prize money as one dollar figure, or each token's own amount when a
+ * lumen quote was not available to add them with.
+ */
+function prizeFigure(data: Statistics): string {
+  if (!data.paidAssets.length) return "$0";
+  if (data.paidDollars !== null) {
+    return `$${data.paidDollars.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  }
+  return data.paidAssets.map((asset) => `${units(BigInt(asset.amount))} ${asset.code}`).join(" + ");
+}
+
+function Metric({ label, value, icon, title }: { label: string; value: string; icon: string; title: string }) {
   return (
     <section className={styles.metric} title={title}>
       <div><h2>{label}</h2><MetricIcon name={icon} /></div>
-      <p className={styles.value}>{number(value)}</p>
+      <p className={styles.value}>{value}</p>
     </section>
   );
 }
@@ -97,8 +102,14 @@ function MetricIcon({ name }: { name: string }) {
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {name === "globe" ? <>
         <circle cx="12" cy="12" r="9" /><ellipse cx="12" cy="12" rx="4" ry="9" /><path d="M3 12h18M5 6.5h14M5 17.5h14" />
-      </> : name === "registrations" ? <>
-        <rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 2v4m6-4v4M9 13l2 2 4-4" />
+      </> : name === "trophy" ? <>
+        <path d="M8 4h8v5a4 4 0 0 1-8 0V4Z" /><path d="M8 6H5a3 3 0 0 0 3 4m8-4h3a3 3 0 0 1-3 4M12 13v4m-4 3h8m-6-3h4" />
+      </> : name === "code" ? <>
+        <path d="m8 8-4 4 4 4m8-8 4 4-4 4M14 5l-4 14" />
+      </> : name === "coin" ? <>
+        <circle cx="12" cy="12" r="9" /><path d="M14.5 9.5c-.4-.9-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.1 0-2.1-.6-2.5-1.5M12 6.5V8m0 8v1.5" />
+      </> : name === "chain" ? <>
+        <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
       </> : <>
         <circle cx="9" cy="8" r="3" /><path d="M3 21v-2a6 6 0 0 1 12 0v2" />
         {name === "new" ? <path d="M19 7v6m-3-3h6" /> : <path d="M16 5a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 4v2" />}
@@ -159,70 +170,38 @@ function Timeline({ points, missingDates }: { points: Statistics["timeline"]; mi
   );
 }
 
-/**
- * What winners were actually paid, as a share per token.
- *
- * The slices are sized in dollars and the legend prints each token's own
- * amount, because those are two different things and only one of them is a
- * fact: XLM and USDC cannot be added without a quote, and the quote is a
- * convenience that can be stale or absent. So the drawing borrows it and the
- * figures never do.
- *
- * With no quote and more than one token there is no whole to take a share of,
- * and the panel falls back to a list rather than inventing an exchange rate to
- * finish a circle with.
- */
-function Payouts({ assets }: { assets: Statistics["paidAssets"] }) {
-  if (!assets.length) return <Empty text="No prize has been paid yet" />;
-  if (assets.length > 1 && assets.some((asset) => asset.dollars === null)) {
-    return <PayoutList assets={assets} />;
-  }
-  return <Pie items={assets.map((asset) => ({
-    label: asset.code,
-    /* One token is the whole circle whatever it is worth, so an unquoted total
-       can still size the only slice there is. */
-    value: asset.dollars ?? Number(BigInt(asset.amount)),
-    display: units(BigInt(asset.amount)),
-    tone: asset.code === "USDC" ? 1 : asset.code === "XLM" ? 0 : 2,
-  }))} />;
-}
-
-function PayoutList({ assets }: { assets: Statistics["paidAssets"] }) {
+/** Each hackathon in the selection, with what it drew and what it paid. */
+function Breakdown({ rows }: { rows: Statistics["breakdown"] }) {
+  if (!rows.length) return <Empty text="No hackathons here yet" />;
   return (
-    <ul className={styles.payouts}>
-      {assets.map(({ code, amount, payouts }) => (
-        <li key={code} className={styles.payout}>
-          <span className={styles.payoutMark}><TokenMark code={code} className={styles.payoutIcon} /></span>
-          <span className={styles.payoutLabel}>
-            <strong>{code}</strong>
-            <span>{number(payouts)} {payouts === 1 ? "payment" : "payments"}</span>
-          </span>
-          <span className={styles.payoutAmount}>{units(BigInt(amount))}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-// Only the tracks that paid something, so an event still judging draws nothing
-// rather than five zero length bars.
-function Tracks({ tracks }: { tracks: Statistics["tracks"] }) {
-  if (!tracks.length) return <Empty text="No prize has been paid yet" />;
-  // Compared as a number only for the bar's width. The figure beside it is
-  // formatted from the integer, so nothing a reader sees goes through a float.
-  const max = Number(BigInt(tracks[0].amount));
-  return (
-    <div className={styles.countryChart}>
-      <ol className={styles.countries}>
-        {tracks.map(({ track, amount }) => (
-          <li key={track}>
-            <span className={styles.country} title={track}>{titleOf(track)}</span>
-            <div className={styles.barTrack}><div style={{ width: `${Number(BigInt(amount)) / max * 100}%` }} /></div>
-            <strong>{units(BigInt(amount))}</strong>
-          </li>
-        ))}
-      </ol>
-      <div className={styles.countryAxis} aria-hidden="true"><span>0</span><span>{units(BigInt(tracks[0].amount))}</span></div>
+    <div className={styles.tableWrap}>
+      <table className={styles.table}>
+        <thead>
+          <tr><th>Hackathon</th><th>Hackers</th><th>Projects</th><th>Prize paid</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.contractId}>
+              <td>
+                <Link href={`/hackathons/${row.slug}`}>{row.name}</Link>
+                {row.finished && <span className={styles.past}>Past</span>}
+              </td>
+              <td>{number(row.hackers)}</td>
+              <td>{number(row.projects)}</td>
+              <td>
+                {row.paid.length
+                  ? row.paid.map((one) => (
+                    <span key={one.code} className={styles.paid}>
+                      <TokenMark code={one.code} className={styles.paidIcon} />
+                      {units(BigInt(one.amount))} {one.code}
+                    </span>
+                  ))
+                  : <span className={styles.muted}>—</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -233,7 +212,7 @@ function Countries({ countries }: { countries: Statistics["countries"] }) {
   return (
     <div className={styles.countryChart}>
       <ol className={styles.countries}>
-        {countries.slice(0, 10).map(({ code, count }) => (
+        {countries.map(({ code, count }) => (
           <li key={code}>
             {/* The flag before the name, drawn from the code itself rather than
                 fetched: two regional indicator letters are the country's flag
@@ -249,58 +228,6 @@ function Countries({ countries }: { countries: Statistics["countries"] }) {
         ))}
       </ol>
       <div className={styles.countryAxis} aria-hidden="true"><span>0</span><span>{number(max)}</span></div>
-    </div>
-  );
-}
-
-/**
- * `value` sizes the slice, `display` is what the legend prints.
- *
- * They come apart wherever the share and the figure are in different units — a
- * prize total is a share of some dollars and a figure in its own token — and
- * keeping one field for both would force such a panel to print the number it
- * divided by instead of the number it means.
- *
- * `tone` picks the colour by hand instead of by position, for a panel whose
- * slices mean something outside it: a token keeps its colour whether or not
- * the other one was paid that month.
- */
-function Pie({ items }: { items: { label: string; value: number; display?: string; tone?: number }[] }) {
-  const total = items.reduce((sum, item) => sum + item.value, 0);
-  if (!total) return <Empty />;
-  let offset = 0;
-  const pointAt = (angle: number, radius: number) => ({
-    x: 100 + radius * Math.cos(angle), y: 100 + radius * Math.sin(angle),
-  });
-
-  return (
-    <div className={styles.pieRow}>
-      <svg className={styles.pie} viewBox="0 0 200 200" role="img" aria-label={items.map((item) => `${item.label}: ${item.display ?? number(item.value)}`).join(", ")}>
-        {items.map((item, i) => {
-          if (item.value === 0) return null;
-          const tone = item.tone ?? i;
-          const fraction = item.value / total;
-          const begin = offset * Math.PI * 2 - Math.PI / 2;
-          offset += fraction;
-          const end = offset * Math.PI * 2 - Math.PI / 2;
-          const a = pointAt(begin, 96);
-          const b = pointAt(end, 96);
-          const label = pointAt((begin + end) / 2, fraction === 1 ? 0 : 60);
-          const title = `${item.label}: ${item.display ?? number(item.value)} (${Math.round(fraction * 100)}%)`;
-          return <g key={item.label}>
-            {fraction === 1
-              ? <circle cx="100" cy="100" r="96" fill={colors[tone]}><title>{title}</title></circle>
-              : <path d={`M100 100 L${a.x} ${a.y} A96 96 0 ${fraction > .5 ? 1 : 0} 1 ${b.x} ${b.y} Z`} fill={colors[tone]} stroke="var(--color-paper)" strokeWidth="1"><title>{title}</title></path>}
-            {fraction >= .08 && <text x={label.x} y={label.y} textAnchor="middle" dominantBaseline="middle" fill={tone === 1 ? "var(--color-paper)" : "var(--color-ink)"} fontSize="11" fontWeight="500">{`${Math.round(fraction * 100)}%`}</text>}
-          </g>;
-        })}
-      </svg>
-      <ul className={styles.legend}>
-        {items.map((item, i) => <li key={item.label}>
-          <span className={styles.legendDot} style={{ background: colors[item.tone ?? i] }} />
-          <span>{item.label}</span><strong>{item.display ?? number(item.value)}</strong>
-        </li>)}
-      </ul>
     </div>
   );
 }
