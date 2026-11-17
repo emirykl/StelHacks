@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { AvatarPicker } from "./avatar-picker";
+import { DeleteAccount } from "./delete-account";
 import { WalletLink } from "./wallet-link";
 import { Measure } from "../components/primitives";
 import { countriesByName } from "../../lib/countries";
@@ -118,6 +119,14 @@ export default async function Account() {
           <Block title="Wallet">
             <WalletLink />
           </Block>
+
+          {/* Last, and only once there is an account worth the name. On a first
+              visit it would be the strangest thing on a page about starting. */}
+          {!creating && (
+            <Block title="Delete account">
+              <DeleteAccount />
+            </Block>
+          )}
         </div>
       </Measure>
     </main>

@@ -133,3 +133,38 @@ export async function saveAvatar(url: string): Promise<Saved> {
   return { ok: true, message: null };
 }
 
+/**
+ * Deleting the account, for good.
+ *
+ * Done with the service key because removing a user from auth is not something
+ * a session may do to itself. Everything this product keeps about the person
+ * hangs off that row and is removed with it by the cascades in the schema: the
+ * profile, the wallet links, the organizer grant. What the chain recorded stays,
+ * because nobody can delete it; it simply stops having a name beside it.
+ */
+export async function deleteAccount(): Promise<Saved> {
+  const url = process.env["NEXT_PUBLIC_SUPABASE_URL"];
+  const serviceRole = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+  const user = await currentUser();
+
+  if (user === null) {
+    return { ok: false, message: "Your session has expired. Sign in again." };
+  }
+
+  if (url === undefined || serviceRole === undefined) {
+    return { ok: false, message: "Accounts cannot be deleted on this deployment." };
+  }
+
+  const removed = await fetch(`${url}/auth/v1/admin/users/${user.id}`, {
+    method: "DELETE",
+    headers: { apikey: serviceRole, Authorization: `Bearer ${serviceRole}` },
+  });
+
+  if (!removed.ok) {
+    return { ok: false, message: "The account could not be deleted. Try again." };
+  }
+
+  revalidatePath("/", "layout");
+
+  return { ok: true, message: null };
+}
