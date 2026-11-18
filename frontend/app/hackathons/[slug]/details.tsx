@@ -1,5 +1,4 @@
 import { Measure } from "../../components/primitives";
-import { OnChain } from "./on-chain";
 import { windowsOf } from "../../../lib/rules";
 import { WEIGHT_TOTAL_BPS } from "../../../lib/constitution";
 import { prizeLabel, units, worthOf } from "../../../lib/money";
@@ -114,48 +113,6 @@ export async function Details({ hackathon }: { hackathon: HackathonDetail }) {
               </Part>
             </>
           )}
-
-          {/* A press rather than a section. Five rows of fifty six characters
-              set the tone of a page whose subject is a hackathon, and almost
-              nobody reads them twice; taking them away would take the product's
-              own claim with them. Behind a button they are the reader asking
-              rather than the page telling. */}
-          <OnChain
-            proofHref={`/hackathons/${hackathon.slug}/proof`}
-            held={[
-              {
-                label: "Rules digest",
-                said: "Fingerprint of the rules frozen before registration opened.",
-                value: hackathon.constitution_hash,
-                missing: "The rules are not locked yet.",
-              },
-              {
-                label: "Hackathon contract",
-                said: "Runs the event and stores its rules, current phase and result.",
-                value: hackathon.contract_id,
-                kind: "contract",
-              },
-              {
-                label: "Prize vault",
-                said: "Holds the prize. Only the hackathon contract can pay it out.",
-                value: hackathon.vault_id,
-                kind: "contract",
-                missing: "No vault is connected yet.",
-              },
-              {
-                label: "Organizer",
-                said: "Wallet authorized to manage this hackathon.",
-                value: hackathon.organizer,
-                kind: "account",
-              },
-              {
-                label: "Prize token",
-                said: "Asset used to fund and pay every prize.",
-                value: hackathon.asset ?? hackathon.prize_asset,
-                kind: "contract",
-              },
-            ]}
-          />
         </div>
       </div>
     </Measure>
