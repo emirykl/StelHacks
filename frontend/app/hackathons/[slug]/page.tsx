@@ -1,6 +1,8 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 
 import { Details } from "./details";
+import { Measure } from "../../components/primitives";
 import { Entries } from "./entries";
 import { cardsOf } from "../../../lib/project";
 import { Hackers } from "./hackers";
@@ -58,30 +60,36 @@ export default async function Hackathon({
 
       <Masthead hackathon={hackathon} />
 
-      <Tabs at={at} counts={{ projects, hackers }} />
-
-      {at === "details" && <Details hackathon={hackathon} />}
-
-      {at === "projects" && <Projects hackathon={hackathon} />}
-
-      {/* Its own tab rather than the foot of the projects one. A result is what
-          somebody comes back for after the event and it was reached by
-          scrolling past every entry, which is the wrong order for a reader who
-          already knows what was entered. */}
-      {at === "results" && <ResultsBoard contractId={hackathon.contract_id} />}
-
-      {at === "hackers" && <Hackers contractId={hackathon.contract_id} />}
-
-      {/* Its own tab rather than a band under the three steps. Looking for a
-          team is a different errand from entering: somebody browsing for people
-          to build with is not halfway through applying, and the two stacked on
-          one page read as one long form. */}
-      {at === "find-team" && (
-        <Teams
-          contractId={hackathon.contract_id}
-          people={await hackersOf(hackathon.contract_id, 500)}
-        />
-      )}
+      {/* Every tab is drawn here and streamed in behind its own boundary, so
+          choosing one shows what has already arrived rather than waiting on a
+          round trip that redraws the whole page. */}
+      <Tabs
+        at={at}
+        counts={{ projects, hackers }}
+        panels={{
+          details: <Details hackathon={hackathon} />,
+          projects: (
+            <Suspense fallback={<Loading />}>
+              <Projects hackathon={hackathon} />
+            </Suspense>
+          ),
+          results: (
+            <Suspense fallback={<Loading />}>
+              <ResultsBoard contractId={hackathon.contract_id} />
+            </Suspense>
+          ),
+          hackers: (
+            <Suspense fallback={<Loading />}>
+              <Hackers contractId={hackathon.contract_id} />
+            </Suspense>
+          ),
+          "find-team": (
+            <Suspense fallback={<Loading />}>
+              <FindTeam contractId={hackathon.contract_id} />
+            </Suspense>
+          ),
+        }}
+      />
     </main>
   );
 }
@@ -112,3 +120,21 @@ async function Projects({ hackathon }: { hackathon: HackathonDetail }) {
   );
 }
 
+
+async function FindTeam({ contractId }: { contractId: string }) {
+  return <Teams contractId={contractId} people={await hackersOf(contractId, 500)} />;
+}
+
+/** A tab still on its way, drawn as the shape it will take rather than as nothing. */
+function Loading() {
+  return (
+    <Measure wide className="py-14">
+      <div className="h-9 w-64 animate-pulse rounded-[0.75rem] bg-paper-sunk" />
+      <div className="mt-10 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {[0, 1, 2].map((key) => (
+          <div key={key} className="h-48 animate-pulse rounded-[1rem] bg-paper-sunk" />
+        ))}
+      </div>
+    </Measure>
+  );
+}

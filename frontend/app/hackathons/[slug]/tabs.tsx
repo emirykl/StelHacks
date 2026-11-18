@@ -1,6 +1,6 @@
 "use client";
 
-import Link, { useLinkStatus } from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 
 import { Measure } from "../../components/primitives";
@@ -9,10 +9,12 @@ import { TABS, TAB_NAMES, type Tab } from "./tab";
 /**
  * The four ways to read one hackathon.
  *
- * A tab is a link with a query on it rather than a piece of React state, for
- * the same reason the listing's filters are: a reader looking at the builds can
- * send that to somebody, open it in a second tab, and come back to it with the
- * back button. State in a component looks identical and does none of that.
+ * Every tab is rendered on the server with the page and streamed in behind
+ * its own boundary, so choosing one only shows what is already there. When a
+ * tab was a link, each press was a round trip that redrew the whole page, and
+ * for the few seconds it took the reader was left looking at the old tab as if
+ * the new one were empty. The query still follows the choice, so a link to
+ * the builds can be sent to somebody and opens on the builds.
  *
  * The rule that keeps them honest is that each tab is a different question
  * about the same event, not a different page. Everything above them, the
@@ -23,27 +25,74 @@ import { TABS, TAB_NAMES, type Tab } from "./tab";
 export function Tabs({
   at,
   counts,
+  panels,
 }: {
   at: Tab;
   /** Shown beside a tab that has a number worth knowing before opening it. */
   counts: Partial<Record<Tab, number | null>>;
+  panels: Record<Tab, ReactNode>;
 }) {
+  const [chosen, setChosen] = useState<Tab>(at);
+
+  /* A link elsewhere on the page that names a tab still lands on it. */
+  useEffect(() => setChosen(at), [at]);
+
+  /* The back button walks the query, so it walks the tabs too. */
+  useEffect(() => {
+    const follow = () => {
+      const asked = new URLSearchParams(window.location.search).get("tab");
+
+      setChosen(TABS.includes(asked as Tab) ? (asked as Tab) : "details");
+    };
+
+    window.addEventListener("popstate", follow);
+
+    return () => window.removeEventListener("popstate", follow);
+  }, []);
+
+  function choose(tab: Tab) {
+    if (tab === chosen) {
+      return;
+    }
+
+    setChosen(tab);
+
+    const url = new URL(window.location.href);
+
+    url.searchParams.set("tab", tab);
+    window.history.pushState(window.history.state, "", url);
+  }
+
   return (
-    <div className="sticky top-16 z-[5] border-b border-rule bg-paper/85 backdrop-blur-xl">
-      <Measure wide>
-        {/* Scrolls sideways on a narrow screen rather than wrapping onto a
-            second line. A tab bar that becomes two rows stops reading as one
-            control and starts reading as a menu. */}
-        <nav
-          aria-label="This hackathon"
-          className="-mx-6 flex gap-1 overflow-x-auto px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {TABS.map((tab) => (
-            <One key={tab} tab={tab} chosen={tab === at} count={counts[tab] ?? null} />
-          ))}
-        </nav>
-      </Measure>
-    </div>
+    <>
+      <div className="sticky top-16 z-[5] border-b border-rule bg-paper/85 backdrop-blur-xl">
+        <Measure wide>
+          {/* Scrolls sideways on a narrow screen rather than wrapping onto a
+              second line. A tab bar that becomes two rows stops reading as one
+              control and starts reading as a menu. */}
+          <nav
+            aria-label="This hackathon"
+            className="-mx-6 flex gap-1 overflow-x-auto px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {TABS.map((tab) => (
+              <One
+                key={tab}
+                tab={tab}
+                chosen={tab === chosen}
+                count={counts[tab] ?? null}
+                onChoose={() => choose(tab)}
+              />
+            ))}
+          </nav>
+        </Measure>
+      </div>
+
+      {TABS.map((tab) => (
+        <div key={tab} hidden={tab !== chosen}>
+          {panels[tab]}
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -56,13 +105,30 @@ export function Tabs({
  * can be followed, and being able to follow it is what tells somebody their
  * click landed.
  */
-function One({ tab, chosen, count }: { tab: Tab; chosen: boolean; count: number | null }) {
+function One({
+  tab,
+  chosen,
+  count,
+  onChoose,
+}: {
+  tab: Tab;
+  chosen: boolean;
+  count: number | null;
+  onChoose: () => void;
+}) {
   const still = useReducedMotion();
 
   return (
-    <Link
+    <a
       href={`?tab=${tab}`}
-      scroll={false}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+          return;
+        }
+
+        event.preventDefault();
+        onChoose();
+      }}
       aria-current={chosen ? "page" : undefined}
       className={`relative flex shrink-0 items-center gap-2 px-4 py-4 text-[1rem] transition-colors duration-150 ease-settle ${
         chosen ? "text-ink" : "text-ink-soft hover:text-ink"
@@ -80,8 +146,6 @@ function One({ tab, chosen, count }: { tab: Tab; chosen: boolean; count: number 
         </span>
       )}
 
-      <Pending />
-
       {chosen && (
         <motion.span
           aria-hidden
@@ -92,22 +156,6 @@ function One({ tab, chosen, count }: { tab: Tab; chosen: boolean; count: number 
           }
         />
       )}
-    </Link>
+    </a>
   );
-}
-
-/**
- * A faint rule under a tab that has been pressed and is still loading.
- *
- * Each tab is rendered on the server, so a press is a round trip, and with
- * nothing on screen to answer it a slow one read as a click that missed.
- * Pressing again then queued a second navigation behind the first. This says
- * the press landed the moment it lands, and goes when the tab arrives.
- */
-function Pending() {
-  const { pending } = useLinkStatus();
-
-  return pending ? (
-    <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 animate-pulse bg-ink/40" />
-  ) : null;
 }
