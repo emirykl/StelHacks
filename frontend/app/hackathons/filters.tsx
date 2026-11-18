@@ -177,7 +177,7 @@ function Search({ applied }: { applied: Applied }) {
       }}
       className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-[24rem]"
     >
-      <label className="flex min-w-0 flex-1 items-center gap-2.5 bg-paper-sunk px-3 ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
+      <label className="rounded-[0.625rem] flex min-w-0 flex-1 items-center gap-2.5 bg-paper-sunk px-3 ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
         <Glass />
 
         <input
@@ -195,7 +195,7 @@ function Search({ applied }: { applied: Applied }) {
       {typed.trim() !== asked && (
         <button
           type="submit"
-          className="label h-8 shrink-0 bg-ink px-3 text-paper transition-colors duration-150 ease-settle hover:bg-ink/85 active:translate-y-px"
+          className="rounded-[0.375rem] label h-8 shrink-0 bg-ink px-3 text-paper transition-colors duration-150 ease-settle hover:bg-ink/85 active:translate-y-px"
         >
           Search
         </button>
@@ -237,7 +237,7 @@ function Choice({
     <Link
       href={href}
       aria-current={chosen ? "true" : undefined}
-      className={`relative px-2.5 py-1 text-[0.875rem] transition-colors duration-150 ease-settle ${
+      className={`rounded-[0.375rem] relative px-2.5 py-1 text-[0.875rem] transition-colors duration-150 ease-settle ${
         chosen ? "font-semibold text-paper" : "text-ink-soft hover:bg-paper-sunk hover:text-ink"
       }`}
     >
@@ -245,7 +245,7 @@ function Choice({
         <motion.span
           aria-hidden
           layoutId={`chosen-${group}`}
-          className="absolute inset-0 bg-ink"
+          className="absolute inset-0 rounded-[0.375rem] bg-ink"
           transition={
             still
               ? { duration: 0 }

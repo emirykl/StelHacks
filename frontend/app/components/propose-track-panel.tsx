@@ -134,7 +134,7 @@ export function ProposeTrackPanel({
               value={name}
               onChange={(event) => setName(event.target.value)}
               placeholder="best use of payments"
-              className="w-full border border-rule bg-paper px-4 py-3 text-[1.0625rem] text-ink outline-none focus:border-ink"
+              className="rounded-[0.625rem] w-full border border-rule bg-paper px-4 py-3 text-[1.0625rem] text-ink outline-none focus:border-ink"
             />
 
             {named && (
@@ -155,7 +155,7 @@ export function ProposeTrackPanel({
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
               placeholder={units(floor)}
-              className="tabular w-full border border-rule bg-paper px-4 py-3 text-[1.125rem] text-ink outline-none focus:border-ink"
+              className="rounded-[0.625rem] tabular w-full border border-rule bg-paper px-4 py-3 text-[1.125rem] text-ink outline-none focus:border-ink"
             />
 
             <p className="text-[0.8125rem] text-ink-faint">

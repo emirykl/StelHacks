@@ -410,7 +410,7 @@ export function Register({
             onChange={(event) => setTeamName(event.target.value.slice(0, 80))}
             placeholder="Payments Crew"
             aria-label="Team name"
-            className="h-11 w-full bg-paper px-4 text-[1rem] text-ink outline-none ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus:ring-ink"
+            className="rounded-[0.625rem] h-11 w-full bg-paper px-4 text-[1rem] text-ink outline-none ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus:ring-ink"
           />
 
           <div>

@@ -150,7 +150,7 @@ export function Screening({
                         it rather than joining it: a removed entry's category is
                         no longer the thing to say about it. */}
                     <span
-                      className={`label absolute left-3 top-3 px-2.5 py-1.5 ${
+                      className={`rounded-[0.375rem] label absolute left-3 top-3 px-2.5 py-1.5 ${
                         entry.invalid
                           ? "bg-broken text-paper"
                           : "bg-paper text-ink ring-1 ring-inset ring-rule"

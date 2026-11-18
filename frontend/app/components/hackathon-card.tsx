@@ -82,7 +82,7 @@ export async function HackathonCard({
        gains weight without gaining a pixel of size: an inset ring cannot push
        its neighbours the way a border that thickens would, and a grid of these
        has to stay still while one of them answers. */
-    <article className="group relative flex h-full flex-col overflow-hidden border border-rule bg-paper transition-[border-color,box-shadow] duration-150 ease-settle hover:border-ink hover:ring-1 hover:ring-inset hover:ring-ink">
+    <article className="rounded-[1rem] group relative flex h-full flex-col overflow-hidden border border-rule bg-paper transition-[border-color,box-shadow] duration-150 ease-settle hover:border-ink hover:ring-1 hover:ring-inset hover:ring-ink">
       {/* The whole card is the link, drawn as an overlay rather than as the
           element that wraps everything.
 
@@ -160,7 +160,7 @@ export async function HackathonCard({
                    the prize. */
                 <span
                   key={tag}
-                  className="label bg-signal/15 px-2 py-1 text-signal-ink ring-1 ring-inset ring-signal/30"
+                  className="rounded-[0.375rem] label bg-signal/15 px-2 py-1 text-signal-ink ring-1 ring-inset ring-signal/30"
                 >
                   {tag}
                 </span>
@@ -295,7 +295,7 @@ function Picture({
       */}
       <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-3">
       <span
-        className={`label flex items-center gap-2 px-2.5 py-1.5 ${
+        className={`rounded-[0.375rem] label flex items-center gap-2 px-2.5 py-1.5 ${
           running
             ? "bg-verified text-paper"
             : finished || shut
@@ -328,7 +328,7 @@ function Picture({
       {/* The clock beside the badge rather than under the prize. They answer one
           question between them — can I get in, and by when — and reading them
           together is what somebody scanning a grid actually does. */}
-      <span className="label bg-paper/90 px-2.5 py-1.5 text-ink backdrop-blur-sm">
+      <span className="rounded-[0.375rem] label bg-paper/90 px-2.5 py-1.5 text-ink backdrop-blur-sm">
         <Remaining
           opensAt={hackathon.registrationOpensAt}
           closesAt={hackathon.closesAt}

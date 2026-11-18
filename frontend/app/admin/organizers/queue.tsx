@@ -172,7 +172,7 @@ function Row({ application }: { application: Application }) {
                 onChange={(event) => setNote(event.target.value)}
                 placeholder="Why, in writing"
                 maxLength={500}
-                className="h-11 w-full bg-paper px-3.5 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
+                className="rounded-[0.625rem] h-11 w-full bg-paper px-3.5 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
               />
 
               <div className="flex items-center gap-3">

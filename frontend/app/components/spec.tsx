@@ -146,7 +146,7 @@ export function SpecButton({
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="label inline-flex h-9 items-center gap-2 bg-ink px-4 text-paper transition-colors duration-150 ease-settle hover:bg-ink/85 active:translate-y-px"
+      className="rounded-[0.625rem] label inline-flex h-9 items-center gap-2 bg-ink px-4 text-paper transition-colors duration-150 ease-settle hover:bg-ink/85 active:translate-y-px"
     >
       {children}
       <span aria-hidden>→</span>

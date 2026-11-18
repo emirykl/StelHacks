@@ -1575,7 +1575,7 @@ function TrackForm({
                   <div className="flex items-center gap-3">
                     <span className="label w-12 text-ink-faint">{ordinal(prize.rank)}</span>
 
-                    <div className="flex h-10 flex-1 items-center bg-paper ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
+                    <div className="rounded-[0.625rem] flex h-10 flex-1 items-center bg-paper ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
                       {!inTokens && <span className="label pl-3 text-ink-faint">$</span>}
 
                       <input
@@ -1673,7 +1673,7 @@ function TrackForm({
                     })
                   }
                   placeholder="Impact"
-                  className="h-10 flex-1 bg-paper px-3 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
+                  className="rounded-[0.625rem] h-10 flex-1 bg-paper px-3 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
                 />
 
                 {/* Held to what is left rather than accepted and complained
@@ -1693,7 +1693,7 @@ function TrackForm({
                   }
                   inputMode="numeric"
                   placeholder="0"
-                  className="tabular h-10 w-16 bg-paper px-3 text-center text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
+                  className="rounded-[0.625rem] tabular h-10 w-16 bg-paper px-3 text-center text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
                 />
 
                 {track.criteria.length > 1 && (

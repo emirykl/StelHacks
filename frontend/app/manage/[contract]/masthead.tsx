@@ -89,7 +89,7 @@ export function Masthead({
         {/* Held to its own height. As a grid child it would stretch to match
             the banner column beside it and leave a tall empty box under the
             last panel. */}
-        <div className="self-start border border-rule lg:order-1">
+        <div className="rounded-[1rem] self-start border border-rule lg:order-1">
           <Panel label="Stage">
             <p className="text-[1.25rem] font-semibold text-ink">{phase}</p>
           </Panel>
@@ -138,7 +138,7 @@ export function Masthead({
                     {tags.map((tag) => (
                       <span
                         key={tag}
-                        className="bg-signal/15 px-2 py-1 text-[0.875rem] text-signal-ink ring-1 ring-inset ring-signal/30"
+                        className="rounded-[0.375rem] bg-signal/15 px-2 py-1 text-[0.875rem] text-signal-ink ring-1 ring-inset ring-signal/30"
                       >
                         {tag}
                       </span>

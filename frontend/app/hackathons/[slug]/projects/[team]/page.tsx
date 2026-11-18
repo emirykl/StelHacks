@@ -95,7 +95,7 @@ export default async function ProjectPage({
             and large, because it is the thing somebody recognises the project by
             and a small square beside the name is a favicon. */}
         <div className="relative mt-4">
-          <div className="aspect-[4/1] w-full overflow-hidden border border-rule">
+          <div className="rounded-[1rem] aspect-[4/1] w-full overflow-hidden border border-rule">
             {project?.bannerUrl == null ? (
               <div className="hatch size-full" aria-hidden />
             ) : (

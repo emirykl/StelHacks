@@ -132,7 +132,7 @@ function Field({
     <label className="grid gap-1.5">
       <span className="text-[0.875rem] font-semibold text-ink">{label}</span>
 
-      <div className="flex h-11 items-center gap-2.5 bg-paper px-3.5 ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
+      <div className="rounded-[0.625rem] flex h-11 items-center gap-2.5 bg-paper px-3.5 ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
         {icon !== undefined && <span className="grid w-4 place-items-center">{icon}</span>}
 
         <input

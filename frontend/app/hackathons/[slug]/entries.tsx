@@ -129,7 +129,7 @@ function Project({
 
   return (
     <div
-      className={`group flex h-full flex-col overflow-hidden border border-rule bg-paper transition-[border-color,box-shadow] duration-150 ease-settle hover:border-ink hover:ring-1 hover:ring-inset hover:ring-ink ${
+      className={`rounded-[1rem] group flex h-full flex-col overflow-hidden border border-rule bg-paper transition-[border-color,box-shadow] duration-150 ease-settle hover:border-ink hover:ring-1 hover:ring-inset hover:ring-ink ${
         entry.invalid ? "opacity-60" : ""
       }`}
     >
@@ -146,7 +146,7 @@ function Project({
               event is this. Struck out replaces it rather than joining it —
               a disqualified entry's category is no longer the thing to say. */}
           <span
-            className={`label absolute left-3 top-3 px-2.5 py-1.5 ${
+            className={`rounded-[0.375rem] label absolute left-3 top-3 px-2.5 py-1.5 ${
               entry.invalid
                 ? "bg-broken text-paper"
                 : "bg-paper text-ink ring-1 ring-inset ring-rule"

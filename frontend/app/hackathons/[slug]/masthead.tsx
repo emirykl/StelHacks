@@ -80,7 +80,7 @@ export async function Masthead({ hackathon }: { hackathon: HackathonDetail }) {
           {/* Held to its own height. As a grid child it stretched to match the
               banner column beside it, which left a tall empty box under the
               last panel on any event without tags. */}
-          <div className="self-start border border-rule lg:order-1">
+          <div className="rounded-[1rem] self-start border border-rule lg:order-1">
             <Panel label="Prize pool">
               {hackathon.prize === null ? (
                 <p className="text-[0.9375rem] text-ink-faint">Not readable from the contract.</p>
@@ -138,7 +138,7 @@ export async function Masthead({ hackathon }: { hackathon: HackathonDetail }) {
                       {hackathon.tags.map((tag) => (
                         <span
                           key={tag}
-                          className="bg-signal/15 px-2 py-1 text-[0.875rem] text-signal-ink ring-1 ring-inset ring-signal/30"
+                          className="rounded-[0.375rem] bg-signal/15 px-2 py-1 text-[0.875rem] text-signal-ink ring-1 ring-inset ring-signal/30"
                         >
                           {tag}
                         </span>
@@ -190,7 +190,7 @@ function Picture({ hackathon }: { hackathon: HackathonDetail }) {
     hackathon.registrationClosesAt <= Math.floor(Date.now() / 1000);
 
   return (
-    <div className="relative aspect-[4/1] shrink-0 overflow-hidden border border-rule">
+    <div className="rounded-[1rem] relative aspect-[4/1] shrink-0 overflow-hidden border border-rule">
       {hackathon.banner_url === null ? (
         <div className="hatch size-full" aria-hidden />
       ) : (
@@ -208,7 +208,7 @@ function Picture({ hackathon }: { hackathon: HackathonDetail }) {
         page arguing with itself in two places a reader sees at once.
       */}
       <span
-        className={`label absolute left-3 top-3 px-2.5 py-1.5 ${
+        className={`rounded-[0.375rem] label absolute left-3 top-3 px-2.5 py-1.5 ${
           shut
             ? "bg-broken text-paper"
             : "bg-paper text-ink ring-1 ring-inset ring-rule"
@@ -294,7 +294,7 @@ function Countdown({
 
   if (finished || deadline === null || left <= 0) {
     return (
-      <p className="bg-paper-sunk px-3 py-2 text-[0.9375rem] font-semibold text-ink-soft ring-1 ring-inset ring-rule">
+      <p className="rounded-[0.625rem] bg-paper-sunk px-3 py-2 text-[0.9375rem] font-semibold text-ink-soft ring-1 ring-inset ring-rule">
         {deadline === null ? "No deadline set" : "Submissions closed"}
       </p>
     );

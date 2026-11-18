@@ -162,7 +162,7 @@ function Outline({ parts }: { parts: Part[] }) {
  */
 function Part({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
-    <section id={id} className="relative scroll-mt-32 border border-rule bg-paper px-6 pb-6 pt-9">
+    <section id={id} className="rounded-[1rem] relative scroll-mt-32 border border-rule bg-paper px-6 pb-6 pt-9">
       <h2 className="absolute -top-3.5 left-5 bg-paper px-2 text-[1.4375rem]">{title}</h2>
 
       {children}

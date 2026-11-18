@@ -150,7 +150,7 @@ export function ImagePicker({
               type="button"
               onClick={() => box.current?.click()}
               disabled={busy}
-              className="label flex-1 py-2.5 text-ink-soft transition-colors duration-150 ease-settle hover:bg-paper-sunk hover:text-ink"
+              className="rounded-[0.625rem] label flex-1 py-2.5 text-ink-soft transition-colors duration-150 ease-settle hover:bg-paper-sunk hover:text-ink"
             >
               Replace
             </button>

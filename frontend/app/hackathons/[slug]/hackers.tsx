@@ -81,7 +81,7 @@ function One({ hacker }: { hacker: Hacker }) {
   );
 
   return (
-    <li className="flex items-center gap-3 border border-rule bg-paper p-4">
+    <li className="rounded-[1rem] flex items-center gap-3 border border-rule bg-paper p-4">
       {hacker.username === null ? (
         <div className="flex min-w-0 flex-1 items-center gap-3">{inside}</div>
       ) : (

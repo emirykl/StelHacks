@@ -338,7 +338,7 @@ export function Teams({
               onChange={(event) => setHunt(event.target.value)}
               placeholder="Team or person"
               aria-label="Search teams"
-              className="h-10 w-full max-w-[18rem] bg-paper px-4 text-[1rem] text-ink outline-none ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus:ring-ink"
+              className="rounded-[0.625rem] h-10 w-full max-w-[18rem] bg-paper px-4 text-[1rem] text-ink outline-none ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus:ring-ink"
             />
           )}
         </div>
@@ -429,7 +429,7 @@ function Card({
   const canAsk = address !== null && !on && room && (!already || roster.multiTeamAllowed) && !asked;
 
   return (
-    <li className="flex flex-col border border-rule bg-paper p-5">
+    <li className="rounded-[1rem] flex flex-col border border-rule bg-paper p-5">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="truncate text-[1.125rem] text-ink">{name ?? `Team ${team.id}`}</p>
@@ -483,7 +483,7 @@ function Card({
             onChange={(event) => setNote(event.target.value.slice(0, 280))}
             placeholder="Say something, if you like"
             aria-label="A note for the captain"
-            className="h-10 w-full bg-paper-sunk px-3 text-[0.9375rem] text-ink outline-none ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus:ring-ink"
+            className="rounded-[0.625rem] h-10 w-full bg-paper-sunk px-3 text-[0.9375rem] text-ink outline-none ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus:ring-ink"
           />
 
           <Button

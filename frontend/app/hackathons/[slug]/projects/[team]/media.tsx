@@ -187,7 +187,7 @@ function Toggle({ open, onClick }: { open: boolean; onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="label px-2.5 py-1.5 text-ink-soft transition-colors duration-150 ease-settle hover:bg-paper-sunk hover:text-ink"
+      className="rounded-[0.375rem] label px-2.5 py-1.5 text-ink-soft transition-colors duration-150 ease-settle hover:bg-paper-sunk hover:text-ink"
     >
       {open ? "Hide" : "Show"}
     </button>

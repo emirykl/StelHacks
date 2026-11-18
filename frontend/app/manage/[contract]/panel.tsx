@@ -93,7 +93,7 @@ function One({
 
       {count !== null && (
         <span
-          className={`label px-1.5 py-0.5 ${
+          className={`rounded-[0.375rem] label px-1.5 py-0.5 ${
             chosen ? "bg-ink text-paper" : "bg-paper-sunk text-ink-faint"
           }`}
         >

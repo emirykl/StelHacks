@@ -164,7 +164,7 @@ export default async function Hackathons({ searchParams }: PageProps<"/hackathon
         {hackathons.length < total && (
           <Link
             href={more(asked, filter.limit + PAGE)}
-            className="label flex h-12 items-center justify-center border border-rule text-ink transition-colors duration-150 ease-settle hover:bg-paper-sunk"
+            className="rounded-[0.625rem] label flex h-12 items-center justify-center border border-rule text-ink transition-colors duration-150 ease-settle hover:bg-paper-sunk"
           >
             Show {Math.min(PAGE, total - hackathons.length)} more
           </Link>
