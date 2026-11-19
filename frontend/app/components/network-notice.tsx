@@ -28,8 +28,8 @@ export function NetworkNotice() {
       <div className="sticky top-18 z-10 border-b border-danger/25 bg-danger/10">
         <div className="mx-auto flex max-w-[96rem] flex-wrap items-center gap-x-4 gap-y-2 px-6 py-2.5 text-[0.9375rem] text-ink">
           <p className="flex-1">
-            The wallet <span className="tabular">{shorten(taken)}</span> is linked to another
-            account. Please use a different wallet.
+            The address <span className="tabular">{shorten(taken)}</span> is linked to another
+            account. Please use a different address.
           </p>
 
           <button
@@ -37,7 +37,7 @@ export function NetworkNotice() {
             onClick={() => void connect()}
             className="font-semibold underline underline-offset-4"
           >
-            Choose another wallet
+            Use a different address
           </button>
 
           <button

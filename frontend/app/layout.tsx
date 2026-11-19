@@ -3,6 +3,7 @@ import { Archivo, Bricolage_Grotesque, JetBrains_Mono } from "next/font/google";
 
 import { Footer, Header } from "./components/chrome";
 import { NetworkNotice } from "./components/network-notice";
+import { ToastProvider } from "./components/toast";
 import { WalletProvider } from "./components/wallet-context";
 import { SITE } from "../lib/site";
 import { currentUser } from "../lib/supabase/server";
@@ -120,16 +121,18 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             tree. Two copies of that answer could disagree, and a header naming
             a different key from the one about to sign is the worst version of
             being wrong. */}
-        <WalletProvider account={user?.id ?? null}>
-          <Header />
-          {/* Under the bar rather than over the page. It only appears when the
-              wallet and this deployment disagree about which network they are
-              on, which is a setting rather than an error, so it sits in the
-              furniture and lets somebody carry on reading. */}
-          <NetworkNotice />
-          {children}
-          <Footer />
-        </WalletProvider>
+        <ToastProvider>
+          <WalletProvider account={user?.id ?? null}>
+            <Header />
+            {/* Under the bar rather than over the page. It only appears when the
+                wallet and this deployment disagree about which network they are
+                on, which is a setting rather than an error, so it sits in the
+                furniture and lets somebody carry on reading. */}
+            <NetworkNotice />
+            {children}
+            <Footer />
+          </WalletProvider>
+        </ToastProvider>
       </body>
     </html>
   );

@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -19,7 +20,8 @@ import {
   watch,
   type Connection,
 } from "../../lib/wallet";
-import { ownerOf } from "../../lib/link";
+import { linkWallet, ownerOf } from "../../lib/link";
+import { useToast } from "./toast";
 
 /**
  * One answer to "which wallet is connected", for the whole site.
@@ -54,6 +56,13 @@ interface Held {
    * caught, so the page can say why the wallet is gone.
    */
   taken: string | null;
+  /**
+   * Whether the connected wallet is linked to the signed in account: true,
+   * false, or null while that is still being asked or nobody is signed in.
+   */
+  linked: boolean | null;
+  /** Prove the connected wallet and link it to this account. */
+  link: () => Promise<void>;
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
 }
@@ -71,6 +80,12 @@ export function WalletProvider({
   const [wallet, setWallet] = useState<Connection | null>(null);
   const [known, setKnown] = useState(false);
   const [taken, setTaken] = useState<string | null>(null);
+  const [linked, setLinked] = useState<boolean | null>(null);
+  /* Set by a pick made just now, so linking follows connecting without a
+     second step. A wallet restored from the last visit is not asked to sign
+     anything on page load. */
+  const fresh = useRef(false);
+  const toast = useToast();
 
   useEffect(() => {
     let alive = true;
@@ -135,30 +150,74 @@ export function WalletProvider({
     const chosen = await openPicker();
 
     if (chosen !== null) {
+      fresh.current = true;
       setTaken(null);
       setWallet(chosen);
     }
   }, []);
 
   /*
-    Whether the connected wallet is somebody else's.
+    Whether the connected wallet is somebody else's, this account's, or nobody's.
 
     Asked whenever the wallet or the account changes, which covers all three
     ways in: a wallet restored from the last session, one picked just now, and
     a different person signing in on the same browser. A wallet with no owner
-    yet is left alone; it becomes this account's when it is proved.
+    that was picked just now is linked straight away, so connecting a wallet
+    while signed in is the whole of linking it: one signature, no second
+    button somewhere else.
   */
+  const prove = useCallback(
+    async (address: string) => {
+      const outcome = await linkWallet(address);
+
+      if (outcome === "linked") {
+        setLinked(true);
+        toast("Wallet successfully linked to this account.");
+
+        return;
+      }
+
+      if (outcome === "taken") {
+        await forget();
+        setWallet(null);
+        setTaken(address);
+      }
+    },
+    [toast],
+  );
+
   useEffect(() => {
     const address = wallet?.address ?? null;
+
+    setLinked(null);
 
     if (address === null || account === null) {
       return;
     }
 
     let alive = true;
+    const justPicked = fresh.current;
+
+    fresh.current = false;
 
     void ownerOf(address).then(async (owner) => {
-      if (!alive || owner === null || owner === account) {
+      if (!alive) {
+        return;
+      }
+
+      if (owner === account) {
+        setLinked(true);
+
+        return;
+      }
+
+      if (owner === null) {
+        setLinked(false);
+
+        if (justPicked) {
+          await prove(address);
+        }
+
         return;
       }
 
@@ -173,7 +232,13 @@ export function WalletProvider({
     return () => {
       alive = false;
     };
-  }, [wallet?.address, account]);
+  }, [wallet?.address, account, prove]);
+
+  const link = useCallback(async () => {
+    if (wallet !== null) {
+      await prove(wallet.address);
+    }
+  }, [wallet, prove]);
 
   const disconnect = useCallback(async () => {
     await forget();
@@ -245,8 +310,8 @@ export function WalletProvider({
   }, [wallet, wrongNetwork]);
 
   const held = useMemo(
-    () => ({ wallet, known, taken, wrongNetwork, connect, disconnect }),
-    [wallet, known, taken, wrongNetwork, connect, disconnect],
+    () => ({ wallet, known, taken, linked, link, wrongNetwork, connect, disconnect }),
+    [wallet, known, taken, linked, link, wrongNetwork, connect, disconnect],
   );
 
   return <Context.Provider value={held}>{children}</Context.Provider>;
