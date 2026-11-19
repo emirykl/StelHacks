@@ -83,10 +83,11 @@
      `broken` reports: a signature did not check, a save was refused, a digest
      does not match. It is the colour of a fact. This one is the colour of a
      control that takes something away and cannot be pressed again to get it
-     back, and it is darker and further from orange so it reads as blood rather
-     than as a warning triangle. Sharing one token made signing out look like an
-     error message about signing out. */
-  --color-danger: oklch(49% 0.21 26);
+     back. A vivid red rather than a dark one: the darker shade read as brown
+     on paper, and a control that destroys something should not be mistaken
+     for a muted one. Sharing one token made signing out look like an error
+     message about signing out. */
+  --color-danger: oklch(58% 0.235 27);
 
   /* Lines ------------------------------------------------------------------
      Hairlines, not borders. A rule you can see the weight of is a rule that
