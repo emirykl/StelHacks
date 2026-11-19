@@ -1,21 +1,26 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { CommitButton } from "../components/commit-button";
 import { Mark } from "../components/marks";
 import { saveProfile, type Saved } from "./actions";
+import { useToast } from "../components/toast";
 import type { Profile } from "../../lib/profile";
 
 /**
  * Everything about somebody that they typed themselves.
  *
- * One form and one save, rather than a field that writes as you leave it.
- * Saving on blur is pleasant until a half typed handle is committed because
- * somebody clicked away to check it, and this form holds three fields that are
- * only correct once they are finished.
+ * A profile that exists saves itself a moment after the last keystroke, so
+ * changing one field is not a two step errand. The pause is what keeps a half
+ * typed handle from being committed: nothing is sent while somebody is still
+ * typing, and an answer that is not valid yet is refused with the reason
+ * rather than saved. The button stays for anybody who would rather press it.
+ *
+ * A first visit is different. Creating the profile is one deliberate press,
+ * because it sends somebody to the profile they just made.
  *
  * The labels carry the whole explanation. Every field had a line of grey help
  * under it and together they made a page of instructions for six boxes whose
@@ -30,6 +35,9 @@ import type { Profile } from "../../lib/profile";
  */
 
 const START: Saved = { ok: false, message: null };
+
+/** How long after the last change an existing profile saves itself. */
+const SETTLE_MS = 900;
 
 export function ProfileForm({
   profile,
@@ -59,17 +67,57 @@ export function ProfileForm({
 }) {
   const [state, act, saving] = useActionState(saveProfile, START);
   const router = useRouter();
+  const toast = useToast();
+  const form = useRef<HTMLFormElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const [dirty, setDirty] = useState(false);
+  const [country, setCountry] = useState(profile.country ?? "");
 
   /* Once created, the person is shown what they made rather than left looking
      at the form they just filled in. */
   useEffect(() => {
     if (creating && state.ok && state.username !== undefined) {
+      toast("Your account has been created.");
       router.push(`/u/${state.username}`);
     }
-  }, [creating, state, router]);
+  }, [creating, state, router, toast]);
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  /* Dispatched rather than submitted: a submitted form is reset when its
+     action finishes, which would throw away anything typed while it saved. */
+  function save() {
+    if (form.current === null) {
+      return;
+    }
+
+    const data = new FormData(form.current);
+
+    setDirty(false);
+    startTransition(() => act(data));
+  }
+
+  function changed() {
+    if (creating) {
+      return;
+    }
+
+    setDirty(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(save, SETTLE_MS);
+  }
 
   return (
-    <form action={act} className="grid gap-6">
+    <form
+      ref={form}
+      onChange={changed}
+      onSubmit={(event) => {
+        event.preventDefault();
+        window.clearTimeout(timer.current);
+        save();
+      }}
+      className="grid gap-6"
+    >
       <div className="grid gap-6 sm:grid-cols-2">
         <Field
           name="displayName"
@@ -121,19 +169,20 @@ export function ProfileForm({
         />
       </label>
 
-      {/* A list for the country and a box for the city.
+      {/* A list for the country, and the cities of that country to choose
+          from once it is picked.
 
           The country is picked because it is stored as a code and read back as
           a name, and free text would put Turkey, Türkiye and TR in three rows
-          that no query could ever bring together. The city has no list worth
-          shipping and nothing will ever group by it, so it is left as typing. */}
+          that no query could ever bring together. */}
       <div className="grid gap-6 sm:grid-cols-2">
         <label className="grid gap-1.5">
           <span className="text-[0.875rem] font-semibold text-ink">Country</span>
 
           <select
             name="country"
-            defaultValue={profile.country ?? ""}
+            value={country}
+            onChange={(event) => setCountry(event.target.value)}
             className="h-11 appearance-none bg-paper bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22%23a8a29c%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m4%206%204%204%204-4%22/%3E%3C/svg%3E')] bg-[length:1rem] bg-[right_0.875rem_center] bg-no-repeat pl-3.5 pr-10 text-[1rem] text-ink rounded-[0.625rem] ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
           >
             <option value="">Not saying</option>
@@ -146,12 +195,7 @@ export function ProfileForm({
           </select>
         </label>
 
-        <Field
-          name="city"
-          label="City"
-          defaultValue={profile.city ?? ""}
-          placeholder="Istanbul"
-        />
+        <CityPicker key={country} country={country} initial={country === (profile.country ?? "") ? profile.city ?? "" : ""} />
       </div>
 
       <div className="grid gap-6 sm:grid-cols-3">
@@ -182,12 +226,16 @@ export function ProfileForm({
 
       <div className="flex flex-wrap items-center gap-4">
         <CommitButton type="submit" disabled={saving}>
-          {saving ? "Saving" : creating ? "Create profile" : "Save profile"}
+          {saving ? "Saving" : creating ? "Create account" : "Save profile"}
         </CommitButton>
 
         {/* One line, in the colour of the answer. A form that says nothing after
             a save leaves somebody pressing the button again to find out. */}
-        {state.message !== null && (
+        {!creating && (saving || dirty) ? (
+          <p className="text-[0.9375rem] text-ink-faint" role="status">
+            Saving changes…
+          </p>
+        ) : state.message !== null && (
           <p
             className={`text-[0.9375rem] leading-relaxed ${
               state.ok ? "text-verified" : "text-broken"
@@ -199,6 +247,64 @@ export function ProfileForm({
         )}
       </div>
     </form>
+  );
+}
+
+/**
+ * The cities of the chosen country, largest first, to pick from or type.
+ *
+ * A list the box suggests from rather than a closed select: a large country
+ * has thousands of towns, and typing three letters finds one faster than
+ * scrolling to it. The list arrives only when a country is chosen, so nobody
+ * downloads every city in the world to fill in one.
+ */
+function CityPicker({ country, initial }: { country: string; initial: string }) {
+  const [cities, setCities] = useState<string[]>([]);
+  const id = `cities-${country || "none"}`;
+
+  useEffect(() => {
+    if (country === "") {
+      return;
+    }
+
+    let alive = true;
+
+    void fetch(`/api/cities?country=${country}`)
+      .then((answer) => (answer.ok ? (answer.json() as Promise<string[]>) : []))
+      .then((names) => {
+        if (alive) {
+          setCities(names);
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      alive = false;
+    };
+  }, [country]);
+
+  return (
+    <label className="grid gap-1.5">
+      <span className="text-[0.875rem] font-semibold text-ink">City</span>
+
+      <div className="flex h-11 items-center gap-2.5 bg-paper px-3.5 rounded-[0.625rem] ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
+        <input
+          name="city"
+          list={id}
+          defaultValue={initial}
+          disabled={country === ""}
+          placeholder={country === "" ? "Choose a country first" : "Search for your city"}
+          autoComplete="off"
+          className="min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none disabled:cursor-not-allowed"
+        />
+      </div>
+
+      <datalist id={id}>
+        {cities.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+    </label>
   );
 }
 
