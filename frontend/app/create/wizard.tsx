@@ -9,7 +9,7 @@ import { TagField } from "../components/tag-field";
 import { ImagePicker } from "./image-picker";
 import { useWallet } from "../components/wallet-context";
 import { deploy, send, type Sent } from "../../lib/send";
-import { PRIZE_ASSETS } from "../../lib/money";
+import { OFFERED_ASSETS, PRIZE_ASSETS } from "../../lib/money";
 import { feeBpsForPrize } from "../../lib/organizing";
 import { proveAddressHex } from "../../lib/wallet";
 import { isAccountAddress } from "../../lib/address";
@@ -88,7 +88,7 @@ export function Wizard({
   const { wallet, known, wrongNetwork } = useWallet();
   const router = useRouter();
 
-  const [asset, setAsset] = useState("");
+  const [asset, setAsset] = useState<string>(OFFERED_ASSETS[0].contract);
   const [tracks, setTracks] = useState<Track[]>([blankTrack()]);
   const [judges, setJudges] = useState<string[]>([""]);
 
@@ -440,7 +440,10 @@ export function Wizard({
        it could be a draft written by an older build of this form, and a
        shape that no longer matches must read as no draft rather than as a
        form that throws while somebody is looking at it. */
-    text(was.asset, setAsset);
+    /* A draft from before lumens were withdrawn as a choice keeps USDC. */
+    if (OFFERED_ASSETS.some((offered) => offered.contract === was.asset)) {
+      text(was.asset, setAsset);
+    }
     text(was.name, setName);
     text(was.tagline, setTagline);
     text(was.description, setDescription);
@@ -952,7 +955,7 @@ export function Wizard({
         title="Prize currency"
       >
         <div className="flex flex-wrap gap-3">
-          {PRIZE_ASSETS.map((choice) => {
+          {OFFERED_ASSETS.map((choice) => {
             const picked = asset === choice.contract;
 
             return (

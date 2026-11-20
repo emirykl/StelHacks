@@ -45,6 +45,14 @@ export const PRIZE_ASSETS = [
   dollars: "one-to-one" | "quoted";
 }[];
 
+/**
+ * The tokens a new hackathon may be created in. USDC only for now: a prize
+ * that is a dollar amount stays a dollar amount, and lumens will come back as
+ * a choice later. XLM stays in `PRIZE_ASSETS` because hackathons already
+ * created in it still have to be named and valued.
+ */
+export const OFFERED_ASSETS = PRIZE_ASSETS.filter((asset) => asset.code === "USDC");
+
 const KNOWN: Record<string, { code: string; dollars: "one-to-one" | "quoted" }> =
   Object.fromEntries(
     PRIZE_ASSETS.map((asset) => [asset.contract, { code: asset.code, dollars: asset.dollars }]),
