@@ -8,12 +8,14 @@
 .tabs a[aria-current] { background: var(--color-ink); color: var(--color-paper); }
 .selectLabel { max-width: 100%; }
 .selectLabel select { width: 14rem; max-width: 100%; appearance: none; -webkit-appearance: none; background: var(--color-paper) url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%231a1814' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 1.1rem center / .9rem; color: var(--color-ink); border: 1px solid var(--color-rule-strong); border-radius: 2rem; padding: .8rem 2.6rem .8rem 1.1rem; font-size: .85rem; text-overflow: ellipsis; }
-.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.2rem; }
-.metric { border: 1px solid var(--color-rule); border-radius: .85rem; padding: 1.5rem; background: var(--color-paper-sunk); }
-.metric > div { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-.metric h2 { font-family: var(--font-sans); font-size: clamp(1rem, 1.15vw, 1.2rem); font-weight: 750; letter-spacing: -.015em; line-height: 1.35; }
-.metric svg { color: var(--color-ink-soft); flex-shrink: 0; }
-.value { overflow-wrap: anywhere; font-family: var(--font-display); font-size: clamp(3.25rem, 4.2vw, 4.5rem); font-weight: 800; letter-spacing: -.055em; line-height: 1; margin-top: 1.6rem; font-variant-numeric: tabular-nums; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.metric { display: flex; align-items: center; gap: 1rem; border: 1px solid var(--color-rule); border-radius: 1rem; padding: 1rem 1.15rem; background: var(--color-paper); }
+.metric > div { min-width: 0; }
+.metricIcon { display: grid; place-items: center; flex-shrink: 0; width: 2.75rem; height: 2.75rem; border-radius: .8rem; background: var(--color-paper-sunk); color: var(--color-ink); }
+.metricIcon svg { width: 1.2rem; height: 1.2rem; }
+.metric h2 { margin-top: .3rem; font-family: var(--font-sans); font-size: .85rem; font-weight: 500; color: var(--color-ink-soft); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.value { overflow-wrap: anywhere; font-family: var(--font-display); font-size: clamp(1.6rem, 2vw, 2rem); font-weight: 800; letter-spacing: -.035em; line-height: 1; font-variant-numeric: tabular-nums; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; margin-top: 1.2rem; }
 .panel { min-width: 0; border: 1px solid var(--color-rule); border-radius: 1rem; padding: 1.5rem; }
 .panel h2 { font-size: clamp(1.25rem, 1.65vw, 1.55rem); font-weight: 750; line-height: 1.25; letter-spacing: -.025em; }
@@ -32,6 +34,23 @@
 .barTrack > div { height: 100%; background: #18a84b; border-radius: 0 .15rem .15rem 0; min-width: 3px; }
 .countryAxis { display: flex; justify-content: space-between; margin: .7rem 3.2rem 0 7.7rem; border-top: 1px solid var(--color-rule); padding-top: .35rem; color: var(--color-ink-soft); font-size: .75rem; }
 .wide { grid-column: 1 / -1; }
+.count { margin-left: .4rem; font-size: .9rem; font-weight: 600; color: var(--color-ink-faint); }
+.gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1.25rem; }
+.card { display: block; height: 100%; overflow: hidden; border: 1px solid var(--color-rule); border-radius: 1rem; background: var(--color-paper); transition: border-color .15s, box-shadow .15s; }
+.card:hover { border-color: var(--color-rule-strong); box-shadow: 0 10px 28px -18px rgb(0 0 0 / .35); }
+.banner { position: relative; aspect-ratio: 4 / 1; overflow: hidden; background: var(--color-paper-sunk); border-bottom: 1px solid var(--color-rule); }
+.banner img { width: 100%; height: 100%; object-fit: cover; }
+.banner .past { position: absolute; top: .6rem; right: .6rem; margin: 0; padding: .25rem .55rem; border-radius: .4rem; background: rgb(255 255 255 / .9); color: var(--color-ink); }
+.cardBody { position: relative; padding: 0 1.1rem 1.1rem; }
+.logo { display: grid; place-items: center; width: 3rem; height: 3rem; margin-top: -1.5rem; overflow: hidden; border-radius: .7rem; border: 1px solid var(--color-rule); background: var(--color-paper); font-weight: 700; }
+.logo img { width: 100%; height: 100%; object-fit: cover; }
+.cardBody h3 { margin-top: .7rem; font-size: 1.05rem; font-weight: 700; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.facts { display: grid; grid-template-columns: auto auto 1fr; gap: 1.25rem; margin-top: .9rem; padding-top: .9rem; border-top: 1px solid var(--color-rule); }
+.facts dt { font-size: .7rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--color-ink-faint); }
+.facts dd { margin-top: .25rem; font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.more { display: flex; justify-content: center; margin-top: 1.25rem; }
+.more button { padding: .65rem 1.2rem; border-radius: 2rem; border: 1px solid var(--color-rule-strong); font-size: .875rem; font-weight: 600; color: var(--color-ink); }
+.more button:hover { background: var(--color-paper-sunk); }
 .tableWrap { overflow-x: auto; margin-top: 1.25rem; }
 .table { width: 100%; border-collapse: collapse; font-size: .95rem; }
 .table th { text-align: left; font-size: .75rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--color-ink-soft); padding: 0 .75rem .75rem; border-bottom: 1px solid var(--color-rule); white-space: nowrap; }
@@ -48,6 +67,8 @@
   .heading { align-items: flex-start; }
   .toolbar { flex-wrap: wrap; justify-content: flex-end; }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
   .heading { flex-direction: column; margin-bottom: 1.25rem; }
@@ -56,10 +77,11 @@
   .tabs a { flex: 1; text-align: center; padding: .55rem .6rem; }
   .selectLabel, .selectLabel select { width: 100%; }
   .metrics { gap: .75rem; }
-  .metric { padding: 1rem; }
-  .metric h2 { font-size: .9rem; }
-  .metric svg { width: 18px; height: 18px; }
-  .value { font-size: 2.8rem; margin-top: 1rem; }
+  .metric { padding: .85rem; gap: .75rem; }
+  .metricIcon { width: 2.25rem; height: 2.25rem; }
+  .metric h2 { font-size: .8rem; }
+  .value { font-size: 1.5rem; }
+  .gallery { grid-template-columns: minmax(0, 1fr); }
   .grid { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .panel { padding: 1.15rem; }
   .panel h2 { font-size: 1.2rem; }

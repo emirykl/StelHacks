@@ -2,7 +2,7 @@ import { PRIZE_ASSETS, codeOf, dollarsOf } from "./money";
 
 /** Public analytics count approved wallet registrations, never pending applications. */
 export interface AnalyticsRows {
-  hackathons: { contract_id: string; name: string; slug: string }[];
+  hackathons: { contract_id: string; name: string; slug: string; logo_url?: string | null; banner_url?: string | null }[];
   states: { contract_id: string; phase: number; prize_asset: string | null }[];
   participants: { contract_id: string; address: string; approved_at_ledger: number }[];
   profiles: { id: string; country: string | null; created_at: string }[];
@@ -108,6 +108,8 @@ export function summarize(rows: AnalyticsRows, scope: AnalyticsScope, now = new 
       contractId: event.contract_id,
       name: event.name,
       slug: event.slug,
+      logoUrl: event.logo_url ?? null,
+      bannerUrl: event.banner_url ?? null,
       finished: event.phase === 8 || event.phase === 9,
       hackers: hackersByEvent.get(event.contract_id)?.size ?? 0,
       projects: projectsByEvent.get(event.contract_id) ?? 0,

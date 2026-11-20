@@ -17,6 +17,10 @@ const date = (value: string) => new Date(value).toLocaleDateString("en-US", {
 export function Dashboard({ data }: { data: Statistics }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  /* One hackathon chosen: only what belongs to that event. A count of
+     hackathons that is always 1, and site wide user totals that do not change
+     with the choice, read as if they were about it. */
+  const single = !["all", "current", "past"].includes(data.scope);
 
   return (
     <div className={styles.dashboard} aria-busy={pending}>
@@ -49,13 +53,13 @@ export function Dashboard({ data }: { data: Statistics }) {
         </div>
       </header>
 
-      <div className={styles.metrics}>
-        <Metric label="Hackathons" value={number(data.selected)} icon="trophy" title={data.label} />
+      <div className={`${styles.metrics} ${single ? styles.five : ""}`}>
+        {!single && <Metric label="Hackathons" value={number(data.selected)} icon="trophy" title={data.label} />}
         <Metric label="Hackers" value={number(data.hackers)} icon="users" title={`${data.label} · Unique wallets approved to take part`} />
         <Metric label="Projects" value={number(data.projects)} icon="code" title={`${data.label} · Projects submitted`} />
         <Metric label="Prize money paid" value={prizeFigure(data)} icon="coin" title={`${data.label} · ${data.paidAssets.length ? data.paidAssets.map((asset) => `${units(BigInt(asset.amount))} ${asset.code}`).join(" + ") : "Nothing paid yet"}`} />
-        <Metric label="Total users" value={number(data.totalUsers)} icon="users" title="All StelHacks profiles" />
-        <Metric label="New users (30 days)" value={number(data.newUsers)} icon="new" title="Profiles created in the past 30 days" />
+        {!single && <Metric label="Total users" value={number(data.totalUsers)} icon="users" title="All StelHacks profiles" />}
+        {!single && <Metric label="New users (30 days)" value={number(data.newUsers)} icon="new" title="Profiles created in the past 30 days" />}
         <Metric label="Countries" value={number(data.countryCount)} icon="globe" title={`${data.label} · Countries hackers shared on their profile`} />
         <Metric label="On-chain transactions" value={number(data.transactions)} icon="chain" title={`${data.label} · Ledgers in which a hackathon contract recorded something on Stellar`} />
       </div>
@@ -67,10 +71,12 @@ export function Dashboard({ data }: { data: Statistics }) {
         <Panel title="Hackers by country" detail={`${data.label} · ${data.missingCountry} without a shared country`}>
           <Countries countries={data.countries} />
         </Panel>
-        <section className={`${styles.panel} ${styles.wide}`}>
-          <h2>Hackathons</h2>
-          <Breakdown rows={data.breakdown} />
-        </section>
+        {!single && (
+          <section className={`${styles.panel} ${styles.wide}`}>
+            <h2>Hackathons <span className={styles.count}>{number(data.breakdown.length)}</span></h2>
+            <Breakdown rows={data.breakdown} />
+          </section>
+        )}
       </div>
     </div>
   );
@@ -91,8 +97,11 @@ function prizeFigure(data: Statistics): string {
 function Metric({ label, value, icon, title }: { label: string; value: string; icon: string; title: string }) {
   return (
     <section className={styles.metric} title={title}>
-      <div><h2>{label}</h2><MetricIcon name={icon} /></div>
-      <p className={styles.value}>{value}</p>
+      <span className={styles.metricIcon}><MetricIcon name={icon} /></span>
+      <div>
+        <p className={styles.value}>{value}</p>
+        <h2>{label}</h2>
+      </div>
     </section>
   );
 }
@@ -170,39 +179,67 @@ function Timeline({ points, missingDates }: { points: Statistics["timeline"]; mi
   );
 }
 
-/** Each hackathon in the selection, with what it drew and what it paid. */
+/** How many cards the gallery opens with before "Show more". */
+const FIRST_PAGE = 9;
+
+/**
+ * Each hackathon in the selection, with what it drew and what it paid, as a
+ * gallery rather than a table. A table of a hundred rows is a page somebody
+ * scrolls past; cards with the banner on them are a page somebody recognises
+ * their event in. The rest wait behind "Show more".
+ */
 function Breakdown({ rows }: { rows: Statistics["breakdown"] }) {
+  const [shown, setShown] = useState(FIRST_PAGE);
+
   if (!rows.length) return <Empty text="No hackathons here yet" />;
+
   return (
-    <div className={styles.tableWrap}>
-      <table className={styles.table}>
-        <thead>
-          <tr><th>Hackathon</th><th>Hackers</th><th>Projects</th><th>Prize paid</th></tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.contractId}>
-              <td>
-                <Link href={`/hackathons/${row.slug}`}>{row.name}</Link>
+    <>
+      <ul className={styles.gallery}>
+        {rows.slice(0, shown).map((row) => (
+          <li key={row.contractId}>
+            <Link href={`/hackathons/${row.slug}`} className={styles.card}>
+              <div className={styles.banner}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {row.bannerUrl ? <img src={row.bannerUrl} alt="" /> : <div className="hatch size-full" aria-hidden />}
                 {row.finished && <span className={styles.past}>Past</span>}
-              </td>
-              <td>{number(row.hackers)}</td>
-              <td>{number(row.projects)}</td>
-              <td>
-                {row.paid.length
-                  ? row.paid.map((one) => (
-                    <span key={one.code} className={styles.paid}>
-                      <TokenMark code={one.code} className={styles.paidIcon} />
-                      {units(BigInt(one.amount))} {one.code}
-                    </span>
-                  ))
-                  : <span className={styles.muted}>—</span>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+              </div>
+              <div className={styles.cardBody}>
+                <span className={styles.logo}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {row.logoUrl ? <img src={row.logoUrl} alt="" /> : <span>{row.name.slice(0, 1)}</span>}
+                </span>
+                <h3>{row.name}</h3>
+                <dl className={styles.facts}>
+                  <div><dt>Hackers</dt><dd>{number(row.hackers)}</dd></div>
+                  <div><dt>Projects</dt><dd>{number(row.projects)}</dd></div>
+                  <div>
+                    <dt>Prize paid</dt>
+                    <dd>
+                      {row.paid.length
+                        ? row.paid.map((one) => (
+                          <span key={one.code} className={styles.paid}>
+                            <TokenMark code={one.code} className={styles.paidIcon} />
+                            {units(BigInt(one.amount))} {one.code}
+                          </span>
+                        ))
+                        : <span className={styles.muted}>—</span>}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {shown < rows.length && (
+        <div className={styles.more}>
+          <button type="button" onClick={() => setShown((count) => count + FIRST_PAGE)}>
+            Show more · {rows.length - shown} left
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
