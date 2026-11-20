@@ -52,7 +52,7 @@ export function Filters({
     (applied.stage ?? "") !== "" || (applied.tag ?? "") !== "" || (applied.q ?? "") !== "";
 
   return (
-    <section aria-label="Find a hackathon" className="border-y border-rule">
+    <section aria-label="Find a hackathon" className="grid gap-3">
       {/*
         One row rather than three.
 
@@ -66,10 +66,12 @@ export function Filters({
       {/* Tighter than it was. This is furniture above the thing somebody came
           for, and it was taking the height of a card's worth of page before the
           first hackathon appeared. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
         <Search applied={applied} />
 
-        <div className="flex flex-wrap items-center gap-1">
+        {/* A segmented control: one rounded track, and a pill inside it that
+            slides to the stage in force. */}
+        <div className="flex items-center gap-0.5 rounded-full bg-paper-sunk p-1 ring-1 ring-inset ring-rule">
           {stages.map((stage) => (
             <Choice
               key={stage.value}
@@ -109,41 +111,21 @@ export function Filters({
         </div>
       </div>
 
+      {/* Topics as a row of pills, always in view. Behind a disclosure they
+          were a control most people never found. A long list scrolls sideways
+          rather than wrapping into a wall. */}
       {tags.length > 0 && (
-        /* Open when a topic is chosen, so a filtered list never hides the thing
-           doing the filtering. */
-        <details open={(applied.tag ?? "") !== ""} className="group border-t border-rule">
-          <summary className="label flex cursor-pointer list-none items-center gap-2 py-1.5 text-[0.75rem] text-ink-soft transition-colors duration-150 ease-settle hover:text-ink">
-            <span aria-hidden className="transition-transform duration-150 ease-settle group-open:rotate-90">
-              ›
-            </span>
-            Topic
-            {(applied.tag ?? "") !== "" && (
-              <span className="text-ink">· {titled(applied.tag ?? "")}</span>
-            )}
-          </summary>
+        <div className="-mx-6 flex items-center gap-2 overflow-x-auto px-6 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <Chip href={linkTo({ ...applied, tag: "" })} chosen={(applied.tag ?? "") === ""}>
+            All topics
+          </Chip>
 
-          <div className="flex flex-wrap items-center gap-1 pb-3">
-            <Choice
-              group="tag"
-              href={linkTo({ ...applied, tag: "" })}
-              chosen={(applied.tag ?? "") === ""}
-            >
-              Everything
-            </Choice>
-
-            {tags.map((tag) => (
-              <Choice
-                key={tag}
-                group="tag"
-                href={linkTo({ ...applied, tag })}
-                chosen={applied.tag === tag}
-              >
-                {titled(tag)}
-              </Choice>
-            ))}
-          </div>
-        </details>
+          {tags.map((tag) => (
+            <Chip key={tag} href={linkTo({ ...applied, tag })} chosen={applied.tag === tag}>
+              {titled(tag)}
+            </Chip>
+          ))}
+        </div>
       )}
     </section>
   );
@@ -177,7 +159,7 @@ function Search({ applied }: { applied: Applied }) {
       }}
       className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-[24rem]"
     >
-      <label className="rounded-[0.625rem] flex min-w-0 flex-1 items-center gap-2.5 bg-paper-sunk px-3 ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
+      <label className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-paper px-4 ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
         <Glass />
 
         <input
@@ -195,7 +177,7 @@ function Search({ applied }: { applied: Applied }) {
       {typed.trim() !== asked && (
         <button
           type="submit"
-          className="rounded-[0.375rem] label h-8 shrink-0 bg-ink px-3 text-paper transition-colors duration-150 ease-settle hover:bg-ink/85 active:translate-y-px"
+          className="h-10 shrink-0 rounded-full bg-ink px-4 text-[0.875rem] font-medium text-paper transition-colors duration-150 ease-settle hover:bg-ink/85 active:translate-y-px"
         >
           Search
         </button>
@@ -237,15 +219,15 @@ function Choice({
     <Link
       href={href}
       aria-current={chosen ? "true" : undefined}
-      className={`rounded-[0.375rem] relative px-2.5 py-1 text-[0.875rem] transition-colors duration-150 ease-settle ${
-        chosen ? "font-semibold text-paper" : "text-ink-soft hover:bg-paper-sunk hover:text-ink"
+      className={`relative rounded-full px-3.5 py-1.5 text-[0.875rem] transition-colors duration-150 ease-settle ${
+        chosen ? "font-semibold text-paper" : "text-ink-soft hover:text-ink"
       }`}
     >
       {chosen && (
         <motion.span
           aria-hidden
           layoutId={`chosen-${group}`}
-          className="absolute inset-0 rounded-[0.375rem] bg-ink"
+          className="absolute inset-0 rounded-full bg-ink shadow-[0_2px_8px_rgb(0_0_0/0.12)]"
           transition={
             still
               ? { duration: 0 }
@@ -257,6 +239,23 @@ function Choice({
       {/* Above the marker, which is absolutely positioned over the whole link
           and would otherwise cover the word it is meant to be highlighting. */}
       <span className="relative">{children}</span>
+    </Link>
+  );
+}
+
+/** One topic, as a pill that fills in when it is the one in force. */
+function Chip({ href, chosen, children }: { href: string; chosen: boolean; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      aria-current={chosen ? "true" : undefined}
+      className={`shrink-0 rounded-full px-3.5 py-1.5 text-[0.875rem] transition-colors duration-150 ease-settle ${
+        chosen
+          ? "bg-ink font-semibold text-paper"
+          : "bg-paper text-ink-soft ring-1 ring-inset ring-rule hover:text-ink hover:ring-ink/40"
+      }`}
+    >
+      {children}
     </Link>
   );
 }
