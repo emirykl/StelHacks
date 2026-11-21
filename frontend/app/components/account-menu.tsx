@@ -35,6 +35,7 @@ export function AccountMenu({
   avatarUrl = null,
   organizer = false,
   staff = false,
+  pending = 0,
 }: {
   email: string | null;
   /** Absent when the profile could not be read, which costs the Profile row. */
@@ -51,6 +52,8 @@ export function AccountMenu({
   organizer?: boolean;
   /** Whether this account reviews applications. */
   staff?: boolean;
+  /** Organizer applications waiting for a reviewer, shown as a badge. */
+  pending?: number;
 }) {
   const router = useRouter();
   const { wallet, known, connect, disconnect } = useWallet();
@@ -197,7 +200,20 @@ export function AccountMenu({
             </>
           )}
 
-          <Avatar email={email} avatarUrl={avatarUrl} />
+          <span className="relative">
+            <Avatar email={email} avatarUrl={avatarUrl} />
+
+            {/* A reviewer is told there is something waiting without having
+                to open the menu to find out. */}
+            {staff && pending > 0 && (
+              <span
+                aria-label={`${pending} applications waiting`}
+                className="absolute -right-1 -top-1 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-danger px-1 text-[0.6875rem] font-bold leading-none text-paper ring-2 ring-paper"
+              >
+                {pending}
+              </span>
+            )}
+          </span>
         </motion.button>
       </Press>
 
@@ -284,6 +300,11 @@ export function AccountMenu({
                 >
                   <Tray />
                   <span className="flex-1 truncate">Applications</span>
+                  {pending > 0 && (
+                    <span className="rounded-full bg-danger px-2 py-0.5 text-[0.75rem] font-bold text-paper">
+                      {pending}
+                    </span>
+                  )}
                   <Chevron />
                 </Link>
               )}
