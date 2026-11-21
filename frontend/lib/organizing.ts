@@ -135,6 +135,9 @@ export interface Application {
   /** US dollars, so two applications can be compared. */
   prizeEstimate: number;
   participantsEstimate: number;
+  /** How it will be held. Null on applications from before it was asked. */
+  format: Format | null;
+  city: string | null;
   submittedAt: string;
   status: Status;
   decisionNote: string | null;
@@ -142,6 +145,33 @@ export interface Application {
 
 const COLUMNS =
   "id, applicant, organization, contact_email, link, event_name, event_window, prize_estimate, participants_estimate, submitted_at, status, decision_note";
+
+/* The same, with the format columns, which arrive in a later migration. Asked
+   for first and dropped when the database is a migration behind, so the queue
+   still reads rather than coming back empty. */
+const DRESSED = `${COLUMNS}, format, city`;
+
+export type Format = "online" | "in_person" | "hybrid";
+
+export const FORMATS: { id: Format; label: string }[] = [
+  { id: "online", label: "Online" },
+  { id: "in_person", label: "In person" },
+  { id: "hybrid", label: "Hybrid" },
+];
+
+export function isFormat(value: string): value is Format {
+  return FORMATS.some((format) => format.id === value);
+}
+
+/** How many applications are waiting, for the badge a reviewer sees. */
+export async function pendingCount(db: SupabaseClient): Promise<number> {
+  const { count } = await db
+    .from("organizer_applications")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "pending");
+
+  return count ?? 0;
+}
 
 function shape(row: Record<string, unknown>): Application {
   return {
@@ -154,6 +184,8 @@ function shape(row: Record<string, unknown>): Application {
     eventWindow: String(row["event_window"] ?? ""),
     prizeEstimate: Number(row["prize_estimate"] ?? 0),
     participantsEstimate: Number(row["participants_estimate"] ?? 0),
+    format: isFormat(String(row["format"] ?? "")) ? (row["format"] as Format) : null,
+    city: text(row["city"]),
     submittedAt: String(row["submitted_at"] ?? ""),
     status: (row["status"] as Status) ?? "pending",
     decisionNote: text(row["decision_note"]),
@@ -211,13 +243,20 @@ export async function ownApplication(
  * next. A newest-first queue quietly starves its own bottom.
  */
 export async function applicationQueue(db: SupabaseClient): Promise<Application[]> {
-  const { data } = await db
-    .from("organizer_applications")
-    .select(COLUMNS)
-    .order("status", { ascending: true })
-    .order("submitted_at", { ascending: true });
+  const read = (columns: string) =>
+    db
+      .from("organizer_applications")
+      .select(columns)
+      .order("status", { ascending: true })
+      .order("submitted_at", { ascending: true });
 
-  return (data ?? []).map((row) => shape(row as Record<string, unknown>));
+  let { data, error } = await read(DRESSED);
+
+  if (error !== null) {
+    ({ data } = await read(COLUMNS));
+  }
+
+  return (data ?? []).map((row) => shape(row as unknown as Record<string, unknown>));
 }
 
 /** What somebody types into the form. Every field a string, because a form is strings. */
@@ -229,6 +268,8 @@ export interface Draft {
   eventWindow: string;
   prizeEstimate: string;
   participantsEstimate: string;
+  format: string;
+  city: string;
 }
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -256,6 +297,14 @@ export function whatIsWrong(draft: Draft): string | null {
 
   if (draft.eventName.length === 0 || draft.eventName.length > 120) {
     return "The event needs a name, even a working one.";
+  }
+
+  if (!isFormat(draft.format)) {
+    return "Choose whether it is online, in person or hybrid.";
+  }
+
+  if (draft.format !== "online" && (draft.city.length === 0 || draft.city.length > 80)) {
+    return "Say which city it will be held in.";
   }
 
   if (draft.eventWindow.length === 0 || draft.eventWindow.length > 80) {
@@ -288,5 +337,7 @@ export function columnsFrom(draft: Draft, applicant: string) {
     event_window: draft.eventWindow,
     prize_estimate: Number(draft.prizeEstimate),
     participants_estimate: Number(draft.participantsEstimate),
+    format: draft.format,
+    city: draft.format === "online" || draft.city.length === 0 ? null : draft.city,
   };
 }

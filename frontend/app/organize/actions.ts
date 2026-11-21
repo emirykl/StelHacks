@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { columnsFrom, whatIsWrong, type Draft, type Standing } from "../../lib/organizing";
+import { FORMATS, columnsFrom, whatIsWrong, type Draft, type Standing } from "../../lib/organizing";
 import { currentUser, serverClient } from "../../lib/supabase/server";
 import { tellUs } from "../../lib/notify";
 import { standingNow } from "../../lib/standing";
@@ -44,6 +44,8 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
     eventWindow: read(form, "eventWindow"),
     prizeEstimate: read(form, "prizeEstimate"),
     participantsEstimate: read(form, "participantsEstimate"),
+    format: read(form, "format"),
+    city: read(form, "city"),
   };
 
   const wrong = whatIsWrong(draft);
@@ -59,9 +61,17 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
     return { ok: false, message: "Your session has expired. Sign in again." };
   }
 
-  const { error } = await db
-    .from("organizer_applications")
-    .insert(columnsFrom(draft, user.id));
+  const columns = columnsFrom(draft, user.id);
+
+  let { error } = await db.from("organizer_applications").insert(columns);
+
+  /* Sent again without the format when the database is a migration behind.
+     The answer still reaches us in the mail below; losing the application
+     over a column would lose the thing that matters. */
+  if (error !== null && /format|city/.test(error.message)) {
+    const { format: _format, city: _city, ...rest } = columns;
+    ({ error } = await db.from("organizer_applications").insert(rest));
+  }
 
   if (error !== null) {
     /* The one failure worth naming, because it is the only one the person can
@@ -86,6 +96,9 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
       draft.link.length === 0 ? null : draft.link,
       "",
       `Event: ${draft.eventName}`,
+      `Format: ${FORMATS.find((one) => one.id === draft.format)?.label ?? draft.format}${
+        draft.format === "online" || draft.city.length === 0 ? "" : `, ${draft.city}`
+      }`,
       `When: ${draft.eventWindow}`,
       `Prize: $${draft.prizeEstimate}`,
       `Hackers: ${draft.participantsEstimate}`,

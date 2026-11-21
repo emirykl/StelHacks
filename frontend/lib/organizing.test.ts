@@ -3,8 +3,43 @@ import { describe, expect, it } from "vitest";
 import {
   ABOVE_THRESHOLD_FEE_BPS,
   FEE_THRESHOLD_DOLLAR_UNITS,
+  columnsFrom,
   feeBpsForPrize,
+  whatIsWrong,
+  type Draft,
 } from "./organizing";
+
+const draft: Draft = {
+  organization: "Acme",
+  contactEmail: "team@acme.dev",
+  link: "",
+  eventName: "Acme Hack",
+  eventWindow: "March 2027",
+  prizeEstimate: "10000",
+  participantsEstimate: "150",
+  format: "online",
+  city: "",
+};
+
+describe("organizer application format", () => {
+  /* Without it a reviewer cannot tell a weekend in a hall from a month online,
+     and has to write back to ask before deciding anything. */
+  it("refuses an application that does not say how the event is held", () => {
+    expect(whatIsWrong({ ...draft, format: "" })).not.toBeNull();
+  });
+
+  it("asks for a city only when somebody will be in a room", () => {
+    expect(whatIsWrong(draft)).toBeNull();
+    expect(whatIsWrong({ ...draft, format: "in_person" })).not.toBeNull();
+    expect(whatIsWrong({ ...draft, format: "hybrid", city: "Istanbul" })).toBeNull();
+  });
+
+  /* A city typed and then abandoned by switching to online would otherwise be
+     stored as if the event had one. */
+  it("drops the city of an online event", () => {
+    expect(columnsFrom({ ...draft, city: "Istanbul" }, "someone").city).toBeNull();
+  });
+});
 
 describe("platform fee threshold", () => {
   it("keeps a zero-rate event free through exactly five thousand dollars", () => {

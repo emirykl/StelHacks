@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "../../components/primitives";
-import { TIERS, type Application, type Tier } from "../../../lib/organizing";
+import { FORMATS, TIERS, type Application, type Tier } from "../../../lib/organizing";
 import { answer } from "./actions";
 
 /**
@@ -96,9 +96,15 @@ function Row({ application }: { application: Application }) {
 
       {/* The four facts a reviewer actually decides on, on one line, so two
           applications can be compared without opening either. */}
-      <dl className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-4">
+      <dl className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
         <Fact name="Event">{application.eventName}</Fact>
         <Fact name="When">{application.eventWindow}</Fact>
+        {application.format !== null && (
+          <Fact name="Format">
+            {FORMATS.find((one) => one.id === application.format)?.label}
+            {application.city !== null ? `, ${application.city}` : ""}
+          </Fact>
+        )}
         <Fact name="Prize">{dollars(application.prizeEstimate)}</Fact>
         <Fact name="Hackers">{application.participantsEstimate.toLocaleString("en-US")}</Fact>
       </dl>
