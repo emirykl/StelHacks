@@ -7,7 +7,9 @@ import { SpecRow, SpecRows, SpecValue } from "../../components/spec";
 import { useWallet } from "../../components/wallet-context";
 import { arg, send, type Sent } from "../../../lib/send";
 import { decisions, resultsOf, tracksOf, type Results } from "../../../lib/results";
-import { rulesFor } from "../../../lib/rules";
+import { rulesFor, type Tier } from "../../../lib/rules";
+import { codeOf, units } from "../../../lib/money";
+import { TokenMark } from "../../components/token";
 import { runningOf } from "../../../lib/running";
 import { CashOut } from "./cash-out";
 import { Podium } from "./podium";
@@ -64,6 +66,9 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
   */
   const [payable, setPayable] = useState<Set<string>>(new Set());
 
+  /* The places the rules pay, shown before there is a ranking to put in them. */
+  const [tiers, setTiers] = useState<Tier[]>([]);
+
   /* What the prize is paid in, and whether this wallet can receive it. Both
      start unknown rather than false: a warning drawn before the answer is in
      would flash on every load for the many events that pay in XLM and need no
@@ -97,6 +102,8 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
       setOrganizer(state.organizer);
       setFeeSettled(state.feeSettled);
       setPayable(new Set((rules?.tiers ?? []).map((tier) => `${tier.track}-${tier.rank}`)));
+      setTiers(rules?.tiers ?? []);
+      setPrizeAsset(rules?.prizeAsset ?? null);
       setNames(await teamMarks(contractId));
 
       if (rules?.prizeAsset != null) {
@@ -147,17 +154,7 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
     to load. A hackathon spends most of its life in that state.
   */
   if (results === null || results.length === 0) {
-    return (
-      <section className="border-t border-rule">
-        <div className="mx-auto w-full max-w-[96rem] px-6 py-16">
-          <h2 className="text-[2rem] leading-tight">Results</h2>
-
-          <p className="mt-4 max-w-[38rem] text-[1rem] leading-relaxed text-ink-soft">
-            Results appear here once judging closes.
-          </p>
-        </div>
-      </section>
-    );
+    return <Places tiers={tiers} code={codeOf(prizeAsset)} />;
   }
 
   /*
@@ -519,6 +516,75 @@ const MAX_WEIGHTED_SCORE = 100 * 10_000;
 
 function percent(score: number): string {
   return `${((score / MAX_WEIGHTED_SCORE) * 100).toFixed(1)}%`;
+}
+
+/**
+ * The places that will be paid, before anybody is in them.
+ *
+ * Read from the frozen prize table, so it says exactly how many teams will be
+ * rewarded on each track and what each place pays, rather than a sentence that
+ * the results are not in yet. The ranking replaces it when judging closes.
+ */
+function Places({ tiers, code }: { tiers: Tier[]; code: string }) {
+  const tracks = [...new Set(tiers.map((tier) => tier.track))];
+
+  return (
+    <section className="border-t border-rule">
+      <div className="mx-auto w-full max-w-[96rem] px-6 py-16">
+        <h2 className="text-[2rem] leading-tight">Results</h2>
+
+        <p className="mt-3 max-w-[38rem] text-[1rem] leading-relaxed text-ink-soft">
+          {tiers.length === 0
+            ? "Results appear here once judging closes."
+            : `${tiers.length} ${tiers.length === 1 ? "place is" : "places are"} rewarded. Winners appear here once judging closes.`}
+        </p>
+
+        {tracks.map((track) => (
+          <div key={track} className="mt-10">
+            {tracks.length > 1 && <h3 className="text-[1.3125rem] text-ink">{titleOf(track)}</h3>}
+
+            <ol className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {tiers
+                .filter((tier) => tier.track === track)
+                .sort((a, b) => a.rank - b.rank)
+                .map((tier) => (
+                  <li
+                    key={tier.rank}
+                    className={`flex items-center gap-4 rounded-[1rem] p-5 ring-1 ring-inset ${
+                      tier.rank === 1 ? "bg-signal/10 ring-signal-deep/40" : "bg-paper ring-rule"
+                    }`}
+                  >
+                    <span
+                      className={`grid size-12 shrink-0 place-items-center rounded-full text-[1.125rem] font-bold tabular ${
+                        tier.rank === 1
+                          ? "bg-[#f5c542] text-ink"
+                          : tier.rank === 2
+                            ? "bg-[#d4d4d8] text-ink"
+                            : tier.rank === 3
+                              ? "bg-[#d99a5b] text-ink"
+                              : "bg-paper-sunk text-ink-soft"
+                      }`}
+                    >
+                      {tier.rank}
+                    </span>
+
+                    <div className="min-w-0">
+                      <p className="text-[0.875rem] text-ink-soft">{ordinal(tier.rank)} place</p>
+                      <p className="mt-1 flex items-center gap-1.5 text-[1.375rem] font-bold tabular text-ink">
+                        {units(tier.amount)}
+                        <TokenMark code={code} className="size-[1.125rem]" />
+                        <span className="text-[1rem] font-semibold">{code}</span>
+                      </p>
+                      <p className="mt-1 text-[0.8125rem] text-ink-faint">To be announced</p>
+                    </div>
+                  </li>
+                ))}
+            </ol>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 function ordinal(rank: number): string {
