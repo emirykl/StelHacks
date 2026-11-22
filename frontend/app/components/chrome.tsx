@@ -1,6 +1,7 @@
 import { BrandMascot } from "./brand-mascot";
 import footerStyles from "./footer.module.css";
 import { AccountMenu } from "./account-menu";
+import { NotificationBell } from "./notification-bell";
 import { currentUser, serverClient } from "../../lib/supabase/server";
 import { isStaff, mayOrganize, pendingCount } from "../../lib/organizing";
 import { profileOf, providerPicture } from "../../lib/profile";
@@ -113,6 +114,11 @@ export async function Header() {
             way in, then the person, then the connected address beside them.
             "Browse" used to sit here and said the same thing as the Hackathons
             link beside it. */}
+        <div className="flex items-center gap-2">
+        {/* Beside the avatar rather than inside its menu. Something waiting
+            for somebody has to be visible without a press to find it. */}
+        {user !== null && <NotificationBell userId={user.id} />}
+
         <AccountMenu
           email={user?.email ?? null}
           username={profile?.username ?? null}
@@ -124,6 +130,7 @@ export async function Header() {
           staff={staff}
           pending={pending}
         />
+        </div>
       </div>
       </header>
     </>
