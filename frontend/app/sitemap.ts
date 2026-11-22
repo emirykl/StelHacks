@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 
 import { db } from "../lib/chain";
 import { SITE } from "../lib/site";
+import { PAGES, hrefOf } from "./docs/nav";
 
 /* Rebuilt hourly, so a hackathon created today is in it by the next crawl
    without every request to the file asking the database. */
@@ -19,6 +20,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE}/hackathons`, changeFrequency: "hourly", priority: 0.9 },
     { url: `${SITE}/how-it-works`, changeFrequency: "monthly", priority: 0.6 },
     { url: `${SITE}/statistics`, changeFrequency: "daily", priority: 0.5 },
+    ...PAGES.map((page) => ({
+      url: `${SITE}${hrefOf(page.slug)}`,
+      changeFrequency: "monthly" as const,
+      priority: 0.5,
+    })),
   ];
 
   if (db === null) {
