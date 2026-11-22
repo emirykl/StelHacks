@@ -6,9 +6,9 @@
 .agents/
 .codex/
 
-contracts/
-docs/
-fixtures/
+/contracts/
+/docs/
+/fixtures/
 
 node_modules/
 dist/
