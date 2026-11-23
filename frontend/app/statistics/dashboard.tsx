@@ -97,11 +97,8 @@ function prizeFigure(data: Statistics): string {
 function Metric({ label, value, icon, title }: { label: string; value: string; icon: string; title: string }) {
   return (
     <section className={styles.metric} title={title}>
-      <span className={styles.metricIcon}><MetricIcon name={icon} /></span>
-      <div>
-        <p className={styles.value}>{value}</p>
-        <h2>{label}</h2>
-      </div>
+      <div><h2>{label}</h2><MetricIcon name={icon} /></div>
+      <p className={styles.value}>{value}</p>
     </section>
   );
 }
