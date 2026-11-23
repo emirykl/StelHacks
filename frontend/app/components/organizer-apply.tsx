@@ -7,7 +7,7 @@ import { ButtonLink } from "./primitives";
 import { CommitButton } from "./commit-button";
 import { Modal, ModalClose } from "./modal";
 import { myStanding } from "../organize/actions";
-import type { Standing } from "../../lib/organizing";
+import { FORMATS, type Application, type Standing } from "../../lib/organizing";
 
 /**
  * The way in for somebody who wants to run an event rather than enter one.
@@ -114,20 +114,15 @@ export function ApplyPanel({
     );
   }
 
-  if (standing.status === "pending") {
-    return (
-      <Panel
-        title="With us"
-        line="Your application is in the queue. We read them by hand and write back."
-      />
-    );
+  if (standing.status === "pending" && standing.application !== null) {
+    return <Sent application={standing.application} />;
   }
 
-  if (standing.status === "approved") {
+  if (standing.status === "approved" && standing.application !== null) {
     return (
-      <Panel title="You are an organizer" line="The rules you write get frozen when you lock them.">
+      <Sent application={standing.application}>
         <ButtonLink href="/create">Create a hackathon</ButtonLink>
-      </Panel>
+      </Sent>
     );
   }
 
@@ -144,12 +139,11 @@ export function ApplyPanel({
             : "Tell us what you want to run. We answer by hand."}
         </p>
 
-        {standing.note !== null && (
-          <p className="mt-1 text-[0.9375rem] leading-relaxed text-ink-soft">
-            Last time: {standing.note}
-          </p>
-        )}
       </div>
+
+      {standing.status === "rejected" && standing.application !== null && (
+        <Sent application={standing.application} />
+      )}
 
       <ApplicationForm email={standing.email} onSent={onDone} />
     </div>
@@ -176,4 +170,135 @@ function Panel({
       {children !== undefined && <div>{children}</div>}
     </div>
   );
+}
+
+const STATUS = {
+  pending: {
+    label: "In review",
+    dot: "bg-signal-deep",
+    pill: "bg-signal/20 text-signal-ink",
+    next: "We read every application by hand. The bell at the top of the page will tell you when it is decided.",
+  },
+  approved: {
+    label: "Approved",
+    dot: "bg-verified",
+    pill: "bg-verified/12 text-verified",
+    next: "You can create hackathons now. The rules you write are frozen when you lock them.",
+  },
+  rejected: {
+    label: "Not approved",
+    dot: "bg-danger",
+    pill: "bg-danger/10 text-danger",
+    next: "You can apply again below whenever something has changed.",
+  },
+} as const;
+
+/**
+ * The application somebody already sent, shown back to them.
+ *
+ * A line saying "in the queue" left people unsure whether they had applied at
+ * all, or with what. Showing the answers themselves, where it stands and what
+ * comes next settles all three without anybody having to write in and ask.
+ */
+function Sent({ application, children }: { application: Application; children?: ReactNode }) {
+  const status = STATUS[application.status];
+  const decided = application.status !== "pending";
+
+  const steps = [
+    { name: "Submitted", done: true },
+    { name: "In review", done: decided, current: !decided },
+    { name: decided ? status.label : "Decision", done: decided },
+  ];
+
+  const format = FORMATS.find((one) => one.id === application.format)?.label ?? null;
+
+  const facts: [string, string | null][] = [
+    ["Organization", application.organization],
+    ["Format", format === null ? null : application.city === null ? format : `${format}, ${application.city}`],
+    ["When", application.eventWindow],
+    ["Prize pool", `$${application.prizeEstimate.toLocaleString("en-US")}`],
+    ["Expected hackers", application.participantsEstimate.toLocaleString("en-US")],
+    ["Contact", application.contactEmail],
+    ["Link", application.link],
+  ];
+
+  return (
+    <div className="w-full max-w-[48rem] overflow-hidden rounded-[1rem] bg-paper ring-1 ring-inset ring-rule">
+      <div className="grid gap-5 p-6 sm:p-7">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-[0.8125rem] font-semibold ${status.pill}`}>
+            <span aria-hidden className={`size-2 rounded-full ${status.dot}`} />
+            {status.label}
+          </span>
+
+          <span className="text-[0.875rem] text-ink-faint">Submitted {when(application.submittedAt)}</span>
+        </div>
+
+        <div>
+          <p className="text-[0.875rem] text-ink-soft">Your application</p>
+          <h2 className="mt-1 text-[1.5rem] leading-snug">{application.eventName}</h2>
+        </div>
+
+        <ol className="flex items-center gap-2" aria-label="Progress">
+          {steps.map((step, index) => (
+            <li key={step.name} className="flex flex-1 items-center gap-2 last:flex-none">
+              <span className="flex items-center gap-2 whitespace-nowrap text-[0.875rem]">
+                <span
+                  aria-hidden
+                  className={`grid size-5 place-items-center rounded-full text-[0.6875rem] font-bold ${
+                    step.done
+                      ? "bg-ink text-paper"
+                      : "current" in step && step.current
+                        ? "bg-paper text-ink ring-2 ring-inset ring-ink"
+                        : "bg-paper-sunk text-ink-faint ring-1 ring-inset ring-rule"
+                  }`}
+                >
+                  {step.done ? "✓" : index + 1}
+                </span>
+                <span className={step.done || ("current" in step && step.current) ? "text-ink" : "text-ink-faint"}>
+                  {step.name}
+                </span>
+              </span>
+
+              {index < steps.length - 1 && (
+                <span aria-hidden className={`h-px flex-1 ${step.done ? "bg-ink" : "bg-rule"}`} />
+              )}
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <dl className="grid border-t border-rule sm:grid-cols-2">
+        {facts
+          .filter((fact): fact is [string, string] => fact[1] !== null && fact[1].length > 0)
+          .map(([label, value]) => (
+            <div key={label} className="min-w-0 border-b border-rule px-6 py-3.5 sm:px-7 sm:odd:border-r">
+              <dt className="text-[0.8125rem] text-ink-faint">{label}</dt>
+              <dd className="mt-0.5 truncate text-[0.9375rem] text-ink">{value}</dd>
+            </div>
+          ))}
+      </dl>
+
+      <div className="-mt-px grid gap-4 border-t border-rule bg-paper-sunk px-6 py-5 sm:px-7">
+        {application.decisionNote !== null && application.status === "rejected" && (
+          <p className="text-[0.9375rem] leading-relaxed text-ink">
+            <span className="font-semibold">Our note: </span>
+            {application.decisionNote}
+          </p>
+        )}
+
+        <p className="text-[0.9375rem] leading-relaxed text-ink-soft">{status.next}</p>
+
+        {children !== undefined && <div>{children}</div>}
+      </div>
+    </div>
+  );
+}
+
+function when(iso: string): string {
+  const date = new Date(iso);
+
+  return Number.isNaN(date.getTime())
+    ? ""
+    : date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 }

@@ -16,7 +16,7 @@ export async function standingNow(): Promise<Standing> {
   const user = await currentUser();
 
   if (user === null) {
-    return { signedIn: false, email: null, status: null, note: null };
+    return { signedIn: false, email: null, status: null, note: null, application: null };
   }
 
   const db = await serverClient();
@@ -27,5 +27,6 @@ export async function standingNow(): Promise<Standing> {
     email: user.email ?? null,
     status: application?.status ?? null,
     note: application?.status === "rejected" ? application.decisionNote : null,
+    application,
   };
 }

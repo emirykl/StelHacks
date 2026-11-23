@@ -122,6 +122,8 @@ export interface Standing {
   status: Status | null;
   /** Why it was refused, when it was. */
   note: string | null;
+  /** What they sent, so the page can show it back to them. */
+  application: Application | null;
 }
 
 export interface Application {
@@ -224,15 +226,22 @@ export async function ownApplication(
   db: SupabaseClient,
   userId: string,
 ): Promise<Application | null> {
-  const { data } = await db
-    .from("organizer_applications")
-    .select(COLUMNS)
-    .eq("applicant", userId)
-    .order("submitted_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const read = (columns: string) =>
+    db
+      .from("organizer_applications")
+      .select(columns)
+      .eq("applicant", userId)
+      .order("submitted_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
-  return data === null ? null : shape(data as Record<string, unknown>);
+  let { data, error } = await read(DRESSED);
+
+  if (error !== null) {
+    ({ data } = await read(COLUMNS));
+  }
+
+  return data === null ? null : shape(data as unknown as Record<string, unknown>);
 }
 
 /**

@@ -34,7 +34,7 @@ export default async function Organize() {
         </Measure>
       </section>
 
-      <Measure className="py-16">
+      <Measure wide className="py-12 sm:py-16">
         <ApplyPanel standing={standing} />
       </Measure>
     </main>
