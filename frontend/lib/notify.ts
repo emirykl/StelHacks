@@ -29,6 +29,7 @@ export async function tellUs({ subject, body }: Note): Promise<void> {
   const to = process.env["APPLICATIONS_EMAIL"];
 
   if (key === undefined || to === undefined) {
+    console.error(`Not mailed, RESEND_API_KEY or APPLICATIONS_EMAIL is unset: ${subject}`);
     return;
   }
 
@@ -39,7 +40,7 @@ export async function tellUs({ subject, body }: Note): Promise<void> {
   const from = process.env["APPLICATIONS_FROM"] ?? "StelHacks <onboarding@resend.dev>";
 
   try {
-    await fetch(endpoint, {
+    const answer = await fetch(endpoint, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${key}`,
@@ -47,7 +48,16 @@ export async function tellUs({ subject, body }: Note): Promise<void> {
       },
       body: JSON.stringify({ from, to, subject, text: body }),
     });
-  } catch {
+
+    /* Logged rather than thrown. The application is already saved, but a
+       refused mail is the one failure nobody would otherwise ever see: the
+       shared sender refuses any recipient other than the Resend account's
+       owner, and that refusal is a 403 that used to vanish here. */
+    if (!answer.ok) {
+      console.error(`Resend refused "${subject}": ${answer.status} ${await answer.text()}`);
+    }
+  } catch (error) {
+    console.error(`Resend unreachable for "${subject}":`, error);
     /* Swallowed on purpose. See the note at the top: the caller has already
        done the thing that mattered and this was the postscript. */
   }

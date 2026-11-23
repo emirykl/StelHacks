@@ -6,6 +6,8 @@ import { FORMATS, columnsFrom, whatIsWrong, type Draft, type Standing } from "..
 import { currentUser, serverClient } from "../../lib/supabase/server";
 import { tellUs } from "../../lib/notify";
 import { standingNow } from "../../lib/standing";
+import { SITE } from "../../lib/site";
+import { profileOf } from "../../lib/profile";
 
 /**
  * Asking to run events here.
@@ -89,6 +91,8 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
      down the moment it returns, so a floating promise here is a notification
      that arrives on a fast machine and not on a slow one. It cannot fail the
      application either way: `tellUs` swallows everything. */
+  const profile = await profileOf(db, user.id);
+
   await tellUs({
     subject: `Organizer application: ${draft.organization}`,
     body: [
@@ -103,7 +107,9 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
       `Prize: $${draft.prizeEstimate}`,
       `Hackers: ${draft.participantsEstimate}`,
       "",
-      "Answer it at /admin/organizers.",
+      `Account: ${profile?.username === undefined ? user.email ?? user.id : `${SITE}/u/${profile.username}`}`,
+      "",
+      `Review it: ${SITE}/admin/organizers`,
     ]
       .filter((line) => line !== null)
       .join("\n"),
