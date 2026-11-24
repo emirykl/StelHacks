@@ -81,7 +81,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE),
   title: "StelHacks",
   description:
-    "StelHacks is a verifiable hackathon platform on Stellar. The prize is in a contract before registration opens, the rules are frozen, and you can check the result yourself.",
+    "On chain hackathon platform on Stellar.",
   applicationName: "StelHacks",
   keywords: ["StelHacks", "hackathon", "Stellar", "Soroban", "web3 hackathon", "verifiable hackathon"],
   /* Every page names stelhacks.xyz as its home, so the vercel.app address
@@ -92,7 +92,7 @@ export const metadata: Metadata = {
     siteName: "StelHacks",
     title: "StelHacks",
     description:
-      "Verifiable hackathons on Stellar. Prizes locked in a contract, rules frozen, results anyone can check.",
+      "On chain hackathon platform on Stellar.",
     url: SITE,
     images: [{ url: "/stelhacks-logo.png", width: 1254, height: 1254, alt: "StelHacks" }],
   },
@@ -100,7 +100,7 @@ export const metadata: Metadata = {
     card: "summary",
     title: "StelHacks",
     description:
-      "Verifiable hackathons on Stellar. Prizes locked in a contract, rules frozen, results anyone can check.",
+      "On chain hackathon platform on Stellar.",
     images: ["/stelhacks-logo.png"],
   },
 };
