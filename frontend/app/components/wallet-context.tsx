@@ -181,6 +181,17 @@ export function WalletProvider({
         await forget();
         setWallet(null);
         setTaken(address);
+
+        return;
+      }
+
+      /* Said out loud rather than left as a quiet "Not linked". A closed
+         signature window and a wallet that cannot sign messages both used to
+         end here with nothing on screen to say why. */
+      if (outcome === "refused") {
+        toast("Linking needs one signature from your wallet. Press Link to try again.", "error");
+      } else if (outcome === "failed") {
+        toast("We could not link that wallet. Press Link to try again.", "error");
       }
     },
     [toast],
@@ -214,7 +225,16 @@ export function WalletProvider({
       if (owner === null) {
         setLinked(false);
 
-        if (justPicked) {
+        /* Picked just now, or restored from an earlier visit without ever
+           having been linked. The second is the case that kept asking people
+           to press Link for a wallet they had already connected. Asked once
+           per browser session, so somebody who declines is not asked again on
+           every page they open. */
+        const key = `stelhacks:link-asked:${account}:${address}`;
+        const askedBefore = window.sessionStorage.getItem(key) !== null;
+
+        if (justPicked || !askedBefore) {
+          window.sessionStorage.setItem(key, "1");
           await prove(address);
         }
 
