@@ -98,7 +98,6 @@ export async function Header() {
           {[
             ["Hackathons", "/hackathons"],
             ["Statistics", "/statistics"],
-            ["Docs", "/docs"],
             ...(organizer ? [["Management Panel", "/manage"]] : []),
           ].map(([label, href]) => (
             <a
