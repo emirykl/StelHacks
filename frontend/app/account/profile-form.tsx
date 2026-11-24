@@ -71,6 +71,7 @@ export function ProfileForm({
   const form = useRef<HTMLFormElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const [dirty, setDirty] = useState(false);
+  const pressed = useRef(false);
   const [country, setCountry] = useState(profile.country ?? "");
 
   /* Once created, the person is shown what they made rather than left looking
@@ -79,6 +80,20 @@ export function ProfileForm({
     if (creating && state.ok && state.username !== undefined) {
       toast("Your account has been created.");
       router.push(`/u/${state.username}`);
+
+      return;
+    }
+
+    /* A press of the button is answered with a toast. Autosaves stay quiet:
+       one would arrive every time somebody paused while typing. */
+    if (!creating && pressed.current && state !== START) {
+      pressed.current = false;
+
+      if (state.ok) {
+        toast("Profile saved.");
+      } else if (state.message !== null) {
+        toast(state.message, "error");
+      }
     }
   }, [creating, state, router, toast]);
 
@@ -114,6 +129,7 @@ export function ProfileForm({
       onSubmit={(event) => {
         event.preventDefault();
         window.clearTimeout(timer.current);
+        pressed.current = true;
         save();
       }}
       className="grid gap-6"
@@ -152,7 +168,7 @@ export function ProfileForm({
           readOnly
           aria-readonly
           tabIndex={-1}
-          className="h-11 cursor-default bg-paper-sunk px-3.5 text-[1rem] text-ink-soft rounded-[0.625rem] ring-1 ring-inset ring-rule outline-none"
+          className="h-11 cursor-default bg-paper-sunk px-3.5 text-[1rem] text-ink-soft rounded-[0.875rem] ring-1 ring-inset ring-ink/80 outline-none"
         />
       </label>
 
@@ -165,7 +181,7 @@ export function ProfileForm({
           rows={3}
           maxLength={500}
           placeholder="What you build, in a sentence."
-          className="resize-y bg-paper p-3 text-[1rem] leading-relaxed text-ink rounded-[0.625rem] ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
+          className="resize-y bg-paper p-3 text-[1rem] leading-relaxed text-ink rounded-[0.875rem] ring-1 ring-inset ring-ink/80 outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
         />
       </label>
 
@@ -183,7 +199,7 @@ export function ProfileForm({
             name="country"
             value={country}
             onChange={(event) => setCountry(event.target.value)}
-            className="h-11 appearance-none bg-paper bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22%23a8a29c%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m4%206%204%204%204-4%22/%3E%3C/svg%3E')] bg-[length:1rem] bg-[right_0.875rem_center] bg-no-repeat pl-3.5 pr-10 text-[1rem] text-ink rounded-[0.625rem] ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
+            className="h-11 appearance-none bg-paper bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22%23a8a29c%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m4%206%204%204%204-4%22/%3E%3C/svg%3E')] bg-[length:1rem] bg-[right_0.875rem_center] bg-no-repeat pl-3.5 pr-10 text-[1rem] text-ink rounded-[0.875rem] ring-1 ring-inset ring-ink/80 outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
           >
             <option value="">Not saying</option>
 
@@ -229,19 +245,22 @@ export function ProfileForm({
           {saving ? "Saving" : creating ? "Create account" : "Save profile"}
         </CommitButton>
 
-        {/* One line, in the colour of the answer. A form that says nothing after
-            a save leaves somebody pressing the button again to find out. */}
-        {!creating && (saving || dirty) ? (
+        {/* A save is answered by a toast now, so this line only says what
+            is happening or what still has to be done. */}
+        {creating ? (
+          <p className="max-w-[22rem] text-[0.8125rem] leading-snug text-ink-faint">
+            Your account is created only when you press <span className="font-semibold text-ink-soft">Create account</span>.
+          </p>
+        ) : saving || dirty ? (
           <p className="text-[0.9375rem] text-ink-faint" role="status">
             Saving changes…
           </p>
-        ) : state.message !== null && (
-          <p
-            className={`text-[0.9375rem] leading-relaxed ${
-              state.ok ? "text-verified" : "text-broken"
-            }`}
-            role="status"
-          >
+        ) : null}
+
+        {/* An autosave that failed has no toast to carry it, so the reason
+            stays here until the next save. */}
+        {!saving && !dirty && !state.ok && state.message !== null && (
+          <p className="w-full text-[0.9375rem] leading-relaxed text-broken" role="status">
             {state.message}
           </p>
         )}
@@ -287,7 +306,7 @@ function CityPicker({ country, initial }: { country: string; initial: string }) 
     <label className="grid gap-1.5">
       <span className="text-[0.875rem] font-semibold text-ink">City</span>
 
-      <div className="flex h-11 items-center gap-2.5 bg-paper px-3.5 rounded-[0.625rem] ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
+      <div className="flex h-11 items-center gap-2.5 bg-paper px-3.5 rounded-[0.875rem] ring-1 ring-inset ring-ink/80 transition-shadow duration-150 ease-settle focus-within:ring-2 focus-within:ring-ink">
         <input
           name="city"
           list={id}
@@ -329,7 +348,7 @@ function Field({
       {/* The ring is on the wrapper rather than the input, so a mark inside the
           box is inside the frame that lights up on focus rather than beside a
           second one. */}
-      <div className="flex h-11 items-center gap-2.5 bg-paper px-3.5 rounded-[0.625rem] ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
+      <div className="flex h-11 items-center gap-2.5 bg-paper px-3.5 rounded-[0.875rem] ring-1 ring-inset ring-ink/80 transition-shadow duration-150 ease-settle focus-within:ring-2 focus-within:ring-ink">
         {icon !== undefined && <span className="grid w-4 place-items-center">{icon}</span>}
 
         <input
