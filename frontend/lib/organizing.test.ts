@@ -5,6 +5,7 @@ import {
   FEE_THRESHOLD_DOLLAR_UNITS,
   columnsFrom,
   feeBpsForPrize,
+  handleOf,
   whatIsWrong,
   type Draft,
 } from "./organizing";
@@ -14,11 +15,16 @@ const draft: Draft = {
   contactEmail: "team@acme.dev",
   link: "",
   eventName: "Acme Hack",
-  eventWindow: "March 2027",
   prizeEstimate: "10000",
   participantsEstimate: "150",
   format: "online",
   city: "",
+  xHandle: "",
+  startsOn: "2027-03-12",
+  endsOn: "2027-03-14",
+  teamSize: "4",
+  judging: "judges",
+  judgesReady: "no",
 };
 
 describe("organizer application format", () => {
@@ -38,6 +44,32 @@ describe("organizer application format", () => {
      stored as if the event had one. */
   it("drops the city of an online event", () => {
     expect(columnsFrom({ ...draft, city: "Istanbul" }, "someone").city).toBeNull();
+  });
+});
+
+describe("organizer application details", () => {
+  /* An end before the start is a typo, and a reviewer reading it cannot tell
+     which of the two dates was meant. */
+  it("refuses an end date before the start date", () => {
+    expect(whatIsWrong({ ...draft, endsOn: "2027-03-10" })).not.toBeNull();
+    expect(whatIsWrong({ ...draft, endsOn: "2027-03-12" })).toBeNull();
+  });
+
+  /* Whether judges are lined up only means something when there are judges. */
+  it("asks whether judges are ready only when judges pick winners", () => {
+    expect(whatIsWrong({ ...draft, judgesReady: "" })).not.toBeNull();
+    expect(whatIsWrong({ ...draft, judging: "community", judgesReady: "" })).toBeNull();
+    expect(columnsFrom({ ...draft, judging: "community" }, "someone").judges_ready).toBeNull();
+  });
+
+  it("reads an X username however it was typed", () => {
+    expect(handleOf("@ada")).toBe("ada");
+    expect(handleOf("https://x.com/ada_dev")).toBe("ada_dev");
+    expect(handleOf("not a handle")).toBeNull();
+  });
+
+  it("writes the dates as a readable window", () => {
+    expect(columnsFrom(draft, "someone").event_window).toBe("12 – 14 March 2027");
   });
 });
 

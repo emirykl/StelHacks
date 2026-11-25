@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "../../components/primitives";
-import { FORMATS, TIERS, type Application, type Tier } from "../../../lib/organizing";
+import { FORMATS, JUDGING, TIERS, type Application, type Tier } from "../../../lib/organizing";
 import { answer } from "./actions";
 
 /**
@@ -96,7 +96,7 @@ function Row({ application }: { application: Application }) {
 
       {/* The four facts a reviewer actually decides on, on one line, so two
           applications can be compared without opening either. */}
-      <dl className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
+      <dl className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-3 lg:grid-cols-4">
         <Fact name="Event">{application.eventName}</Fact>
         <Fact name="When">{application.eventWindow}</Fact>
         {application.format !== null && (
@@ -107,6 +107,13 @@ function Row({ application }: { application: Application }) {
         )}
         <Fact name="Prize">{dollars(application.prizeEstimate)}</Fact>
         <Fact name="Hackers">{application.participantsEstimate.toLocaleString("en-US")}</Fact>
+        {application.teamSize !== null && <Fact name="Team size">Up to {application.teamSize}</Fact>}
+        {application.judging !== null && (
+          <Fact name="Judging">
+            {JUDGING.find((one) => one.id === application.judging)?.label}
+            {application.judgesReady === null ? "" : application.judgesReady ? ", ready" : ", not ready"}
+          </Fact>
+        )}
       </dl>
 
       <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.9375rem] text-ink-soft">
@@ -122,6 +129,17 @@ function Row({ application }: { application: Application }) {
             className="truncate hover:text-ink"
           >
             {application.link.replace(/^https?:\/\//, "")}
+          </a>
+        )}
+
+        {application.xHandle !== null && (
+          <a
+            href={`https://x.com/${application.xHandle}`}
+            target="_blank"
+            rel="noreferrer"
+            className="hover:text-ink"
+          >
+            @{application.xHandle}
           </a>
         )}
       </div>

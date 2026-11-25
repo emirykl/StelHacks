@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { FORMATS, columnsFrom, whatIsWrong, type Draft, type Standing } from "../../lib/organizing";
+import { FORMATS, JUDGING, columnsFrom, whatIsWrong, type Draft, type Standing } from "../../lib/organizing";
 import { currentUser, serverClient } from "../../lib/supabase/server";
 import { tellUs } from "../../lib/notify";
 import { standingNow } from "../../lib/standing";
@@ -43,11 +43,16 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
     contactEmail: read(form, "contactEmail"),
     link: read(form, "link"),
     eventName: read(form, "eventName"),
-    eventWindow: read(form, "eventWindow"),
-    prizeEstimate: read(form, "prizeEstimate"),
-    participantsEstimate: read(form, "participantsEstimate"),
+    prizeEstimate: read(form, "prizeEstimate").replace(/[,\s$]/g, ""),
+    participantsEstimate: read(form, "participantsEstimate").replace(/[,\s$]/g, ""),
     format: read(form, "format"),
     city: read(form, "city"),
+    xHandle: read(form, "xHandle"),
+    startsOn: read(form, "startsOn"),
+    endsOn: read(form, "endsOn"),
+    teamSize: read(form, "teamSize"),
+    judging: read(form, "judging"),
+    judgesReady: read(form, "judgesReady"),
   };
 
   const wrong = whatIsWrong(draft);
@@ -70,8 +75,18 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
   /* Sent again without the format when the database is a migration behind.
      The answer still reaches us in the mail below; losing the application
      over a column would lose the thing that matters. */
-  if (error !== null && /format|city/.test(error.message)) {
-    const { format: _format, city: _city, ...rest } = columns;
+  if (error !== null && /format|city|x_handle|starts_on|ends_on|team_size|judging|judges_ready/.test(error.message)) {
+    const {
+      format: _format,
+      city: _city,
+      x_handle: _x,
+      starts_on: _starts,
+      ends_on: _ends,
+      team_size: _team,
+      judging: _judging,
+      judges_ready: _ready,
+      ...rest
+    } = columns;
     ({ error } = await db.from("organizer_applications").insert(rest));
   }
 
@@ -97,13 +112,18 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
     subject: `Organizer application: ${draft.organization}`,
     body: [
       `${draft.organization} <${draft.contactEmail}>`,
-      draft.link.length === 0 ? null : draft.link,
+      draft.link.length === 0 ? null : `Website: ${draft.link}`,
+      columns.x_handle === null ? null : `X: https://x.com/${columns.x_handle}`,
       "",
       `Event: ${draft.eventName}`,
       `Format: ${FORMATS.find((one) => one.id === draft.format)?.label ?? draft.format}${
         draft.format === "online" || draft.city.length === 0 ? "" : `, ${draft.city}`
       }`,
-      `When: ${draft.eventWindow}`,
+      `When: ${columns.event_window}`,
+      `Team size: up to ${columns.team_size}`,
+      `Winners picked by: ${JUDGING.find((one) => one.id === draft.judging)?.label ?? draft.judging}${
+        columns.judges_ready === null ? "" : columns.judges_ready ? " (judges ready)" : " (judges not ready yet)"
+      }`,
       `Prize: $${draft.prizeEstimate}`,
       `Hackers: ${draft.participantsEstimate}`,
       "",

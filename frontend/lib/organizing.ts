@@ -140,6 +140,12 @@ export interface Application {
   /** How it will be held. Null on applications from before it was asked. */
   format: Format | null;
   city: string | null;
+  xHandle: string | null;
+  startsOn: string | null;
+  endsOn: string | null;
+  teamSize: number | null;
+  judging: Judging | null;
+  judgesReady: boolean | null;
   submittedAt: string;
   status: Status;
   decisionNote: string | null;
@@ -151,7 +157,7 @@ const COLUMNS =
 /* The same, with the format columns, which arrive in a later migration. Asked
    for first and dropped when the database is a migration behind, so the queue
    still reads rather than coming back empty. */
-const DRESSED = `${COLUMNS}, format, city`;
+const DRESSED = `${COLUMNS}, format, city, x_handle, starts_on, ends_on, team_size, judging, judges_ready`;
 
 export type Format = "online" | "in_person" | "hybrid";
 
@@ -164,6 +170,21 @@ export const FORMATS: { id: Format; label: string }[] = [
 export function isFormat(value: string): value is Format {
   return FORMATS.some((format) => format.id === value);
 }
+
+export type Judging = "judges" | "community" | "both";
+
+export const JUDGING: { id: Judging; label: string }[] = [
+  { id: "judges", label: "Judges" },
+  { id: "community", label: "Community vote" },
+  { id: "both", label: "Both" },
+];
+
+export function isJudging(value: string): value is Judging {
+  return JUDGING.some((one) => one.id === value);
+}
+
+/** The largest team the form offers. Bigger events say so in their rules later. */
+export const TEAM_SIZES = [1, 2, 3, 4, 5, 6] as const;
 
 /** How many applications are waiting, for the badge a reviewer sees. */
 export async function pendingCount(db: SupabaseClient): Promise<number> {
@@ -188,6 +209,12 @@ function shape(row: Record<string, unknown>): Application {
     participantsEstimate: Number(row["participants_estimate"] ?? 0),
     format: isFormat(String(row["format"] ?? "")) ? (row["format"] as Format) : null,
     city: text(row["city"]),
+    xHandle: text(row["x_handle"]),
+    startsOn: text(row["starts_on"]),
+    endsOn: text(row["ends_on"]),
+    teamSize: typeof row["team_size"] === "number" ? row["team_size"] : null,
+    judging: isJudging(String(row["judging"] ?? "")) ? (row["judging"] as Judging) : null,
+    judgesReady: typeof row["judges_ready"] === "boolean" ? row["judges_ready"] : null,
     submittedAt: String(row["submitted_at"] ?? ""),
     status: (row["status"] as Status) ?? "pending",
     decisionNote: text(row["decision_note"]),
@@ -274,14 +301,52 @@ export interface Draft {
   contactEmail: string;
   link: string;
   eventName: string;
-  eventWindow: string;
   prizeEstimate: string;
   participantsEstimate: string;
   format: string;
   city: string;
+  xHandle: string;
+  startsOn: string;
+  endsOn: string;
+  teamSize: string;
+  judging: string;
+  judgesReady: string;
 }
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** An X username from "@ada", "ada" or a link to the profile, or null. */
+export function handleOf(typed: string): string | null {
+  const bare = typed
+    .trim()
+    .replace(/^https?:\/\/(www\.)?(x|twitter)\.com\//i, "")
+    .replace(/^@/, "")
+    .replace(/\/.*$/, "");
+
+  return /^[A-Za-z0-9_]{1,15}$/.test(bare) ? bare : null;
+}
+
+/** "12 – 14 March 2027", the way the dates read in the queue and the mail. */
+export function windowOf(startsOn: string, endsOn: string): string {
+  const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
+  const long = (iso: string) =>
+    day(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+  if (startsOn === endsOn) {
+    return long(startsOn);
+  }
+
+  const sameMonth = startsOn.slice(0, 7) === endsOn.slice(0, 7);
+  const sameYear = startsOn.slice(0, 4) === endsOn.slice(0, 4);
+  const first = sameMonth
+    ? String(day(startsOn).getUTCDate())
+    : sameYear
+      ? day(startsOn).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })
+      : long(startsOn);
+
+  return `${first} – ${long(endsOn)}`;
+}
 const LINK = /^https?:\/\/.{3,200}$/;
 
 /**
@@ -301,7 +366,11 @@ export function whatIsWrong(draft: Draft): string | null {
   }
 
   if (draft.link.length > 0 && !LINK.test(draft.link)) {
-    return "A link is the full https:// address.";
+    return "The website is the full https:// address.";
+  }
+
+  if (draft.xHandle.length > 0 && handleOf(draft.xHandle) === null) {
+    return "That does not look like an X username.";
   }
 
   if (draft.eventName.length === 0 || draft.eventName.length > 120) {
@@ -316,8 +385,12 @@ export function whatIsWrong(draft: Draft): string | null {
     return "Say which city it will be held in.";
   }
 
-  if (draft.eventWindow.length === 0 || draft.eventWindow.length > 80) {
-    return "Say roughly when. A month is enough.";
+  if (!DAY.test(draft.startsOn) || !DAY.test(draft.endsOn)) {
+    return "Pick the start and end dates.";
+  }
+
+  if (draft.endsOn < draft.startsOn) {
+    return "The end date comes after the start date.";
   }
 
   const prize = Number(draft.prizeEstimate);
@@ -329,7 +402,19 @@ export function whatIsWrong(draft: Draft): string | null {
   const people = Number(draft.participantsEstimate);
 
   if (!Number.isInteger(people) || people <= 0 || people > 1000000) {
-    return "The participant estimate is a whole number above zero.";
+    return "The number of hackers is a whole number above zero.";
+  }
+
+  if (!(TEAM_SIZES as readonly number[]).includes(Number(draft.teamSize))) {
+    return "Choose the largest team size.";
+  }
+
+  if (!isJudging(draft.judging)) {
+    return "Choose how winners are picked.";
+  }
+
+  if (draft.judging !== "community" && draft.judgesReady !== "yes" && draft.judgesReady !== "no") {
+    return "Tell us whether your judges are ready.";
   }
 
   return null;
@@ -343,10 +428,16 @@ export function columnsFrom(draft: Draft, applicant: string) {
     contact_email: draft.contactEmail,
     link: draft.link.length === 0 ? null : draft.link,
     event_name: draft.eventName,
-    event_window: draft.eventWindow,
+    event_window: windowOf(draft.startsOn, draft.endsOn),
     prize_estimate: Number(draft.prizeEstimate),
     participants_estimate: Number(draft.participantsEstimate),
     format: draft.format,
     city: draft.format === "online" || draft.city.length === 0 ? null : draft.city,
+    x_handle: draft.xHandle.length === 0 ? null : handleOf(draft.xHandle),
+    starts_on: draft.startsOn,
+    ends_on: draft.endsOn,
+    team_size: Number(draft.teamSize),
+    judging: draft.judging,
+    judges_ready: draft.judging === "community" ? null : draft.judgesReady === "yes",
   };
 }

@@ -1,5 +1,5 @@
 import { ApplyPanel } from "../components/organizer-apply";
-import { Eyebrow, Measure } from "../components/primitives";
+import { Measure } from "../components/primitives";
 import { standingNow } from "../../lib/standing";
 
 /**
@@ -21,20 +21,13 @@ export default async function Organize() {
 
   return (
     <main className="flex-1">
-      <section className="border-b border-rule">
-        <Measure wide className="py-16 sm:py-20">
-          <Eyebrow>Organizer</Eyebrow>
-
-          <h1 className="mt-4 text-[clamp(2rem,4.5vw,3rem)]">Run a hackathon here</h1>
-
-          <p className="mt-5 max-w-[40rem] text-[1.125rem] leading-relaxed text-ink-soft">
-            Not everybody can open one. Tell us what you want to run and we
-            answer by hand.
-          </p>
+      <section>
+        <Measure wide className="pt-14 pb-2 sm:pt-16">
+          <h1 className="text-[clamp(2rem,4.5vw,3rem)] font-bold">Organizer application</h1>
         </Measure>
       </section>
 
-      <Measure wide className="py-12 sm:py-16">
+      <Measure wide className="pt-8 pb-16">
         <ApplyPanel standing={standing} />
       </Measure>
     </main>

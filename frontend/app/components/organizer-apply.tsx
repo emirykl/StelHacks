@@ -7,7 +7,7 @@ import { ButtonLink } from "./primitives";
 import { CommitButton } from "./commit-button";
 import { Modal, ModalClose } from "./modal";
 import { myStanding } from "../organize/actions";
-import { FORMATS, type Application, type Standing } from "../../lib/organizing";
+import { FORMATS, JUDGING, type Application, type Standing } from "../../lib/organizing";
 
 /**
  * The way in for somebody who wants to run an event rather than enter one.
@@ -71,7 +71,7 @@ export function ApplyTrigger({
         </button>
       )}
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Run a hackathon">
+      <Modal open={open} onClose={() => setOpen(false)} title="Organizer application">
         <ModalClose onClose={() => setOpen(false)} />
 
         <ApplyPanel standing={standing} onDone={() => setOpen(false)} />
@@ -127,20 +127,7 @@ export function ApplyPanel({
   }
 
   return (
-    <div className="grid gap-6">
-      <div className="grid gap-2">
-        <h2 className="display text-[1.5rem]">Run a hackathon</h2>
-
-        {/* Said once, at the top, rather than as a line under each field. What
-            a reader needs before typing is why they are being asked at all. */}
-        <p className="text-[1rem] leading-relaxed text-ink-soft">
-          {standing.status === "rejected"
-            ? "You can apply again whenever something has changed."
-            : "Tell us what you want to run. We answer by hand."}
-        </p>
-
-      </div>
-
+    <div className="grid gap-10">
       {standing.status === "rejected" && standing.application !== null && (
         <Sent application={standing.application} />
       )}
@@ -212,14 +199,26 @@ function Sent({ application, children }: { application: Application; children?: 
 
   const format = FORMATS.find((one) => one.id === application.format)?.label ?? null;
 
+  const judging = JUDGING.find((one) => one.id === application.judging)?.label ?? null;
+
   const facts: [string, string | null][] = [
-    ["Organization", application.organization],
+    ["Organizer", application.organization],
     ["Format", format === null ? null : application.city === null ? format : `${format}, ${application.city}`],
     ["When", application.eventWindow],
     ["Prize pool", `$${application.prizeEstimate.toLocaleString("en-US")}`],
     ["Expected hackers", application.participantsEstimate.toLocaleString("en-US")],
+    ["Max team size", application.teamSize === null ? null : String(application.teamSize)],
+    [
+      "Winners picked by",
+      judging === null
+        ? null
+        : application.judgesReady === null
+          ? judging
+          : `${judging}, ${application.judgesReady ? "judges ready" : "judges not ready yet"}`,
+    ],
     ["Contact", application.contactEmail],
-    ["Link", application.link],
+    ["Website", application.link],
+    ["X", application.xHandle === null ? null : `@${application.xHandle}`],
   ];
 
   return (
