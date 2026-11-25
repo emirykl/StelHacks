@@ -170,6 +170,20 @@ export function HowItWorks() {
         judging, reveal and payout. The contract refuses to skip a stage.
       </p>
 
+      <Steps
+        items={[
+          { title: "Draft", text: "The organizer writes the rules. Anything can still change." },
+          { title: "Funding", text: "The rules are locked and the full prize goes into the vault." },
+          { title: "Open", text: "People apply, teams form and projects come in." },
+          { title: "Screening", text: "Spam and rule breaches are cleared before any score exists." },
+          { title: "Judging", text: "Judges score and the community votes, both under seal." },
+          { title: "Reveal", text: "Every scorecard and ballot opens at once." },
+          { title: "Finalization", text: "The contract computes the ranking from the locked formula." },
+          { title: "Settlement", text: "The vault pays each winner directly." },
+          { title: "Completed", text: "Nothing can change. The page is the record." },
+        ]}
+      />
+
       <H2 id="off-chain">What happens off chain</H2>
 
       <p>
@@ -178,7 +192,11 @@ export function HowItWorks() {
         <Link href="/docs/data">What we store</Link> lists everything that lives off chain.
       </p>
 
-      <Cards slugs={["constitution", "lifecycle"]} />
+      <H2 id="your-part">Your part</H2>
+
+      <p>What you do depends on why you are here. Each guide is a short list of steps.</p>
+
+      <Cards slugs={["organizers", "judges", "builders", "verify"]} />
     </>
   );
 }

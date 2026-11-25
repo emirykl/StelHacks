@@ -162,7 +162,7 @@ function Tick() {
  *
  * It sits beside the button rather than under a heading, so it has one line
  * and has to spend it saying what pressing the button changes. Everything else
- * that could be said about verification lives on `/how-it-works`.
+ * that could be said about verification lives in the docs, at `/docs/verify`.
  */
 function said(stage: Stage): string {
   switch (stage.at) {

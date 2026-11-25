@@ -18,7 +18,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const fixed: MetadataRoute.Sitemap = [
     { url: SITE, changeFrequency: "daily", priority: 1 },
     { url: `${SITE}/hackathons`, changeFrequency: "hourly", priority: 0.9 },
-    { url: `${SITE}/how-it-works`, changeFrequency: "monthly", priority: 0.6 },
     { url: `${SITE}/statistics`, changeFrequency: "daily", priority: 0.5 },
     ...PAGES.map((page) => ({
       url: `${SITE}${hrefOf(page.slug)}`,

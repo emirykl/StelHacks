@@ -153,7 +153,7 @@ export function Footer() {
             {[
               { title: "Hackathons", href: "/hackathons" },
               { title: "Statistics", href: "/statistics" },
-              { title: "How it works", href: "/how-it-works" },
+              { title: "How it works", href: "/docs/how-it-works" },
               { title: "Docs", href: "/docs" },
               { title: "Stellar", href: "https://stellar.org", external: true },
             ].map((link) => (

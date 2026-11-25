@@ -15,6 +15,13 @@ const nextConfig: NextConfig = {
         destination: "https://stelhacks.xyz/:path*",
         permanent: true,
       },
+      /* The explainer moved into the docs, so the old address keeps working
+         for every link already shared. */
+      {
+        source: "/how-it-works",
+        destination: "/docs/how-it-works",
+        permanent: true,
+      },
     ];
   },
 };
