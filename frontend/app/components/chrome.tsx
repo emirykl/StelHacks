@@ -145,9 +145,9 @@ export function Footer() {
           <div>
             <a href="/" className={footerStyles.brand} aria-label="StelHacks home">
               <BrandMascot className={footerStyles.logo} />
-              <span className={footerStyles.name}>StelHacks<span>.</span></span>
+              <span className={footerStyles.name}>StelHacks</span>
             </a>
-            <p className={footerStyles.tagline}>A home for Stellar builders.</p>
+            <p className={footerStyles.tagline}>On Chain Hackathon Platform on Stellar</p>
           </div>
           <nav className={footerStyles.links} aria-label="Footer">
             {[
