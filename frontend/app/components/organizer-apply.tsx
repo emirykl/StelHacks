@@ -105,12 +105,12 @@ export function ApplyPanel({
 
   if (!standing.signedIn) {
     return (
-      <Panel
-        title="Run a hackathon"
-        line="Approval is attached to an account, so there has to be one first. It takes a click."
-      >
-        <ButtonLink href="/login?next=%2Forganize">Sign in to apply</ButtonLink>
-      </Panel>
+      <div className="grid gap-5">
+        <p className="text-[1.125rem] text-ink">Sign in to send your application.</p>
+        <div>
+          <ButtonLink href="/login?next=%2Forganize">Sign in to apply</ButtonLink>
+        </div>
+      </div>
     );
   }
 
@@ -137,27 +137,6 @@ export function ApplyPanel({
   );
 }
 
-function Panel({
-  title,
-  line,
-  children,
-}: {
-  title: string;
-  line: string;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="grid gap-5">
-      <div className="grid gap-2">
-        <h2 className="display text-[1.5rem]">{title}</h2>
-
-        <p className="text-[1rem] leading-relaxed text-ink-soft">{line}</p>
-      </div>
-
-      {children !== undefined && <div>{children}</div>}
-    </div>
-  );
-}
 
 const STATUS = {
   pending: {
@@ -207,7 +186,12 @@ function Sent({ application, children }: { application: Application; children?: 
     ["When", application.eventWindow],
     ["Prize pool", `$${application.prizeEstimate.toLocaleString("en-US")}`],
     ["Expected hackers", application.participantsEstimate.toLocaleString("en-US")],
-    ["Max team size", application.teamSize === null ? null : String(application.teamSize)],
+    [
+      "Max team size",
+      application.teamSize === null
+        ? null
+        : `${application.teamSize}${application.soloAllowed === true ? ", solo allowed" : ""}`,
+    ],
     [
       "Winners picked by",
       judging === null

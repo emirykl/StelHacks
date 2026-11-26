@@ -144,6 +144,7 @@ export interface Application {
   startsOn: string | null;
   endsOn: string | null;
   teamSize: number | null;
+  soloAllowed: boolean | null;
   judging: Judging | null;
   judgesReady: boolean | null;
   submittedAt: string;
@@ -157,7 +158,7 @@ const COLUMNS =
 /* The same, with the format columns, which arrive in a later migration. Asked
    for first and dropped when the database is a migration behind, so the queue
    still reads rather than coming back empty. */
-const DRESSED = `${COLUMNS}, format, city, x_handle, starts_on, ends_on, team_size, judging, judges_ready`;
+const DRESSED = `${COLUMNS}, format, city, x_handle, starts_on, ends_on, team_size, solo_allowed, judging, judges_ready`;
 
 export type Format = "online" | "in_person" | "hybrid";
 
@@ -183,8 +184,8 @@ export function isJudging(value: string): value is Judging {
   return JUDGING.some((one) => one.id === value);
 }
 
-/** The largest team the form offers. Bigger events say so in their rules later. */
-export const TEAM_SIZES = [1, 2, 3, 4, 5, 6] as const;
+/** Team sizes the form offers. Whether one person may enter alone is asked separately. */
+export const TEAM_SIZES = [2, 3, 4, 5, 6] as const;
 
 /** How many applications are waiting, for the badge a reviewer sees. */
 export async function pendingCount(db: SupabaseClient): Promise<number> {
@@ -213,6 +214,7 @@ function shape(row: Record<string, unknown>): Application {
     startsOn: text(row["starts_on"]),
     endsOn: text(row["ends_on"]),
     teamSize: typeof row["team_size"] === "number" ? row["team_size"] : null,
+    soloAllowed: typeof row["solo_allowed"] === "boolean" ? row["solo_allowed"] : null,
     judging: isJudging(String(row["judging"] ?? "")) ? (row["judging"] as Judging) : null,
     judgesReady: typeof row["judges_ready"] === "boolean" ? row["judges_ready"] : null,
     submittedAt: String(row["submitted_at"] ?? ""),
@@ -309,6 +311,8 @@ export interface Draft {
   startsOn: string;
   endsOn: string;
   teamSize: string;
+  /** "yes" when the box is ticked, empty when it is not. */
+  soloAllowed: string;
   judging: string;
   judgesReady: string;
 }
@@ -437,6 +441,7 @@ export function columnsFrom(draft: Draft, applicant: string) {
     starts_on: draft.startsOn,
     ends_on: draft.endsOn,
     team_size: Number(draft.teamSize),
+    solo_allowed: draft.soloAllowed === "yes",
     judging: draft.judging,
     judges_ready: draft.judging === "community" ? null : draft.judgesReady === "yes",
   };

@@ -107,7 +107,12 @@ function Row({ application }: { application: Application }) {
         )}
         <Fact name="Prize">{dollars(application.prizeEstimate)}</Fact>
         <Fact name="Hackers">{application.participantsEstimate.toLocaleString("en-US")}</Fact>
-        {application.teamSize !== null && <Fact name="Team size">Up to {application.teamSize}</Fact>}
+        {application.teamSize !== null && (
+          <Fact name="Team size">
+            Up to {application.teamSize}
+            {application.soloAllowed === true ? ", solo allowed" : ""}
+          </Fact>
+        )}
         {application.judging !== null && (
           <Fact name="Judging">
             {JUDGING.find((one) => one.id === application.judging)?.label}

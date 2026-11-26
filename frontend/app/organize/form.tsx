@@ -120,8 +120,18 @@ export function ApplicationForm({
           label="Max team size"
           value={teamSize}
           onChange={setTeamSize}
-          options={TEAM_SIZES.map((size) => ({ value: String(size), label: size === 1 ? "Solo" : String(size) }))}
+          options={TEAM_SIZES.map((size) => ({ value: String(size), label: String(size) }))}
         />
+
+        <label className="flex w-fit cursor-pointer items-center gap-3 text-[0.9375rem] font-semibold text-ink">
+          <input
+            type="checkbox"
+            name="soloAllowed"
+            value="yes"
+            className="size-5 cursor-pointer rounded-[0.375rem] accent-ink"
+          />
+          Solo hackers can join
+        </label>
       </Group>
 
       <Group title="Judging">

@@ -23,6 +23,7 @@ const draft: Draft = {
   startsOn: "2027-03-12",
   endsOn: "2027-03-14",
   teamSize: "4",
+  soloAllowed: "",
   judging: "judges",
   judgesReady: "no",
 };
@@ -60,6 +61,11 @@ describe("organizer application details", () => {
     expect(whatIsWrong({ ...draft, judgesReady: "" })).not.toBeNull();
     expect(whatIsWrong({ ...draft, judging: "community", judgesReady: "" })).toBeNull();
     expect(columnsFrom({ ...draft, judging: "community" }, "someone").judges_ready).toBeNull();
+  });
+
+  it("records solo entry only when the box was ticked", () => {
+    expect(columnsFrom(draft, "someone").solo_allowed).toBe(false);
+    expect(columnsFrom({ ...draft, soloAllowed: "yes" }, "someone").solo_allowed).toBe(true);
   });
 
   it("reads an X username however it was typed", () => {

@@ -51,6 +51,7 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
     startsOn: read(form, "startsOn"),
     endsOn: read(form, "endsOn"),
     teamSize: read(form, "teamSize"),
+    soloAllowed: read(form, "soloAllowed"),
     judging: read(form, "judging"),
     judgesReady: read(form, "judgesReady"),
   };
@@ -75,7 +76,7 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
   /* Sent again without the format when the database is a migration behind.
      The answer still reaches us in the mail below; losing the application
      over a column would lose the thing that matters. */
-  if (error !== null && /format|city|x_handle|starts_on|ends_on|team_size|judging|judges_ready/.test(error.message)) {
+  if (error !== null && /format|city|x_handle|starts_on|ends_on|team_size|solo_allowed|judging|judges_ready/.test(error.message)) {
     const {
       format: _format,
       city: _city,
@@ -83,6 +84,7 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
       starts_on: _starts,
       ends_on: _ends,
       team_size: _team,
+      solo_allowed: _solo,
       judging: _judging,
       judges_ready: _ready,
       ...rest
@@ -120,7 +122,7 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
         draft.format === "online" || draft.city.length === 0 ? "" : `, ${draft.city}`
       }`,
       `When: ${columns.event_window}`,
-      `Team size: up to ${columns.team_size}`,
+      `Team size: up to ${columns.team_size}${columns.solo_allowed ? ", solo allowed" : ", no solo"}`,
       `Winners picked by: ${JUDGING.find((one) => one.id === draft.judging)?.label ?? draft.judging}${
         columns.judges_ready === null ? "" : columns.judges_ready ? " (judges ready)" : " (judges not ready yet)"
       }`,
