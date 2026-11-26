@@ -28,7 +28,18 @@ export default async function Organize() {
       </section>
 
       <Measure wide className="pt-8 pb-16">
-        <ApplyPanel standing={standing} />
+        <div className="grid items-start gap-12 lg:grid-cols-[minmax(0,48rem)_1fr]">
+          <ApplyPanel standing={standing} />
+
+          {/* The mascot from the listing, so the wide right half of the page
+              is the product's face rather than empty paper. Hidden where the
+              form already takes the whole width. */}
+          <div className="hidden lg:block">
+            <div className="sticky top-28 mx-auto aspect-[4/3] w-full max-w-[26rem] overflow-hidden">
+              <img src="/gif/cat.gif" alt="" width={440} height={330} className="size-full object-cover" />
+            </div>
+          </div>
+        </div>
       </Measure>
     </main>
   );
