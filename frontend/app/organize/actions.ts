@@ -76,7 +76,12 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
   /* Sent again without the format when the database is a migration behind.
      The answer still reaches us in the mail below; losing the application
      over a column would lose the thing that matters. */
-  if (error !== null && /format|city|x_handle|starts_on|ends_on|team_size|solo_allowed|judging|judges_ready/.test(error.message)) {
+  if (
+    error !== null &&
+    /permission denied|format|city|x_handle|starts_on|ends_on|team_size|solo_allowed|judging|judges_ready/.test(
+      error.message,
+    )
+  ) {
     const {
       format: _format,
       city: _city,
