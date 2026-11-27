@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Button } from "../components/primitives";
@@ -25,23 +25,81 @@ import { FORMATS, JUDGING, TEAM_SIZES, type Format, type Judging } from "../../l
 
 const START: Sent = { ok: false, message: null };
 
-export function ApplicationForm({
-  email,
-  onSent,
-}: {
+/** Where an unfinished application waits between visits, in this browser only. */
+const DRAFT_KEY = "stelhacks:organizer-application";
+
+type Draft = Record<string, string>;
+
+interface Props {
   /** The address the account signed in with, offered as the one to write back to. */
   email: string | null;
   /** The modal uses this to change what it is showing. The page does not need it. */
   onSent?: () => void;
-}) {
+}
+
+/**
+ * Reads the saved draft before drawing the form, so every field starts with
+ * what was typed last time. A reload, a closed tab or a refused send used to
+ * cost somebody the whole form.
+ */
+export function ApplicationForm(props: Props) {
+  const [draft, setDraft] = useState<Draft | null>(null);
+
+  useEffect(() => {
+    try {
+      setDraft(JSON.parse(window.localStorage.getItem(DRAFT_KEY) ?? "{}") as Draft);
+    } catch {
+      setDraft({});
+    }
+  }, []);
+
+  return draft === null ? null : <Filled {...props} draft={draft} />;
+}
+
+function Filled({ email, onSent, draft }: Props & { draft: Draft }) {
   const [state, act, sending] = useActionState(applyToOrganize, START);
-  const [format, setFormat] = useState<Format>("online");
-  const [teamSize, setTeamSize] = useState("4");
-  const [judging, setJudging] = useState<Judging>("judges");
-  const [ready, setReady] = useState("");
-  const [startsOn, setStartsOn] = useState("");
+  const [format, setFormat] = useState<Format>(
+    FORMATS.some((one) => one.id === draft["format"]) ? (draft["format"] as Format) : "online",
+  );
+  const [teamSize, setTeamSize] = useState(draft["teamSize"] ?? "4");
+  const [judging, setJudging] = useState<Judging>(
+    JUDGING.some((one) => one.id === draft["judging"]) ? (draft["judging"] as Judging) : "judges",
+  );
+  const [ready, setReady] = useState(draft["judgesReady"] ?? "");
+  const [startsOn, setStartsOn] = useState(draft["startsOn"] ?? "");
+  const form = useRef<HTMLFormElement>(null);
 
   const today = new Date().toISOString().slice(0, 10);
+  const saved = (name: string, fallback = "") => draft[name] ?? fallback;
+
+  /* Kept after every change. A pill or a checkbox changes React state rather
+     than firing the form's change event in a way that has settled, so this
+     reads the form once the render that applied the change is done. */
+  function keep() {
+    window.setTimeout(() => {
+      if (form.current === null) {
+        return;
+      }
+
+      const data: Draft = {};
+
+      new FormData(form.current).forEach((value, key) => {
+        if (typeof value === "string") {
+          data[key] = value;
+        }
+      });
+
+      window.localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
+    }, 0);
+  }
+
+  /* Gone once it has been sent, so the next visit does not open on an
+     application that is already with us. */
+  useEffect(() => {
+    if (state.ok) {
+      window.localStorage.removeItem(DRAFT_KEY);
+    }
+  }, [state.ok]);
 
   if (state.ok) {
     return (
@@ -62,26 +120,39 @@ export function ApplicationForm({
   }
 
   return (
-    <form action={act} className="grid max-w-[48rem] gap-12">
+    <form
+      ref={form}
+      onChange={keep}
+      onClick={keep}
+      /* Dispatched rather than handed to `action`. A form given an action is
+         emptied when the action returns, including when it returns an error,
+         which threw away everything somebody had typed over one wrong field. */
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => act(data));
+      }}
+      className="grid max-w-[48rem] gap-12"
+    >
       <Group title="About you">
-        <Field name="organization" label="Company name or your name" placeholder="Acme" />
+        <Field name="organization" label="Company name or your name" placeholder="Acme" defaultValue={saved("organization")} />
 
         <Field
           name="contactEmail"
           label="Contact email"
           type="email"
-          defaultValue={email ?? ""}
+          defaultValue={saved("contactEmail", email ?? "")}
           placeholder="you@example.com"
         />
 
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field name="link" label="Website" placeholder="https://" />
-          <Field name="xHandle" label="X" placeholder="username" icon={<span className="text-ink-faint">@</span>} />
+          <Field name="link" label="Website" placeholder="https://" defaultValue={saved("link")} />
+          <Field name="xHandle" label="X" placeholder="username" defaultValue={saved("xHandle")} icon={<span className="text-ink-faint">@</span>} />
         </div>
       </Group>
 
       <Group title="The event">
-        <Field name="eventName" label="Event name" placeholder="Acme Hack" />
+        <Field name="eventName" label="Event name" placeholder="Acme Hack" defaultValue={saved("eventName")} />
 
         <Pills
           name="format"
@@ -91,7 +162,7 @@ export function ApplicationForm({
           options={FORMATS.map((one) => ({ value: one.id, label: one.label }))}
         />
 
-        {format !== "online" && <Field name="city" label="City" placeholder="Istanbul" />}
+        {format !== "online" && <Field name="city" label="City" placeholder="Istanbul" defaultValue={saved("city")} />}
 
         <div className="grid gap-5 sm:grid-cols-2">
           <Field
@@ -99,18 +170,20 @@ export function ApplicationForm({
             label="Start date"
             type="date"
             min={today}
+            defaultValue={saved("startsOn")}
             onChange={setStartsOn}
           />
-          <Field name="endsOn" label="End date" type="date" min={startsOn || today} />
+          <Field name="endsOn" label="End date" type="date" min={startsOn || today} defaultValue={saved("endsOn")} />
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field name="participantsEstimate" label="Expected hackers" placeholder="150" inputMode="numeric" />
+          <Field name="participantsEstimate" label="Expected hackers" placeholder="150" inputMode="numeric" defaultValue={saved("participantsEstimate")} />
           <Field
             name="prizeEstimate"
             label="Prize pool (USD)"
             placeholder="10,000"
             inputMode="numeric"
+            defaultValue={saved("prizeEstimate")}
             icon={<span className="text-ink-faint">$</span>}
           />
         </div>
@@ -120,6 +193,7 @@ export function ApplicationForm({
             type="checkbox"
             name="soloAllowed"
             value="yes"
+            defaultChecked={draft["soloAllowed"] === "yes"}
             className="size-5 cursor-pointer rounded-[0.375rem] accent-ink"
           />
           Solo hackers can join
