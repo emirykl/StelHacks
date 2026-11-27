@@ -206,7 +206,7 @@ function Sent({ application, children }: { application: Application; children?: 
   ];
 
   return (
-    <div className="w-full max-w-[48rem] overflow-hidden rounded-[1rem] bg-paper ring-1 ring-inset ring-rule">
+    <div className="w-full max-w-[48rem] overflow-hidden rounded-[1rem] bg-paper ring-1 ring-inset ring-ink/80">
       <div className="grid gap-5 p-6 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-[0.8125rem] font-semibold ${status.pill}`}>
@@ -251,19 +251,19 @@ function Sent({ application, children }: { application: Application; children?: 
         </ol>
       </div>
 
-      <dl className="grid border-t border-rule sm:grid-cols-2">
+      <dl className="grid border-t border-ink/80 sm:grid-cols-2">
         {facts
           .filter((fact): fact is [string, string] => fact[1] !== null && fact[1].length > 0)
           .map(([label, value]) => (
-            <div key={label} className="min-w-0 border-b border-rule px-6 py-3.5 sm:px-7 sm:odd:border-r">
-              <dt className="text-[0.8125rem] text-ink-faint">{label}</dt>
-              <dd className="mt-0.5 truncate text-[0.9375rem] text-ink">{value}</dd>
+            <div key={label} className="min-w-0 border-b border-ink/80 px-6 py-3.5 sm:px-7 sm:odd:border-r">
+              <dt className="text-[0.8125rem] font-semibold text-ink">{label}</dt>
+              <dd className="mt-0.5 truncate text-[0.9375rem] text-ink-soft">{value}</dd>
             </div>
           ))}
       </dl>
 
-      <div className="-mt-px grid gap-4 border-t border-rule bg-paper-sunk px-6 py-5 sm:px-7">
-        {application.decisionNote !== null && application.status === "rejected" && (
+      <div className="-mt-px grid gap-4 border-t border-ink/80 bg-paper-sunk px-6 py-5 sm:px-7">
+        {application.decisionNote !== null && application.status !== "pending" && (
           <p className="text-[0.9375rem] leading-relaxed text-ink">
             <span className="font-semibold">Our note: </span>
             {application.decisionNote}
