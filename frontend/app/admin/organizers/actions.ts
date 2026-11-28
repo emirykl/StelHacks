@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 
 import { isTier, type Tier } from "../../../lib/organizing";
 import { serverClient } from "../../../lib/supabase/server";
+import { tellThem } from "../../../lib/notify";
+import { SITE } from "../../../lib/site";
 
 /**
  * Answering an application.
@@ -55,6 +57,38 @@ export async function answer(
 
   if (error !== null) {
     return { ok: false, message: error.message };
+  }
+
+  /* The applicant hears the answer and the message in their inbox as well as
+     on the site. Awaited so the process is not torn down mid send; it cannot
+     fail the decision, which is already written. */
+  const { data } = await db
+    .from("organizer_applications")
+    .select("contact_email, event_name")
+    .eq("id", target)
+    .maybeSingle();
+
+  if (data !== null) {
+    const written = note.trim();
+    const approved = verdict === "approved";
+
+    await tellThem(String(data["contact_email"]), {
+      subject: approved
+        ? `Your StelHacks organizer application was approved`
+        : `About your StelHacks organizer application`,
+      body: [
+        approved
+          ? `Good news: your application for ${String(data["event_name"])} was approved. You can now create your hackathon.`
+          : `Thank you for applying with ${String(data["event_name"])}. We are not able to approve it this time.`,
+        written.length === 0 ? null : `\n${written}`,
+        "",
+        approved ? `Create it here: ${SITE}/create` : `You can apply again any time: ${SITE}/organize`,
+        "",
+        "The StelHacks team",
+      ]
+        .filter((line) => line !== null)
+        .join("\n"),
+    });
   }
 
   revalidatePath("/admin/organizers");

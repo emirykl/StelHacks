@@ -50,7 +50,6 @@ export function Queue({ applications }: { applications: Application[] }) {
 function Row({ application }: { application: Application }) {
   const router = useRouter();
   const [tier, setTier] = useState<Tier>("standard");
-  const [refusing, setRefusing] = useState(false);
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [working, start] = useTransition();
@@ -62,7 +61,6 @@ function Row({ application }: { application: Application }) {
       const result = await answer(application.id, verdict, tier, note);
 
       if (result.ok) {
-        setRefusing(false);
         setNote("");
         /* The list is rendered on the server, so the page is asked again rather
            than the row being edited in place. One source for what the queue
@@ -179,6 +177,20 @@ function Row({ application }: { application: Application }) {
             ))}
           </div>
 
+          {/* One message for either answer. It goes to the applicant by mail
+              and as a notification on the site, so it is written to them. */}
+          <label className="grid max-w-[40rem] gap-2">
+            <span className="text-[0.9375rem] font-semibold text-ink">Message to the applicant</span>
+            <textarea
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="Required when refusing, optional when approving"
+              maxLength={500}
+              rows={3}
+              className="resize-y rounded-[0.875rem] bg-paper p-3.5 text-[1rem] leading-relaxed text-ink ring-1 ring-inset ring-ink/80 outline-none transition-shadow duration-150 ease-settle placeholder:text-ink-faint focus:ring-2 focus:ring-ink"
+            />
+          </label>
+
           <div className="flex flex-wrap items-center gap-3">
             <Button size="sm" disabled={working} onClick={() => decide("approved")}>
               {working ? "Saving" : "Approve"}
@@ -186,42 +198,13 @@ function Row({ application }: { application: Application }) {
 
             <Button
               size="sm"
-              intent="ghost"
-              disabled={working}
-              onClick={() => setRefusing(!refusing)}
+              intent="danger"
+              disabled={working || note.trim().length === 0}
+              onClick={() => decide("rejected")}
             >
               Refuse
             </Button>
           </div>
-
-          {refusing && (
-            <div className="max-w-[34rem] space-y-3">
-              <input
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                placeholder="Why, in writing"
-                maxLength={500}
-                className="rounded-[0.625rem] h-11 w-full bg-paper px-3.5 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
-              />
-
-              <div className="flex items-center gap-3">
-                <Button
-                  size="sm"
-                  intent="danger"
-                  disabled={working || note.trim().length === 0}
-                  onClick={() => decide("rejected")}
-                >
-                  Refuse
-                </Button>
-
-                {/* Said plainly, because it is the part a reviewer would
-                    otherwise learn from the applicant's reply. */}
-                <p className="text-[0.8125rem] leading-relaxed text-ink-faint">
-                  They are shown this.
-                </p>
-              </div>
-            </div>
-          )}
         </div>
       )}
 
@@ -237,7 +220,7 @@ function Row({ application }: { application: Application }) {
 function Fact({ name, children }: { name: string; children: React.ReactNode }) {
   return (
     <div>
-      <dt className="label text-ink-faint">{name}</dt>
+      <dt className="text-[0.8125rem] font-semibold text-ink">{name}</dt>
       <dd className="mt-1 text-[1rem] text-ink">{children}</dd>
     </div>
   );

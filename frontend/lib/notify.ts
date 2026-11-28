@@ -24,12 +24,26 @@ interface Note {
   body: string;
 }
 
-export async function tellUs({ subject, body }: Note): Promise<void> {
+export async function tellUs(note: Note): Promise<void> {
+  await send(process.env["APPLICATIONS_EMAIL"], note);
+}
+
+/**
+ * Writing to somebody outside the team, such as an applicant hearing back.
+ *
+ * Needs `APPLICATIONS_FROM` on a domain verified in Resend. The shared test
+ * sender only reaches the account owner, so without it this is refused and
+ * the refusal is logged; the on-site notification still reaches them.
+ */
+export async function tellThem(to: string, note: Note): Promise<void> {
+  await send(to, note);
+}
+
+async function send(to: string | undefined, { subject, body }: Note): Promise<void> {
   const key = process.env["RESEND_API_KEY"];
-  const to = process.env["APPLICATIONS_EMAIL"];
 
   if (key === undefined || to === undefined) {
-    console.error(`Not mailed, RESEND_API_KEY or APPLICATIONS_EMAIL is unset: ${subject}`);
+    console.error(`Not mailed, RESEND_API_KEY or the recipient is unset: ${subject}`);
     return;
   }
 
