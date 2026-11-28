@@ -10,6 +10,7 @@ import { CommitButton } from "./commit-button";
 import { Pop, Press } from "./motion";
 import { browserClient } from "../../lib/supabase/client";
 import { shorten, useWallet } from "./wallet-context";
+import { useUnseen } from "./applications-seen";
 
 /**
  * The one control on the right of the header, on every page.
@@ -35,7 +36,7 @@ export function AccountMenu({
   avatarUrl = null,
   organizer = false,
   staff = false,
-  pending = 0,
+  pending: arrivals = [],
 }: {
   email: string | null;
   /** Absent when the profile could not be read, which costs the Profile row. */
@@ -52,11 +53,12 @@ export function AccountMenu({
   organizer?: boolean;
   /** Whether this account reviews applications. */
   staff?: boolean;
-  /** Organizer applications waiting for a reviewer, shown as a badge. */
-  pending?: number;
+  /** When each waiting organizer application arrived; the unseen ones become a badge. */
+  pending?: string[];
 }) {
   const router = useRouter();
   const { wallet, known, connect, disconnect } = useWallet();
+  const pending = useUnseen(arrivals);
 
   /*
     How many hackathons name this wallet as a judge.

@@ -3,7 +3,7 @@ import footerStyles from "./footer.module.css";
 import { AccountMenu } from "./account-menu";
 import { NotificationBell } from "./notification-bell";
 import { currentUser, serverClient } from "../../lib/supabase/server";
-import { isStaff, mayOrganize, pendingCount } from "../../lib/organizing";
+import { isStaff, mayOrganize, pendingSince } from "../../lib/organizing";
 import { profileOf, providerPicture } from "../../lib/profile";
 
 /**
@@ -32,7 +32,7 @@ export async function Header() {
 
   /* Asked only of a reviewer, so nobody else pays a query for a badge they
      will never see. */
-  const pending = staff && db !== null ? await pendingCount(db) : 0;
+  const pending = staff && db !== null ? await pendingSince(db) : [];
 
   /* A sheet of glass across the top, curled off at the bottom two corners.
 

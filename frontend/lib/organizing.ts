@@ -188,13 +188,18 @@ export function isJudging(value: string): value is Judging {
 export const TEAM_SIZES = [2, 3, 4, 5, 6] as const;
 
 /** How many applications are waiting, for the badge a reviewer sees. */
-export async function pendingCount(db: SupabaseClient): Promise<number> {
-  const { count } = await db
+/**
+ * When each waiting application arrived. The menu badge counts only the ones
+ * newer than the reviewer's last look at the queue, so opening it clears the
+ * badge even while something is still waiting.
+ */
+export async function pendingSince(db: SupabaseClient): Promise<string[]> {
+  const { data } = await db
     .from("organizer_applications")
-    .select("id", { count: "exact", head: true })
+    .select("submitted_at")
     .eq("status", "pending");
 
-  return count ?? 0;
+  return (data ?? []).map((row) => String(row.submitted_at ?? ""));
 }
 
 function shape(row: Record<string, unknown>): Application {
