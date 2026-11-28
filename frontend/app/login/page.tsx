@@ -43,7 +43,7 @@ export default async function Login({ searchParams }: PageProps<"/login">) {
   /* Already in, so there is nothing here to do. Showing the form anyway would
      let somebody sign in as themselves twice and wonder which one took. */
   if ((await currentUser()) !== null) {
-    redirect(next);
+    redirect(wanted === undefined ? "/hackathons" : next);
   }
 
   const providers = providersOffered();

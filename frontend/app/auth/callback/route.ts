@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 
+import { isUnclaimed, profileOf } from "../../../lib/profile";
 import { serverClient } from "../../../lib/supabase/server";
 
 /**
@@ -30,6 +31,9 @@ export async function GET(request: Request) {
   const hash = url.searchParams.get("token_hash");
   const kind = url.searchParams.get("type");
   const next = url.searchParams.get("next") ?? "/account";
+  /* "/account" is only the default. Somebody who already set their profile up
+     has nothing to do there, so they go to the hackathons instead. */
+  const defaulted = next === "/account";
 
   /*
     `next` decides where somebody lands after signing in, and it arrives in a
@@ -63,6 +67,15 @@ export async function GET(request: Request) {
 
   if (error !== null) {
     return NextResponse.redirect(new URL("/account?signin=failed", url.origin));
+  }
+
+  if (defaulted) {
+    const { data } = await db.auth.getUser();
+    const profile = data.user === null ? null : await profileOf(db, data.user.id);
+
+    if (profile !== null && !isUnclaimed(profile)) {
+      return NextResponse.redirect(new URL("/hackathons", url.origin));
+    }
   }
 
   return NextResponse.redirect(new URL(destination, url.origin));
