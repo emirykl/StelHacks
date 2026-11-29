@@ -1,4 +1,7 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+
+import { rulesFor } from "../../../lib/rules";
+import { tellJudges } from "../../../lib/judge-notice";
 
 import { currentUser } from "../../../lib/supabase/server";
 import { linkedToAccount, organizerOf, rememberLink } from "../../../lib/authority";
@@ -224,6 +227,21 @@ export async function POST(request: Request) {
 
   if (!written.ok) {
     return NextResponse.json({ error: await written.text() }, { status: written.status });
+  }
+
+  /* The first write is when the event gets its name, so it is when its judges
+     can be told who named them and for what. */
+  if (fresh) {
+    const contract = body.contract;
+    const name = String(patch["name"] ?? "a hackathon");
+
+    after(async () => {
+      const rules = await rulesFor(contract).catch(() => null);
+
+      if (rules !== null) {
+        await tellJudges(contract, name, rules);
+      }
+    });
   }
 
   return NextResponse.json({ written: Object.keys(patch) });

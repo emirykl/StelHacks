@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 
 import { listHackathons } from "../../../lib/chain";
 import { phaseName } from "../../../lib/phase";
 import { rulesFor } from "../../../lib/rules";
+import { tellJudges } from "../../../lib/judge-notice";
 
 /**
  * Which hackathons a wallet has been named a judge of.
@@ -40,6 +41,10 @@ export async function GET(request: Request) {
       if (rules === null || !rules.judgeAddresses.includes(address)) {
         return null;
       }
+
+      /* A judge who linked their wallet after the event was created has not
+         been told yet. Written once, so asking again costs nothing. */
+      after(() => tellJudges(hackathon.contract_id, hackathon.name, rules));
 
       return {
         contract: hackathon.contract_id,
