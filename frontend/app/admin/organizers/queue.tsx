@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { useRouter } from "next/navigation";
 
 import { Button } from "../../components/primitives";
@@ -23,33 +24,94 @@ import { answer } from "./actions";
  * an organizer whose terms nobody ever agreed.
  */
 
+type Shown = "all" | "pending" | "approved" | "rejected";
+
+const SHOWN: { value: Shown; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "pending", label: "Waiting" },
+  { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Refused" },
+];
+
 export function Queue({ applications }: { applications: Application[] }) {
-  const waiting = applications.filter((one) => one.status === "pending");
+  const [shown, setShown] = useState<Shown>("all");
+  const still = useReducedMotion();
+
+  /* Numbered in the order they arrived, so an application keeps its number
+     whichever filter is on and after it has been answered. */
+  const numbered = [...applications]
+    .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))
+    .map((application, index) => ({ application, number: index + 1 }));
+
+  const listed = numbered
+    .filter(({ application }) => shown === "all" || application.status === shown)
+    .sort((a, b) => order(a.application) - order(b.application) || b.number - a.number);
+
+  const count = (value: Shown) =>
+    value === "all" ? applications.length : applications.filter((one) => one.status === value).length;
 
   return (
     <div>
-      <p className="label text-ink-faint">
-        {waiting.length === 0 ? "Nothing waiting" : `${waiting.length} waiting`}
-      </p>
+      <div className="flex w-fit flex-wrap items-center gap-0.5 rounded-full bg-paper-sunk p-1 ring-1 ring-inset ring-rule">
+        {SHOWN.map((one) => {
+          const chosen = shown === one.value;
 
-      <div className="mt-8 border-t border-rule">
-        {applications.map((application) => (
-          <Row key={application.id} application={application} />
+          return (
+            <button
+              key={one.value}
+              type="button"
+              onClick={() => setShown(one.value)}
+              aria-pressed={chosen}
+              className={`relative rounded-full px-3.5 py-1.5 text-[0.875rem] transition-colors duration-150 ease-settle ${
+                chosen ? "font-semibold text-paper" : "text-ink-soft hover:text-ink"
+              }`}
+            >
+              {chosen && (
+                <motion.span
+                  aria-hidden
+                  layoutId="chosen-application-status"
+                  className="absolute inset-0 rounded-full bg-ink shadow-[0_2px_8px_rgb(0_0_0/0.12)]"
+                  transition={still ? { duration: 0 } : { type: "spring", stiffness: 480, damping: 38, mass: 0.6 }}
+                />
+              )}
+              <span className="relative">
+                {one.label} <span className={chosen ? "text-paper/70" : "text-ink-faint"}>{count(one.value)}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-6 border-t border-rule">
+        {listed.map(({ application, number }) => (
+          <Row key={application.id} application={application} number={number} />
         ))}
       </div>
 
-      {applications.length === 0 && (
+      {listed.length === 0 && (
         <p className="mt-8 text-[1rem] leading-relaxed text-ink-soft">
-          Nobody has applied yet.
+          {applications.length === 0 ? "Nobody has applied yet." : "Nothing here."}
         </p>
       )}
     </div>
   );
 }
 
-function Row({ application }: { application: Application }) {
+/* Waiting first, because those are the ones somebody has to act on. */
+function order(application: Application): number {
+  return application.status === "pending" ? 0 : 1;
+}
+
+const BADGE = {
+  pending: { label: "Waiting", className: "bg-signal/20 text-signal-ink", mark: null },
+  approved: { label: "Approved", className: "bg-verified/12 text-verified", mark: "✓" },
+  rejected: { label: "Refused", className: "bg-danger/10 text-danger", mark: "×" },
+} as const;
+
+function Row({ application, number }: { application: Application; number: number }) {
   const router = useRouter();
-  const [tier, setTier] = useState<Tier>("standard");
+  /* Small events are usually community ones, so that is where the choice starts. */
+  const [tier, setTier] = useState<Tier>(application.prizeEstimate < 5000 ? "community" : "standard");
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [working, start] = useTransition();
@@ -76,19 +138,21 @@ function Row({ application }: { application: Application }) {
 
   return (
     <div className="border-b border-rule py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <h2 className="text-[1.3125rem] text-ink">{application.organization}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <h2 className="flex items-baseline gap-3 text-[1.3125rem] text-ink">
+          <span className="tabular text-[1rem] font-semibold text-ink-faint">#{number}</span>
+          {application.organization}
+        </h2>
 
         <span
-          className={`label ${
-            pending
-              ? "text-ink"
-              : application.status === "approved"
-                ? "text-verified"
-                : "text-ink-faint"
-          }`}
+          className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[0.9375rem] font-semibold ${BADGE[application.status].className}`}
         >
-          {application.status}
+          {BADGE[application.status].mark !== null ? (
+            <span aria-hidden className="text-[1rem] font-bold leading-none">{BADGE[application.status].mark}</span>
+          ) : (
+            <span aria-hidden className="size-2 rounded-full bg-signal-deep" />
+          )}
+          {BADGE[application.status].label}
         </span>
       </div>
 
@@ -158,6 +222,8 @@ function Row({ application }: { application: Application }) {
           {/* The tier is picked before the approval rather than after, because
               afterwards there is nowhere to put it: the grant is written in the
               same transaction as the answer. */}
+          <div className="grid gap-2">
+          <span className="text-[0.9375rem] font-semibold text-ink">Fee plan</span>
           <div className="flex flex-wrap gap-2">
             {TIERS.map((one) => (
               <button
@@ -175,6 +241,7 @@ function Row({ application }: { application: Application }) {
                 {one.name}
               </button>
             ))}
+          </div>
           </div>
 
           {/* One message for either answer. It goes to the applicant by mail
