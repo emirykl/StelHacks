@@ -38,6 +38,10 @@ export function NotificationBell({ userId }: { userId: string }) {
   const toast = useToast();
   const [notes, setNotes] = useState<Note[]>([]);
   const [open, setOpen] = useState(false);
+  /* Read the moment the list is opened: seeing a note in the list is reading
+     it. Their dots stay until the list closes, so it is still clear which ones
+     are new. */
+  const [justRead, setJustRead] = useState<string[]>([]);
   const holder = useRef<HTMLDivElement>(null);
 
   const unread = notes.filter((note) => note.read_at === null).length;
@@ -106,6 +110,7 @@ export function NotificationBell({ userId }: { userId: string }) {
 
   useEffect(() => {
     if (!open) {
+      setJustRead([]);
       return;
     }
 
@@ -153,7 +158,16 @@ export function NotificationBell({ userId }: { userId: string }) {
       <Press>
         <button
           type="button"
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            if (open) {
+              setOpen(false);
+              return;
+            }
+
+            setJustRead(unreadIds);
+            setOpen(true);
+            void markRead(unreadIds);
+          }}
           aria-expanded={open}
           aria-haspopup="dialog"
           aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
@@ -174,15 +188,6 @@ export function NotificationBell({ userId }: { userId: string }) {
           <div className="flex items-center justify-between border-b border-rule px-4 py-3">
             <p className="text-[1rem] font-semibold text-ink">Notifications</p>
 
-            {unreadIds.length > 0 && (
-              <button
-                type="button"
-                onClick={() => void markRead(unreadIds)}
-                className="text-[0.8125rem] text-ink-soft transition-colors hover:text-ink"
-              >
-                Mark all as read
-              </button>
-            )}
           </div>
 
           {notes.length === 0 ? (
@@ -195,6 +200,7 @@ export function NotificationBell({ userId }: { userId: string }) {
                 <li key={note.id}>
                   <Row
                     note={note}
+                    fresh={note.read_at === null || justRead.includes(note.id)}
                     onOpen={() => {
                       setOpen(false);
 
@@ -213,9 +219,7 @@ export function NotificationBell({ userId }: { userId: string }) {
   );
 }
 
-function Row({ note, onOpen }: { note: Note; onOpen: () => void }) {
-  const fresh = note.read_at === null;
-
+function Row({ note, fresh, onOpen }: { note: Note; fresh: boolean; onOpen: () => void }) {
   const inside = (
     <>
       <span
