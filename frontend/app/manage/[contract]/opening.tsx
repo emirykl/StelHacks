@@ -4,7 +4,6 @@ import { useState } from "react";
 
 import { CommitButton } from "../../components/commit-button";
 import { arg, send } from "../../../lib/send";
-import { TopUp } from "./top-up";
 import type { Running } from "../../../lib/running";
 import { units } from "../../../lib/money";
 import type { Rules } from "../../../lib/rules";
@@ -283,20 +282,8 @@ function Reading({
 }) {
   const fee = running.required - rules.total;
 
-  /* What is still missing from the organizer's wallet, which is what the ramp
-     above is asked to fetch. The step below deposits the whole requirement; the
-     shortfall is what has to be bought first. */
-  const short = running.required - running.held;
-
   return (
     <div className="grid gap-6">
-      {/* Above the summary, because it is the step before it. An organizer who
-          cannot fund the vault cannot do anything below, and finding that out
-          at the deposit is finding it out too late to be useful. */}
-      {running.prizeAsset !== null && short > BigInt(0) && (
-        <TopUp assetContract={running.prizeAsset} needed={short} />
-      )}
-
       {/* Three boxes, each with a heading: the money, the setup, and the
           dates in order. One grid of eight uppercase labels was too even to
           scan, and this is the last look anybody gets before it is frozen. */}

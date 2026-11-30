@@ -11,7 +11,6 @@ import { rulesFor, type Tier } from "../../../lib/rules";
 import { codeOf, units } from "../../../lib/money";
 import { TokenMark } from "../../components/token";
 import { runningOf } from "../../../lib/running";
-import { CashOut } from "./cash-out";
 import { Podium } from "./podium";
 import { Reveal } from "./reveal";
 import { teamMarks, type Mark } from "../../../lib/team-names";
@@ -173,14 +172,6 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
   /* Whose hackathon this is. The payout card is theirs; everybody else reads
      the same board without it. */
   const organizing = address !== null && address === organizer;
-
-  /* Whether this wallet has already been paid at this event, which is what
-     makes cashing out a thing it can do. */
-  const paidHere = results.some((result) =>
-    result.places.some(
-      (place) => place.paid && address !== null && place.members.includes(address),
-    ),
-  );
 
   /* Whether this wallet is on an unpaid place the prize table actually pays.
      The board lists every ranked team, and most of them are owed nothing. */
@@ -424,19 +415,7 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
           </section>
         )}
 
-        {/*
-          Who won on the left, what the winner can do about it on the right.
-
-          They are two different readings of the same fact and they were stacked,
-          so the way to the money sat above the result it came from and a reader
-          met a button before they knew what it was for. Side by side, the
-          sentence runs left to right: this team won, and here is their prize.
-
-          The rail collapses under the podium on a narrow screen rather than
-          squeezing beside it, because a podium three abreast has a width it
-          cannot go below and still be read.
-        */}
-        <div className="mt-10 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="mt-10">
           <Reveal contractId={contractId}>
             <div className="rounded-[1.25rem] bg-paper px-8 py-10 ring-1 ring-rule">
               {results.map((result) => (
@@ -444,10 +423,6 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
               ))}
             </div>
           </Reveal>
-
-          {asset !== null && paidHere && prizeAsset !== null && (
-            <CashOut asset={asset} token={prizeAsset} />
-          )}
         </div>
 
         <div className="mt-6 grid gap-6">

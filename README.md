@@ -505,14 +505,9 @@ the lock, executed through `sweep_unclaimed` and `sweep_share`. The contract doe
 not mark an event complete until every payable position is settled and the
 platform fee is discharged.
 
-Redemption is provided through an anchor integration, since disbursement in a
-token is not by itself a usable outcome. A winner may return the asset received
-and withdraw local currency through a Stellar anchor, using the `SEP-24` hosted
-flow or the `SEP-6` programmatic flow according to what that anchor publishes. No
-component of this repository holds funds, receives identity documents or
-determines eligibility to withdraw. All endpoints are read from the anchor's own
-`stellar.toml`, so redirecting the platform to a different anchor is a change of
-one domain value.
+Redemption into local currency is not part of this release. Winners receive the
+prize asset in their own wallet and can move it as they choose. Cashing out
+through Stellar anchors will be added with real anchor partners.
 
 ## Verification procedures
 
@@ -697,7 +692,7 @@ One environment file is maintained per side, and each is copied from the
 | File | Contents |
 |:--|:--|
 | `backend/.env.local` | Project URL, anonymous key, service role key, network passphrase, RPC endpoint, sealer key, clock key, and the polling interval of each service |
-| `frontend/.env.local` | Public values consumed by the browser: project URL and anonymous key, network passphrase, RPC endpoint, sealer URL, anchor domain, enabled sign in providers, platform fee collector address. Server only values consumed by route handlers: the service role key, and the notification key and recipient where organizer applications are announced by email |
+| `frontend/.env.local` | Public values consumed by the browser: project URL and anonymous key, network passphrase, RPC endpoint, sealer URL, enabled sign in providers, platform fee collector address. Server only values consumed by route handlers: the service role key, and the notification key and recipient where organizer applications are announced by email |
 
 The distinction that carries the security requirement is the public prefix rather
 than the file boundary. Next.js resolves the environment file adjacent to itself
@@ -720,7 +715,7 @@ answered in the administration surface; no party is notified of them.
 | Contracts | `cargo test` in `contracts/` | 481 | Both Rust crates |
 | SDK | `npm test` in `sdk/` | 70 | Digests, merkle proofs, signatures, event decoding, ranking, published specification |
 | Services | `npm test` in each of `indexer/`, `sealer/`, `clock/` | 65 | Event ingestion and projection, sealed intake and omission detection, deadline detection |
-| Frontend logic | `npm test` in `frontend/` | 85 | Verdict rules, schedule arithmetic, anchor discovery, organizer signature checks, address checksums, sponsorship windows, image handling, statistics |
+| Frontend logic | `npm test` in `frontend/` | 82 | Verdict rules, schedule arithmetic, organizer signature checks, address checksums, sponsorship windows, image handling, statistics |
 | Database roles | `npm test` in `backend/supabase/tests/` | 50 | Role reachability, executed over HTTP against the linked project |
 
 The first four suites were executed against the current tree and pass in full.

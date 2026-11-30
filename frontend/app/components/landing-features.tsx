@@ -53,13 +53,6 @@ const features = [
     description: "Prizes secured in onchain escrow. Distributed by smart contracts.",
     art: "/landing/escrow.jpeg",
   },
-  {
-    label: "Anchors",
-    title: "ONCHAIN TO",
-    accent: "REAL WORLD.",
-    description: "Cash out through supported Stellar anchors.",
-    art: null,
-  },
 ] as const satisfies readonly {
   label: string;
   title: string;
