@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ApplicationForm } from "../organize/form";
 import { ButtonLink } from "./primitives";
 import { CommitButton } from "./commit-button";
+import { Confetti } from "./confetti";
 import { Modal, ModalClose } from "./modal";
 import { myStanding } from "../organize/actions";
 import { FORMATS, JUDGING, type Application, type Standing } from "../../lib/organizing";
@@ -120,9 +121,10 @@ export function ApplyPanel({
 
   if (standing.status === "approved" && standing.application !== null) {
     return (
-      <Sent application={standing.application}>
-        <ButtonLink href="/create">Create a hackathon</ButtonLink>
-      </Sent>
+      <div className="grid gap-8">
+        <Congratulations id={standing.application.id} />
+        <Sent application={standing.application} />
+      </div>
     );
   }
 
@@ -137,6 +139,37 @@ export function ApplyPanel({
   );
 }
 
+/**
+ * The approval, celebrated. Confetti once per application in this browser, so
+ * coming back to the page later does not throw it again.
+ */
+function Congratulations({ id }: { id: string }) {
+  const [party, setParty] = useState(false);
+
+  useEffect(() => {
+    const key = `stelhacks:celebrated:${id}`;
+
+    if (window.localStorage.getItem(key) === null) {
+      window.localStorage.setItem(key, "1");
+      setParty(true);
+    }
+  }, [id]);
+
+  return (
+    <div className="w-full max-w-[48rem] rounded-[1rem] bg-verified/10 p-6 ring-1 ring-inset ring-verified/40 sm:p-7">
+      {party && <Confetti />}
+
+      <p className="text-[2rem] leading-tight font-bold text-ink">Congratulations! 🎉</p>
+      <p className="mt-2 text-[1.0625rem] leading-relaxed text-ink-soft">
+        You are approved. Go create your hackathon.
+      </p>
+
+      <div className="mt-5">
+        <ButtonLink href="/create">Create your hackathon</ButtonLink>
+      </div>
+    </div>
+  );
+}
 
 const STATUS = {
   pending: {
@@ -149,7 +182,7 @@ const STATUS = {
     label: "Approved",
     dot: "bg-verified",
     pill: "bg-verified/12 text-verified",
-    next: "You can create hackathons now. The rules you write are frozen when you lock them.",
+    next: "The rules you write are frozen when you lock them.",
   },
   rejected: {
     label: "Not approved",
