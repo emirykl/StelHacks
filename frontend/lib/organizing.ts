@@ -29,66 +29,30 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  */
 export type Tier = "community" | "standard" | "annual";
 
-export const TIERS: { id: Tier; name: string; note: string }[] = [
-  {
-    id: "community",
-    name: "Community",
-    note: "No cut through five thousand dollars in prizes; five percent above it.",
-  },
-  {
-    id: "standard",
-    name: "Standard",
-    note: "Five percent, paid on top of the prize table rather than out of it.",
-  },
-  {
-    id: "annual",
-    name: "Annual",
-    note: "Flat yearly plan; the five-thousand-dollar prize threshold still applies.",
-  },
-];
+/* The grant row still records a tier, but nothing reads a rate from it any
+   more: every event pays by its prize total alone. Approvals write "standard". */
+const TIER_IDS: Tier[] = ["community", "standard", "annual"];
 
 export function isTier(value: string): value is Tier {
-  return TIERS.some((tier) => tier.id === value);
+  return TIER_IDS.includes(value as Tier);
 }
-
-/**
- * Each tier's starting rate, in basis points of the prize table.
- *
- * The rate is looked up here and written into the constitution at creation, and
- * from the lock onwards the contract reads it from the frozen document rather
- * than from this file. That is the whole arrangement: changing a number here
- * changes what the next event is quoted and cannot touch an event that already
- * locked, us included.
- *
- * Community and annual begin at zero. The creation form applies the common
- * five-thousand-dollar threshold after this lookup, so neither base waiver can
- * accidentally make a larger event free.
- */
-export const FEE_BPS: Record<Tier, number> = {
-  community: 0,
-  standard: 500,
-  annual: 0,
-};
 
 /** Five thousand dollars, expressed in the same seven-decimal units as form amounts. */
 export const FEE_THRESHOLD_DOLLAR_UNITS = BigInt(5_000) * BigInt(10_000_000);
 
-/** The minimum platform rate for an event whose announced prizes exceed the free limit. */
-export const ABOVE_THRESHOLD_FEE_BPS = 500;
+/** The platform rate, in basis points, for an event at or above the threshold. */
+export const PLATFORM_FEE_BPS = 500;
 
 /**
- * Apply the prize-size rule on top of the organizer's granted rate.
+ * The platform fee for an event, from its prize total alone.
  *
- * A community grant must not turn a larger event into a free event simply
- * because the estimate supplied during approval was smaller. The amount typed
- * into the creation form is the final source for that boundary. Existing paid
- * plans may already carry a higher rate, so the threshold is a floor rather
- * than a replacement.
+ * Under five thousand dollars an event is free; from five thousand up it pays
+ * five percent, added on top of the prizes rather than taken from them. The
+ * result is written into the constitution at creation and frozen with it, so
+ * changing this rule never reaches an event that already exists.
  */
-export function feeBpsForPrize(grantedBps: number, prizeDollars: bigint): number {
-  return prizeDollars > FEE_THRESHOLD_DOLLAR_UNITS
-    ? Math.max(grantedBps, ABOVE_THRESHOLD_FEE_BPS)
-    : grantedBps;
+export function feeBpsForPrize(prizeDollars: bigint): number {
+  return prizeDollars >= FEE_THRESHOLD_DOLLAR_UNITS ? PLATFORM_FEE_BPS : 0;
 }
 
 /** Which tier the reader was granted, or none if they were not granted one. */

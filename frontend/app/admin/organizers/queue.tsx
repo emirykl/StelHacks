@@ -5,7 +5,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useRouter } from "next/navigation";
 
 import { Button } from "../../components/primitives";
-import { FORMATS, JUDGING, TIERS, type Application, type Tier } from "../../../lib/organizing";
+import { FORMATS, JUDGING, type Application } from "../../../lib/organizing";
 import { answer } from "./actions";
 
 /**
@@ -110,8 +110,6 @@ const BADGE = {
 
 function Row({ application, number }: { application: Application; number: number }) {
   const router = useRouter();
-  /* Small events are usually community ones, so that is where the choice starts. */
-  const [tier, setTier] = useState<Tier>(application.prizeEstimate < 5000 ? "community" : "standard");
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [working, start] = useTransition();
@@ -120,7 +118,7 @@ function Row({ application, number }: { application: Application; number: number
     setProblem(null);
 
     start(async () => {
-      const result = await answer(application.id, verdict, tier, note);
+      const result = await answer(application.id, verdict, "standard", note);
 
       if (result.ok) {
         setNote("");
@@ -219,31 +217,6 @@ function Row({ application, number }: { application: Application; number: number
 
       {pending && (
         <div className="mt-6 grid gap-4">
-          {/* The tier is picked before the approval rather than after, because
-              afterwards there is nowhere to put it: the grant is written in the
-              same transaction as the answer. */}
-          <div className="grid gap-2">
-          <span className="text-[0.9375rem] font-semibold text-ink">Fee plan</span>
-          <div className="flex flex-wrap gap-2">
-            {TIERS.map((one) => (
-              <button
-                key={one.id}
-                type="button"
-                title={one.note}
-                onClick={() => setTier(one.id)}
-                aria-pressed={tier === one.id}
-                className={`label h-8 rounded-full px-3.5 transition-colors duration-150 ease-settle ${
-                  tier === one.id
-                    ? "bg-ink text-paper"
-                    : "bg-paper-sunk text-ink-soft ring-1 ring-inset ring-rule hover:text-ink"
-                }`}
-              >
-                {one.name}
-              </button>
-            ))}
-          </div>
-          </div>
-
           {/* One message for either answer. It goes to the applicant by mail
               and as a notification on the site, so it is written to them. */}
           <label className="grid max-w-[40rem] gap-2">

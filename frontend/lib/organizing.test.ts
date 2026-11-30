@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  ABOVE_THRESHOLD_FEE_BPS,
+  PLATFORM_FEE_BPS,
   FEE_THRESHOLD_DOLLAR_UNITS,
   columnsFrom,
   feeBpsForPrize,
@@ -80,21 +80,15 @@ describe("organizer application details", () => {
 });
 
 describe("platform fee threshold", () => {
-  it("keeps a zero-rate event free through exactly five thousand dollars", () => {
-    expect(feeBpsForPrize(0, FEE_THRESHOLD_DOLLAR_UNITS)).toBe(0);
+  it("keeps an event under five thousand dollars free", () => {
+    expect(feeBpsForPrize(FEE_THRESHOLD_DOLLAR_UNITS - BigInt(1))).toBe(0);
   });
 
-  it("charges five percent above five thousand dollars", () => {
-    expect(feeBpsForPrize(0, FEE_THRESHOLD_DOLLAR_UNITS + BigInt(1))).toBe(
-      ABOVE_THRESHOLD_FEE_BPS,
-    );
+  it("charges five percent from exactly five thousand dollars", () => {
+    expect(feeBpsForPrize(FEE_THRESHOLD_DOLLAR_UNITS)).toBe(PLATFORM_FEE_BPS);
   });
 
   it("charges the 15,000 dollar case shown in the creation form", () => {
-    expect(feeBpsForPrize(0, BigInt(15_000) * BigInt(10_000_000))).toBe(500);
-  });
-
-  it("does not reduce a higher granted rate", () => {
-    expect(feeBpsForPrize(750, FEE_THRESHOLD_DOLLAR_UNITS + BigInt(1))).toBe(750);
+    expect(feeBpsForPrize(BigInt(15_000) * BigInt(10_000_000))).toBe(500);
   });
 });

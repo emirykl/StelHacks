@@ -2,7 +2,7 @@ import { ApplyPanel } from "../components/organizer-apply";
 import { ButtonLink, Measure } from "../components/primitives";
 import { Wizard } from "./wizard";
 import { currentUser, serverClient } from "../../lib/supabase/server";
-import { FEE_BPS, tierOf } from "../../lib/organizing";
+import { tierOf } from "../../lib/organizing";
 import { standingNow } from "../../lib/standing";
 
 /**
@@ -84,7 +84,7 @@ export default async function Create({ searchParams }: PageProps<"/create">) {
             </p>
           </div>
         ) : tier !== null ? (
-          <Wizard feeBps={FEE_BPS[tier]} userId={user.id} editing={editing} />
+          <Wizard userId={user.id} editing={editing} />
         ) : (
           /* The same panel the footer and the landing card open, rather than a
              refusal. Somebody who reached this page wants exactly the thing the

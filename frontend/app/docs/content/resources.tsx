@@ -13,19 +13,14 @@ export function Fees() {
         receive the full 10,000.
       </p>
 
-      <H2 id="tiers">Tiers</H2>
+      <H2 id="pricing">Pricing</H2>
 
       <Terms
         rows={[
-          ["Community", "No fee up to 5,000 dollars in prizes, and five percent above it. For student and community events."],
-          ["Standard", "Five percent of the prize table."],
-          ["Annual", "A flat yearly plan for organizers running several events. The 5,000 dollar threshold still applies."],
+          ["Under 5,000 dollars", "Free. No platform fee at all."],
+          ["5,000 dollars and up", "Five percent of the prize table, paid on top."],
         ]}
       />
-
-      <p>
-        Your tier is chosen when your organizer application is approved.
-      </p>
 
       <H2 id="locked">Written into the rules</H2>
 

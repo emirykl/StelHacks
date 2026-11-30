@@ -68,11 +68,9 @@ import {
 const CORE_WASM = "609bea2d0fd05c6570da8d1f63b09ca64dd01820a11f77804d5f70fabcae0e78";
 
 export function Wizard({
-  feeBps: grantedFeeBps,
   userId,
   editing = null,
 }: {
-  feeBps: number;
   userId: string;
   /**
    * The hackathon whose draft rules are being rewritten, or nothing when this
@@ -212,9 +210,8 @@ export function Wizard({
   const priceOfOne = inTokens ? 1 : quote;
 
   /*
-    The approval tier is only the starting rate. Once the prize table crosses
-    five thousand dollars the standard five percent is the minimum, including
-    for an organizer originally approved for a smaller community event.
+    Free under five thousand dollars in prizes, five percent from five
+    thousand up, for everybody.
 
     Existing drafts keep the rate already written into their constitution. The
     fields there are token amounts rather than dollars, so reapplying a dollar
@@ -224,8 +221,8 @@ export function Wizard({
   const statedPrizeDollars = useMemo(() => totalPrize(tracks), [tracks]);
   const feeBps =
     editing === null
-      ? feeBpsForPrize(grantedFeeBps, statedPrizeDollars)
-      : (draftFeeBps ?? grantedFeeBps);
+      ? feeBpsForPrize(statedPrizeDollars)
+      : (draftFeeBps ?? feeBpsForPrize(statedPrizeDollars));
 
   /*
     The prize table as the contract will hold it.
@@ -1422,10 +1419,10 @@ export function Wizard({
             for. */}
         <div className="mt-5 flex flex-wrap items-baseline justify-between gap-4 border-t border-night-rule pt-5">
           <p className="text-[1.25rem] font-semibold text-night-ink">
-            Platform fee {(feeBps / 100).toFixed(feeBps % 100 === 0 ? 0 : 2)}%
+            Platform fee {feeBps === 0 ? "" : `${(feeBps / 100).toFixed(feeBps % 100 === 0 ? 0 : 2)}%`}
           </p>
 
-          <p className="tabular text-[1.375rem] text-night-ink-soft">{figure(fee)}</p>
+          <p className="tabular text-[1.375rem] text-night-ink-soft">{feeBps === 0 ? "Free" : figure(fee)}</p>
         </div>
 
         <div className="mt-4 flex flex-wrap items-baseline justify-between gap-4 border-t border-night-rule pt-4">
