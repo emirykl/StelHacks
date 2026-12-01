@@ -126,6 +126,9 @@ pub enum DataKey {
     /// arrive. Its own total rather than folded into the constitution's fee,
     /// because that one is a function of a frozen table and this one is not.
     SponsoredFee,
+    /// Everything sponsors have put toward prizes, fee excluded, counting a
+    /// proposed track from the moment it was paid for until it is declined.
+    Contributed,
     /// One track a sponsor asked for, keyed by its identifier.
     SponsorTrack(Symbol),
     /// Every such identifier, so the tracks can be walked without knowing their
@@ -759,6 +762,20 @@ pub fn load_sponsored_fee(env: &Env) -> i128 {
 pub fn add_sponsored_fee(env: &Env, amount: i128) {
     let owed = load_sponsored_fee(env) + amount;
     env.storage().instance().set(&DataKey::SponsoredFee, &owed);
+    touch(env);
+}
+
+/// What sponsors have added to the prizes so far, fee excluded.
+pub fn load_contributed(env: &Env) -> i128 {
+    env.storage()
+        .instance()
+        .get(&DataKey::Contributed)
+        .unwrap_or(0i128)
+}
+
+pub fn add_contributed(env: &Env, amount: i128) {
+    let total = load_contributed(env) + amount;
+    env.storage().instance().set(&DataKey::Contributed, &total);
     touch(env);
 }
 

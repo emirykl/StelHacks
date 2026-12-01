@@ -216,9 +216,16 @@ export function Sponsors() {
       <H2 id="fee">The fee</H2>
 
       <p>
-        The platform fee frozen in the hackathon&apos;s rules applies to contributions too, and it is
-        charged <strong>on top</strong>. The prize grows by exactly the amount you enter, and the
-        panel shows the fee before you sign. Hackathons under 5,000 dollars carry no fee.
+        On a hackathon with 5,000 dollars or more in prizes, your contribution carries the same five
+        percent platform fee, charged <strong>on top</strong>. The prize grows by exactly the amount
+        you enter, and the panel shows the fee before you sign. You only ever pay the fee on your
+        own contribution, never the organizer&apos;s.
+      </p>
+
+      <p>
+        A hackathon under 5,000 dollars is free, and it stays under that line: the contract refuses
+        a contribution that would take its prize pool to 5,000 or more, and the panel tells you how
+        much room is left before you sign.
       </p>
 
       <H2 id="credit">Being credited</H2>

@@ -66,7 +66,7 @@ import { Failure } from "../components/toast";
   is the failure worth having: it names the missing step instead of appearing
   three calls later as a rejected document.
 */
-const CORE_WASM = "609bea2d0fd05c6570da8d1f63b09ca64dd01820a11f77804d5f70fabcae0e78";
+const CORE_WASM = "4da04eb13b62586f3b1a9fb7a30e5c7918a75164607c3576dc402ffa08050636";
 
 export function Wizard({
   userId,
@@ -164,7 +164,6 @@ export function Wizard({
   */
   const [rate, setRate] = useState<number | null>(null);
   const [rateFailed, setRateFailed] = useState(false);
-  const [draftFeeBps, setDraftFeeBps] = useState<number | null>(null);
 
   useEffect(() => {
     if (assetCode !== "XLM") {
@@ -214,16 +213,13 @@ export function Wizard({
     Free under five thousand dollars in prizes, five percent from five
     thousand up, for everybody.
 
-    Existing drafts keep the rate already written into their constitution. The
-    fields there are token amounts rather than dollars, so reapplying a dollar
-    threshold here would compare unlike units and could silently change a fee
-    merely because somebody opened the edit form.
+    Worked out from the prize every time, drafts included. The contract now
+    refuses a table of five thousand or more that does not carry the platform
+    rate, so a draft keeping the rate it was first saved with would be a draft
+    that can no longer be created once its prize grew past the line.
   */
   const statedPrizeDollars = useMemo(() => totalPrize(tracks), [tracks]);
-  const feeBps =
-    editing === null
-      ? feeBpsForPrize(statedPrizeDollars)
-      : (draftFeeBps ?? feeBpsForPrize(statedPrizeDollars));
+  const feeBps = feeBpsForPrize(statedPrizeDollars);
 
   /*
     The prize table as the contract will hold it.
@@ -281,10 +277,7 @@ export function Wizard({
       ? "…"
       : `${format(units)}${assetCode.length > 0 ? ` ${assetCode}` : ""}`;
 
-  /* Null when this deployment was told to charge and has nowhere to send it,
-     which is a misconfiguration rather than a free event. Creation is blocked
-     rather than quietly turned into a free one. */
-  const platformFee = wallet === null ? null : feeFor(feeBps, wallet.address);
+  const platformFee = wallet === null ? null : feeFor(feeBps);
 
   /*
     The draft as it stands, put back into the form.
@@ -330,7 +323,6 @@ export function Wizard({
           judgingCloses: momentAt(rules.schedule.judgingCloses),
         });
         setSettlementDelay(rules.settlementDelay);
-        setDraftFeeBps(rules.platformFeeBps);
         setAllowance(closestAllowance(rules.extensions));
         setRequires(rules.requires);
         setOpenRegistration(rules.openRegistration);
@@ -1465,18 +1457,13 @@ export function Wizard({
             reading it; the count went out of date the first time the contract
             changed, and the reassurance was answering a question nobody at this
             point is still asking. */}
-        {(wrongNetwork !== null ||
-          collides ||
-          visibilityConflictsWithVote ||
-          (platformFee === null && wallet !== null)) && (
+        {(wrongNetwork !== null || collides || visibilityConflictsWithVote) && (
           <p className="max-w-[32rem] text-[0.9375rem] leading-relaxed text-ink-soft">
             {wrongNetwork !== null
               ? "Your wallet is on another network, so nothing here can be signed until you switch it."
               : collides
                 ? "Two of your tracks come down to the same name on chain. Capitals and spaces are not part of it, so \"Smart Contracts\" and \"smart contracts\" are one track. Give them different names."
-                : visibilityConflictsWithVote
-                  ? "Restricted projects cannot be used with a community vote, because participants would be asked to vote on work they cannot read."
-                : "This deployment is set to charge a fee but has no collector address configured, so nothing can be created until it does."}
+                : "Restricted projects cannot be used with a community vote, because participants would be asked to vote on work they cannot read."}
           </p>
         )}
 

@@ -1,4 +1,4 @@
-use soroban_sdk::{contracttype, Address};
+use soroban_sdk::{contracttype, Address, String};
 
 use crate::errors::Error;
 
@@ -16,6 +16,21 @@ pub const FEE_TOTAL_BPS: i128 = 10_000;
 // is no way to fix it after the lock. Twenty percent is well above anything
 // this product intends to charge and well below what a slipped digit produces.
 pub const MAX_PLATFORM_FEE_BPS: u32 = 2_000;
+
+/// The prize total from which an event pays the platform, in the prize asset's
+/// smallest unit: five thousand of a seven decimal dollar token.
+//
+// Held here rather than chosen by whoever writes the constitution. The rate and
+// the collector used to be whatever the creating call said, which meant the
+// rule "free under five thousand, five percent from there" was enforced by our
+// web page and by nothing a direct caller had to pass through.
+pub const FEE_THRESHOLD: i128 = 5_000 * 10_000_000;
+
+/// The rate an event at or above the threshold pays.
+pub const PLATFORM_FEE_BPS: u32 = 500;
+
+/// Where that fee goes. A Stellar account, so the same key on every network.
+pub const PLATFORM_FEE_COLLECTOR: &str = "GD6VIYOQ6XZRAKQDOI2SSPD7VVJCB6U2G67NIYDMWNTFQQVVVM5RWZKF";
 
 /// What the platform takes for carrying the event, frozen with everything else.
 //
@@ -57,6 +72,34 @@ impl PlatformFee {
         }
 
         Ok(())
+    }
+
+    /// Whether an event of this size declares the fee the platform charges.
+    //
+    // Under the threshold the event is free and whatever it declares is the
+    // organizer's own business: nothing is owed to us, so nothing needs to be
+    // pinned. At or above it the rate and the collector are both fixed, because
+    // either one left open is the fee left open.
+    pub fn validate_for(&self, prize_total: i128) -> Result<(), Error> {
+        if prize_total < FEE_THRESHOLD {
+            return Ok(());
+        }
+
+        let platform = Address::from_string(&String::from_str(
+            self.collector.env(),
+            PLATFORM_FEE_COLLECTOR,
+        ));
+
+        if self.bps != PLATFORM_FEE_BPS || self.collector != platform {
+            return Err(Error::ConstitutionInvalid);
+        }
+
+        Ok(())
+    }
+
+    /// Whether contributions to this event are charged the platform's rate.
+    pub fn is_charged(&self) -> bool {
+        self.bps >= PLATFORM_FEE_BPS
     }
 
     /// What this rate comes to against a prize table.

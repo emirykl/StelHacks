@@ -193,6 +193,7 @@ impl Constitution {
 
         validate_prize_tiers(&self.prize_tiers)?;
         self.platform_fee.validate()?;
+        self.platform_fee.validate_for(self.prize_total()?)?;
         self.sponsorship.validate(&self.tracks)?;
         self.required_funding()?;
 

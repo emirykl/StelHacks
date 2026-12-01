@@ -1,7 +1,9 @@
 use soroban_sdk::testutils::{Address as _, Events};
-use soroban_sdk::Address;
+use soroban_sdk::{Address, String};
 
-use crate::constitution::{PrizeTier, CONSTITUTION_VERSION};
+use crate::constitution::{
+    PrizeTier, CONSTITUTION_VERSION, FEE_THRESHOLD, PLATFORM_FEE_BPS, PLATFORM_FEE_COLLECTOR,
+};
 use crate::errors::Error;
 use crate::fixtures::sample_constitution;
 use crate::hashing::hash_constitution;
@@ -247,6 +249,82 @@ fn a_constitution_labelled_with_the_wrong_shape_is_refused() {
             .client
             .try_create(&fixture.organizer, &constitution)
             .err(),
+        Some(Ok(Error::ConstitutionInvalid))
+    );
+}
+
+/// A constitution whose prize table reaches the fee line, at a given rate and
+/// collector.
+fn at_the_fee_line(
+    fixture: &Fixture,
+    bps: u32,
+    collector: Address,
+) -> crate::constitution::Constitution {
+    let mut constitution = sample_constitution(&fixture.env);
+
+    let mut first = constitution.prize_tiers.get(0).unwrap();
+    first.amount = FEE_THRESHOLD;
+    constitution.prize_tiers.set(0, first);
+    constitution.platform_fee.bps = bps;
+    constitution.platform_fee.collector = collector;
+
+    constitution
+}
+
+fn platform(fixture: &Fixture) -> Address {
+    Address::from_string(&String::from_str(&fixture.env, PLATFORM_FEE_COLLECTOR))
+}
+
+/// The rate and the collector used to be whatever the creating call wrote, so
+/// the free tier was a promise only our own page kept. Anybody calling the
+/// contract directly could open a fifty thousand dollar event for nothing.
+#[test]
+fn an_event_at_the_fee_line_cannot_declare_itself_free() {
+    let fixture = Fixture::empty();
+    let free = at_the_fee_line(&fixture, 0, platform(&fixture));
+
+    assert_eq!(
+        fixture.client.try_create(&fixture.organizer, &free).err(),
+        Some(Ok(Error::ConstitutionInvalid))
+    );
+}
+
+/// The right rate paid to somebody else is the fee not paid.
+#[test]
+fn an_event_at_the_fee_line_cannot_send_the_fee_elsewhere() {
+    let fixture = Fixture::empty();
+    let elsewhere = at_the_fee_line(&fixture, PLATFORM_FEE_BPS, Address::generate(&fixture.env));
+
+    assert_eq!(
+        fixture
+            .client
+            .try_create(&fixture.organizer, &elsewhere)
+            .err(),
+        Some(Ok(Error::ConstitutionInvalid))
+    );
+}
+
+/// Without the passing case the two refusals above could be a rule that
+/// refuses every event of this size.
+#[test]
+fn an_event_at_the_fee_line_paying_the_platform_is_accepted() {
+    let fixture = Fixture::empty();
+    let paying = at_the_fee_line(&fixture, PLATFORM_FEE_BPS, platform(&fixture));
+
+    fixture.client.create(&fixture.organizer, &paying);
+
+    assert_eq!(fixture.client.constitution(), paying);
+}
+
+/// The same rule holds when a draft is rewritten, or `configure` would be the
+/// way around it.
+#[test]
+fn a_draft_cannot_be_grown_past_the_fee_line_without_the_fee() {
+    let fixture = Fixture::created();
+    let free = at_the_fee_line(&fixture, 0, platform(&fixture));
+
+    assert_eq!(
+        fixture.client.try_configure(&free).err(),
         Some(Ok(Error::ConstitutionInvalid))
     );
 }

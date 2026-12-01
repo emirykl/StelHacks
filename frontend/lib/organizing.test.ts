@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   PLATFORM_FEE_BPS,
   FEE_THRESHOLD_DOLLAR_UNITS,
+  PLATFORM_FEE_COLLECTOR,
   columnsFrom,
   feeBpsForPrize,
+  feeHonoured,
   handleOf,
   whatIsWrong,
   type Draft,
@@ -90,5 +92,28 @@ describe("platform fee threshold", () => {
 
   it("charges the 15,000 dollar case shown in the creation form", () => {
     expect(feeBpsForPrize(BigInt(15_000) * BigInt(10_000_000))).toBe(500);
+  });
+});
+
+describe("whether a listed hackathon carries the fee it owes", () => {
+  const line = FEE_THRESHOLD_DOLLAR_UNITS;
+  const elsewhere = "GAMX62ZD4FWIKMWGVPEDR6WNL2TYTPQMO2ZJEAZUAON7VCZ5G2GWDF7W";
+
+  it("lets a free event under the line through whatever it declares", () => {
+    expect(feeHonoured({ total: line - BigInt(1), platformFeeBps: 0, platformFeeCollector: elsewhere })).toBe(true);
+  });
+
+  it("refuses an event at the line that declares itself free", () => {
+    expect(feeHonoured({ total: line, platformFeeBps: 0, platformFeeCollector: PLATFORM_FEE_COLLECTOR })).toBe(false);
+  });
+
+  it("refuses an event at the line that pays the fee to somebody else", () => {
+    expect(feeHonoured({ total: line, platformFeeBps: PLATFORM_FEE_BPS, platformFeeCollector: elsewhere })).toBe(false);
+  });
+
+  it("accepts an event at the line that pays the platform", () => {
+    expect(
+      feeHonoured({ total: line, platformFeeBps: PLATFORM_FEE_BPS, platformFeeCollector: PLATFORM_FEE_COLLECTOR }),
+    ).toBe(true);
   });
 });

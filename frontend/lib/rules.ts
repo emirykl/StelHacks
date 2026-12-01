@@ -166,6 +166,8 @@ export interface Rules {
    * one for community events.
    */
   platformFeeBps: number;
+  /** Where that fee is paid, so a listing can check it reaches the platform. */
+  platformFeeCollector: string | null;
 }
 
 /** What the frozen rules allow a sponsor to do. */
@@ -331,6 +333,11 @@ function shape(raw: Record<string, unknown>): Rules {
     settlementDelay: delayOf(discretion["settlement"]),
     sponsorship: sponsorshipOf(raw["sponsorship"]),
     platformFeeBps: Number(field(raw["platform_fee"], "bps") ?? 0),
+    platformFeeCollector: (() => {
+      const collector = field(raw["platform_fee"], "collector");
+
+      return typeof collector === "string" ? collector : null;
+    })(),
   };
 }
 

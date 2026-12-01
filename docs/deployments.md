@@ -32,7 +32,7 @@ friendbot. Test network, test lumens, no real money.
 
 | Contract | Wasm hash | Upload transaction |
 |---|---|---|
-| `hackathon-core` | `609bea2d0fd05c6570da8d1f63b09ca64dd01820a11f77804d5f70fabcae0e78` | [`f8c52310…`](https://stellar.expert/explorer/testnet/tx/f8c5231045a2584ff79a18a848da764cdf9cac7046b04159a38c77984b22fa06) |
+| `hackathon-core` | `4da04eb13b62586f3b1a9fb7a30e5c7918a75164607c3576dc402ffa08050636` | [`b420daca…`](https://stellar.expert/explorer/testnet/tx/b420daca0ac9e9cbf12b03fd95a4a7d8e452281d6331ae8142a65875474993bf) |
 | `prize-vault` | `afc98888d9321be76160951ce072b52f08c7f3a6a0e29ee1ac9e3c0aa4783ffb` | [`c5d45d80…`](https://stellar.expert/explorer/testnet/tx/c5d45d80f312c0879190f8b13031f763254321043507adfd5b2cf318ae68f252) |
 
 The core moved when sponsorship arrived: the constitution gained a policy
@@ -43,6 +43,18 @@ anyone, and what was missing was a destination for them, which lives in the
 core.
 
 ### What an upload does not do
+
+The core moved a fifth time to make the platform fee the contract's rule rather
+than the web page's. Until then the rate and the collector were whatever the
+creating call wrote, so "free under five thousand, five percent from there" held
+only for events made through our wizard, and even those could open just under
+the line and be topped up past it by sponsors at the frozen zero rate. Now a
+prize table of five thousand or more must declare five percent paid to the
+collector compiled into the contract, and an event that froze a lower rate
+refuses any contribution that would carry its pool to five thousand. The error
+enum is unchanged at forty nine; the refusals are `ConstitutionInvalid` and
+`SponsorshipRefused`. Hackathons deployed from `609bea2d…` keep their code and
+their old behaviour.
 
 The core moved again for the batch application calls and sponsor placement:
 `approve_applications`, `reject_applications` and `sponsor_places`. The change

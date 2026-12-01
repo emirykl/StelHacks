@@ -6,6 +6,7 @@ import { tellJudges } from "../../../lib/judge-notice";
 import { currentUser } from "../../../lib/supabase/server";
 import { linkedToAccount, organizerOf, rememberLink } from "../../../lib/authority";
 import { signedByOrganizer } from "../../../lib/organizer";
+import { feeHonoured } from "../../../lib/organizing";
 
 /**
  * Writing what a hackathon looks like, for the wallet the contract calls the
@@ -159,6 +160,18 @@ export async function POST(request: Request) {
   if (!linked && !signed) {
     return NextResponse.json(
       { error: "that is not the organizer's key" },
+      { status: 403 },
+    );
+  }
+
+  /* A hackathon listed here is one we carry, so its rules have to carry our
+     fee when its prize is large enough to owe one. Rules that cannot be read
+     are let through: that is a slow node, not a verdict. */
+  const frozen = await rulesFor(body.contract).catch(() => null);
+
+  if (frozen !== null && !feeHonoured(frozen)) {
+    return NextResponse.json(
+      { error: "from 5,000 in prizes a hackathon must include the five percent platform fee" },
       { status: 403 },
     );
   }

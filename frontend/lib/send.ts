@@ -255,6 +255,7 @@ function refusal(thrown: unknown): Sent {
  */
 const meanings: Record<number, string> = {
   3: "this wallet is not allowed to do that",
+  20: "the contract refused these rules. From 5,000 in prizes they must include the five percent platform fee",
   30: "the hackathon is not at the stage where this is allowed",
   32: "this stage's deadline has not passed yet",
   33: "the deadline for this has passed",
@@ -262,6 +263,7 @@ const meanings: Record<number, string> = {
   41: "you have already applied",
   42: "your application has not been approved yet",
   44: "this submission is not eligible",
+  88: "this contribution was refused. The hackathon may not accept sponsors now, the amount may be under its minimum, or it would take a free hackathon past 5,000 in prizes",
 };
 
 function readable(raw: string): string {

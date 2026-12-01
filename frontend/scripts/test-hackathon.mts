@@ -132,7 +132,7 @@ const args = await createArgs(organizer.publicKey(), {
   maxTeamSize: 4,
   settlementDelay: 0,
   extensions: { times: 1, seconds: 2 * 86_400 },
-  platformFee: feeFor(0, organizer.publicKey())!,
+  platformFee: feeFor(0),
   sponsorship: { topUps: true, maxNewTracks: 2, minBounty: "10" },
 });
 

@@ -1442,3 +1442,119 @@ mod tracks {
         );
     }
 }
+
+/// An event that froze a zero rate, sitting at the small end of the free tier.
+fn free() -> Fixture {
+    Fixture::funded_and_open_with(|constitution| constitution.platform_fee.bps = 0)
+}
+
+/// What is left before the pool of a free event reaches the fee line.
+fn room(fixture: &Fixture) -> i128 {
+    crate::constitution::FEE_THRESHOLD - fixture.client.prize_total()
+}
+
+/// The loophole this closes: open just under the line, then top the pool up
+/// from a second wallet. Contributions are charged at the frozen rate, which is
+/// zero here, so without the refusal an event of any size ran for nothing.
+#[test]
+fn a_free_event_refuses_a_contribution_that_would_carry_it_past_the_fee_line() {
+    let fixture = free();
+    during_the_event(&fixture);
+
+    let sponsor = sponsor_holding(&fixture, room(&fixture));
+
+    assert_eq!(
+        fixture
+            .client
+            .try_sponsor_tier(&sponsor, &payments(), &1, &room(&fixture), &note(&fixture))
+            .err(),
+        Some(Ok(Error::SponsorshipRefused))
+    );
+}
+
+/// Right up to the line is still free, and it is the running total that is
+/// held to it rather than each contribution on its own.
+#[test]
+fn a_free_event_takes_contributions_up_to_the_fee_line_and_no_further() {
+    let fixture = free();
+    during_the_event(&fixture);
+
+    /* Stepped in hundreds, the sample's smallest contribution, so the refusal
+    below is the line's and not the floor's. */
+    let below = room(&fixture) - 100;
+    let sponsor = sponsor_holding(&fixture, below + 100);
+
+    fixture
+        .client
+        .sponsor_tier(&sponsor, &payments(), &1, &below, &note(&fixture));
+
+    assert_eq!(fixture.client.sponsored_fee(), 0);
+    assert_eq!(
+        fixture
+            .client
+            .try_sponsor_tier(&sponsor, &payments(), &1, &100, &note(&fixture))
+            .err(),
+        Some(Ok(Error::SponsorshipRefused))
+    );
+}
+
+/// A sponsor never pays the organizer's fee. An event that already pays the
+/// platform charges a sponsor on their own contribution and nothing more, so
+/// it has no line to stay under.
+#[test]
+fn an_event_that_pays_the_platform_has_no_ceiling_on_contributions() {
+    let fixture = open();
+    during_the_event(&fixture);
+
+    let amount = room(&fixture) * 2;
+    let sponsor = sponsor_holding(&fixture, amount + amount / 20);
+
+    fixture
+        .client
+        .sponsor_tier(&sponsor, &payments(), &1, &amount, &note(&fixture));
+
+    assert_eq!(fixture.client.sponsored_fee(), amount / 20);
+}
+
+/// A proposed track counts against the line from the moment it is paid for,
+/// and a declined one gives its room back with its money.
+#[test]
+fn a_declined_track_gives_back_the_room_it_took_under_the_fee_line() {
+    use crate::constitution::PrizeTier;
+    use soroban_sdk::vec;
+
+    let fixture = free();
+    during_the_event(&fixture);
+
+    let extra = symbol_short!("extra");
+    let held = room(&fixture) - 100;
+    let sponsor = sponsor_holding(&fixture, held + 100);
+
+    fixture.client.propose_track(
+        &sponsor,
+        &extra,
+        &vec![
+            &fixture.env,
+            PrizeTier {
+                track: extra.clone(),
+                rank: 1,
+                amount: held,
+            },
+        ],
+        &note(&fixture),
+    );
+
+    assert_eq!(
+        fixture
+            .client
+            .try_sponsor_tier(&sponsor, &payments(), &1, &100, &note(&fixture))
+            .err(),
+        Some(Ok(Error::SponsorshipRefused))
+    );
+
+    fixture.client.decline_track(&extra);
+
+    fixture
+        .client
+        .sponsor_tier(&sponsor, &payments(), &1, &100, &note(&fixture));
+}

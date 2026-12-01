@@ -40,6 +40,10 @@ export function isTier(value: string): value is Tier {
 /** Five thousand dollars, expressed in the same seven-decimal units as form amounts. */
 export const FEE_THRESHOLD_DOLLAR_UNITS = BigInt(5_000) * BigInt(10_000_000);
 
+/** Where the platform fee is paid. The same address is compiled into
+    `hackathon-core`, which refuses any other at or above the threshold. */
+export const PLATFORM_FEE_COLLECTOR = "GD6VIYOQ6XZRAKQDOI2SSPD7VVJCB6U2G67NIYDMWNTFQQVVVM5RWZKF";
+
 /** The platform rate, in basis points, for an event at or above the threshold. */
 export const PLATFORM_FEE_BPS = 500;
 
@@ -53,6 +57,28 @@ export const PLATFORM_FEE_BPS = 500;
  */
 export function feeBpsForPrize(prizeDollars: bigint): number {
   return prizeDollars >= FEE_THRESHOLD_DOLLAR_UNITS ? PLATFORM_FEE_BPS : 0;
+}
+
+/**
+ * Whether a hackathon's frozen rules carry the fee its prize table owes.
+ *
+ * The current contract refuses anything else, but code uploaded before it does
+ * not, and anybody can deploy that code directly. This is what keeps such an
+ * event off our listing rather than on it for free.
+ */
+export function feeHonoured(rules: {
+  total: bigint;
+  platformFeeBps: number;
+  platformFeeCollector: string | null;
+}): boolean {
+  if (rules.total < FEE_THRESHOLD_DOLLAR_UNITS) {
+    return true;
+  }
+
+  return (
+    rules.platformFeeBps === PLATFORM_FEE_BPS &&
+    rules.platformFeeCollector === PLATFORM_FEE_COLLECTOR
+  );
 }
 
 /** Which tier the reader was granted, or none if they were not granted one. */

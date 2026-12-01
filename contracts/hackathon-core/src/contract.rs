@@ -5,7 +5,7 @@ use soroban_sdk::{
 use crate::ballot::{validate_ballot, VoteChoice};
 use crate::constitution::{
     total_prize_amount, validate_prize_tiers, Constitution, Deadline, PrizeTier, TeamPolicy,
-    TieBreakRule, Track,
+    TieBreakRule, Track, FEE_THRESHOLD,
 };
 use crate::errors::Error;
 use crate::events;
@@ -290,6 +290,7 @@ impl HackathonCore {
 
         storage::add_bonus(&env, &track, rank, amount);
         storage::add_sponsored_fee(&env, fee);
+        storage::add_contributed(&env, amount);
         storage::record_sponsorship(
             &env,
             &Sponsorship {
@@ -455,6 +456,7 @@ impl HackathonCore {
         let fee = constitution.platform_fee.amount_on(amount)?;
 
         storage::add_sponsored_fee(env, fee);
+        storage::add_contributed(env, amount);
         storage::record_sponsorship(
             env,
             &Sponsorship {
@@ -525,7 +527,35 @@ impl HackathonCore {
             return Err(Error::WrongPhase);
         }
 
+        Self::within_free_pool(env, &constitution, amount)?;
+
         Ok(constitution)
+    }
+
+    /// Refuses a contribution that would carry a free event past the fee line.
+    //
+    // An event under the threshold froze a zero rate, and contributions are
+    // charged at the frozen rate. Without this, opening at just under the line
+    // and topping the pool up from a second wallet ran an event of any size
+    // for nothing. Charging the sponsor the fee the base prize never paid would
+    // close that too, but it would bill a stranger for the organizer's choice;
+    // refusing leaves the organizer to open the event at its real size.
+    fn within_free_pool(env: &Env, constitution: &Constitution, amount: i128) -> Result<(), Error> {
+        if constitution.platform_fee.is_charged() {
+            return Ok(());
+        }
+
+        let pool = constitution
+            .prize_total()?
+            .checked_add(storage::load_contributed(env))
+            .and_then(|sum| sum.checked_add(amount))
+            .ok_or(Error::SponsorshipRefused)?;
+
+        if pool >= FEE_THRESHOLD {
+            return Err(Error::SponsorshipRefused);
+        }
+
+        Ok(())
     }
 
     /// How one contribution divides over a track's places, and what those
@@ -680,8 +710,11 @@ impl HackathonCore {
             return Err(Error::SponsorshipRefused);
         }
 
+        Self::within_free_pool(&env, &constitution, total)?;
+
         let fee = constitution.platform_fee.amount_on(total)?;
 
+        storage::add_contributed(&env, total);
         storage::save_sponsor_track(
             &env,
             &SponsorTrack {
@@ -751,6 +784,7 @@ impl HackathonCore {
 
         track.status = TrackStatus::Declined;
         storage::save_sponsor_track(&env, &track);
+        storage::add_contributed(&env, -track.total());
 
         VaultClient::new(&env, &storage::load_vault(&env)?).pay(&track.sponsor, &returned);
 

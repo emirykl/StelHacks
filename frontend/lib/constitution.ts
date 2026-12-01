@@ -14,6 +14,7 @@
 
 import entries from "./contract-spec.json";
 import { CONSTITUTION_VERSION } from "./rules";
+import { PLATFORM_FEE_COLLECTOR } from "./organizing";
 
 /** Weights are basis points and a rubric has to add up to exactly this. */
 export const WEIGHT_TOTAL_BPS = 10_000;
@@ -249,26 +250,16 @@ export const OPEN_TO_SPONSORS: Sponsorship = {
 };
 
 /**
- * The fee this deployment can actually charge, or nothing when it cannot.
+ * The fee a hackathon declares, paid to the platform's collector.
  *
- * Null is returned rather than a zero rate when a rate was asked for and no
- * collector is configured, and the difference matters. Quietly falling back to
- * charging nothing would be a deployment silently giving its revenue away and
- * looking identical to one that meant to. The wizard refuses to create instead,
- * which is loud, recoverable, and happens before anything is on chain.
- *
- * A rate of zero needs no collector, but the field is not optional in the
- * document, so the organizer's own address stands in. Nothing is ever sent to
- * it: the contract only pays when the rate is above zero.
+ * The collector is the one compiled into the contract rather than a setting.
+ * From the fee line on the contract refuses any other address, so a deployment
+ * configured with a different one could only produce hackathons that fail to
+ * create. Named at a zero rate too, because the field is not optional; nothing
+ * is sent to it unless the rate is above zero.
  */
-export function feeFor(bps: number, organizer: string): PlatformFee | null {
-  const collector = process.env["NEXT_PUBLIC_PLATFORM_FEE_COLLECTOR"];
-
-  if (bps === 0) {
-    return { collector: collector ?? organizer, bps: 0 };
-  }
-
-  return collector === undefined || collector.length !== 56 ? null : { collector, bps };
+export function feeFor(bps: number): PlatformFee {
+  return { collector: PLATFORM_FEE_COLLECTOR, bps };
 }
 
 /**

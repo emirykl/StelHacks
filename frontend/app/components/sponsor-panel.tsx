@@ -10,6 +10,7 @@ import { claimCredit, digestOf } from "../../lib/backers";
 import { toSmallestUnit } from "../../lib/constitution";
 import { explorerFor } from "../../lib/explorer";
 import { units } from "../../lib/money";
+import { FEE_THRESHOLD_DOLLAR_UNITS, PLATFORM_FEE_BPS } from "../../lib/organizing";
 import {
   alreadyRunning,
   feeOn,
@@ -172,6 +173,15 @@ export function SponsorPanel({
   const short = held !== null && toSmallestUnit(held) < amount + fee;
   const belowFloor = amount > BigInt(0) && amount < floor;
 
+  /* A free event stays under the fee line. The contract refuses a
+     contribution that would carry the pool to five thousand, because the rate
+     it froze is zero and otherwise opening just under the line and topping up
+     from a second wallet would run an event of any size for nothing. Said here
+     first, with the room that is left, rather than as a failed signature. */
+  const pool = positions.reduce((sum, one) => sum + one.worth, BigInt(0));
+  const room = FEE_THRESHOLD_DOLLAR_UNITS - pool;
+  const overLine = feeBps(rules) < PLATFORM_FEE_BPS && amount > BigInt(0) && amount >= room;
+
   /* Trimmed and capped here rather than only on the way into the database,
      because these three strings are what the digest is taken over and what the
      row is written from. Hashing one spelling and storing another would leave a
@@ -189,6 +199,7 @@ export function SponsorPanel({
     /* The contract refuses a place with nothing behind it. */
     (!custom || chosen.every((one) => amountFor(one.rank) > BigInt(0))) &&
     !belowFloor &&
+    !overLine &&
     !short &&
     !needsTrustline &&
     /* A name is asked for because it is the line that goes on somebody else's
@@ -553,6 +564,8 @@ export function SponsorPanel({
             <Trouble
               address={address}
               belowFloor={belowFloor}
+              overLine={overLine}
+              room={room > BigInt(0) ? units(room) : "0"}
               floor={units(floor)}
               short={short}
               held={held}
@@ -667,6 +680,8 @@ function Field({
 function Trouble({
   address,
   belowFloor,
+  overLine,
+  room,
   floor,
   short,
   held,
@@ -676,6 +691,10 @@ function Trouble({
 }: {
   address: string | null;
   belowFloor: boolean;
+  /** Whether this would carry a free event's pool to the fee line. */
+  overLine: boolean;
+  /** How much a free event can still take, formatted. */
+  room: string;
   floor: string;
   short: boolean;
   held: string | null;
@@ -691,7 +710,9 @@ function Trouble({
         ? "Connect a wallet to add to this prize."
         : belowFloor
           ? `The rules set the smallest contribution at ${floor} ${code}.`
-          : short
+          : overLine
+            ? `This hackathon is free because its prize is under 5,000 ${code}, and contributions cannot take it past that. It can take less than ${room} ${code} more.`
+            : short
             ? `This wallet holds ${held ?? "0"} ${code}, which does not cover the contribution and the fee.`
             : !named
               ? "Say who to credit. It goes on the wall once the organizer agrees to it."
