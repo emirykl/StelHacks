@@ -19,10 +19,10 @@ mod voting;
 
 pub use discretion::{DiscretionPolicy, RefundRoute, SettlementMode, MAX_SETTLEMENT_SAFETY_WINDOW};
 pub use document::{Constitution, JudgeAssignment, CONSTITUTION_VERSION};
-pub use fee::{PlatformFee, FEE_THRESHOLD, FEE_TOTAL_BPS, MAX_PLATFORM_FEE_BPS};
-// Read outside this module only by the tests that build an event at the line.
-#[cfg(test)]
-pub use fee::{PLATFORM_FEE_BPS, PLATFORM_FEE_COLLECTOR};
+pub use fee::{
+    PlatformFee, FEE_THRESHOLD, FEE_TOTAL_BPS, MAX_PLATFORM_FEE_BPS, PLATFORM_FEE_BPS,
+    PLATFORM_FEE_COLLECTOR,
+};
 pub use judging::JudgingMode;
 pub use ranking::{validate_tie_break, TieBreakRule};
 pub use registration::RegistrationPolicy;

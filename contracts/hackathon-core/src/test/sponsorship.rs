@@ -1453,49 +1453,49 @@ fn room(fixture: &Fixture) -> i128 {
     crate::constitution::FEE_THRESHOLD - fixture.client.prize_total()
 }
 
-/// The loophole this closes: open just under the line, then top the pool up
-/// from a second wallet. Contributions are charged at the frozen rate, which is
-/// zero here, so without the refusal an event of any size ran for nothing.
+/// A free event stays free while its pool is under the fee line.
 #[test]
-fn a_free_event_refuses_a_contribution_that_would_carry_it_past_the_fee_line() {
+fn a_free_event_charges_nothing_while_its_pool_is_under_the_fee_line() {
     let fixture = free();
     during_the_event(&fixture);
 
-    let sponsor = sponsor_holding(&fixture, room(&fixture));
-
-    assert_eq!(
-        fixture
-            .client
-            .try_sponsor_tier(&sponsor, &payments(), &1, &room(&fixture), &note(&fixture))
-            .err(),
-        Some(Ok(Error::SponsorshipRefused))
-    );
-}
-
-/// Right up to the line is still free, and it is the running total that is
-/// held to it rather than each contribution on its own.
-#[test]
-fn a_free_event_takes_contributions_up_to_the_fee_line_and_no_further() {
-    let fixture = free();
-    during_the_event(&fixture);
-
-    /* Stepped in hundreds, the sample's smallest contribution, so the refusal
-    below is the line's and not the floor's. */
     let below = room(&fixture) - 100;
-    let sponsor = sponsor_holding(&fixture, below + 100);
+    let sponsor = sponsor_holding(&fixture, below);
 
     fixture
         .client
         .sponsor_tier(&sponsor, &payments(), &1, &below, &note(&fixture));
 
     assert_eq!(fixture.client.sponsored_fee(), 0);
+    assert_eq!(token(&fixture).balance(&sponsor), 0);
+}
+
+/// The loophole this closes: open just under the line, then top the pool up
+/// from a second wallet. A contribution that leaves the pool at or past the
+/// line pays the platform rate on itself, and only on itself, so the sponsor
+/// is never billed for the fee the base prize did not pay.
+#[test]
+fn a_contribution_that_carries_a_free_event_past_the_line_pays_the_platform_rate_on_itself() {
+    let fixture = free();
+    during_the_event(&fixture);
+
+    let below = room(&fixture) - 100;
+    let first = sponsor_holding(&fixture, below);
+    fixture
+        .client
+        .sponsor_tier(&first, &payments(), &1, &below, &note(&fixture));
+
+    let second = sponsor_holding(&fixture, 1_050);
+    fixture
+        .client
+        .sponsor_tier(&second, &payments(), &1, &1_000, &note(&fixture));
+
     assert_eq!(
-        fixture
-            .client
-            .try_sponsor_tier(&sponsor, &payments(), &1, &100, &note(&fixture))
-            .err(),
-        Some(Ok(Error::SponsorshipRefused))
+        fixture.client.sponsored_fee(),
+        50,
+        "five percent of the thousand"
     );
+    assert_eq!(token(&fixture).balance(&second), 0);
 }
 
 /// A sponsor never pays the organizer's fee. An event that already pays the
@@ -1516,10 +1516,10 @@ fn an_event_that_pays_the_platform_has_no_ceiling_on_contributions() {
     assert_eq!(fixture.client.sponsored_fee(), amount / 20);
 }
 
-/// A proposed track counts against the line from the moment it is paid for,
-/// and a declined one gives its room back with its money.
+/// A proposed track counts toward the pool from the moment it is paid for,
+/// and a declined one takes its share back with its money.
 #[test]
-fn a_declined_track_gives_back_the_room_it_took_under_the_fee_line() {
+fn a_declined_track_no_longer_counts_toward_the_fee_line() {
     use crate::constitution::PrizeTier;
     use soroban_sdk::vec;
 
@@ -1543,18 +1543,11 @@ fn a_declined_track_gives_back_the_room_it_took_under_the_fee_line() {
         ],
         &note(&fixture),
     );
-
-    assert_eq!(
-        fixture
-            .client
-            .try_sponsor_tier(&sponsor, &payments(), &1, &100, &note(&fixture))
-            .err(),
-        Some(Ok(Error::SponsorshipRefused))
-    );
-
     fixture.client.decline_track(&extra);
 
     fixture
         .client
         .sponsor_tier(&sponsor, &payments(), &1, &100, &note(&fixture));
+
+    assert_eq!(fixture.client.sponsored_fee(), 0);
 }

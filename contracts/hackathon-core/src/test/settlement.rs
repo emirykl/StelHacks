@@ -47,7 +47,11 @@ impl Settled {
 
     /// The same, with every team holding `size` people.
     fn through_reveal_with(size: u32) -> Settled {
-        let fixture = Fixture::funded_and_open();
+        Settled::through_reveal_from(Fixture::funded_and_open(), size)
+    }
+
+    /// The same, standing on a hackathon some test has already set up.
+    fn through_reveal_from(fixture: Fixture, size: u32) -> Settled {
         let env = fixture.env.clone();
         let schedule = fixture.client.state().schedule;
 
@@ -141,11 +145,22 @@ impl Settled {
     /// scorecards were already public still cannot have known who would win,
     /// because the ranking is not computed until `finalize_results`.
     fn open_sponsored(amount: i128) -> Settled {
-        let settled = Settled::through_reveal();
+        Settled::sponsored_and_opened(Settled::through_reveal(), amount)
+    }
+
+    /// A free hackathon, sponsored by `amount` and taken to settlement.
+    fn free_sponsored(amount: i128) -> Settled {
+        let free = Fixture::funded_and_open_with(|rules| rules.platform_fee.bps = 0);
+
+        Settled::sponsored_and_opened(Settled::through_reveal_from(free, 1), amount)
+    }
+
+    fn sponsored_and_opened(settled: Settled, amount: i128) -> Settled {
         let env = settled.fixture.env.clone();
 
-        let bps = settled.fixture.client.constitution().platform_fee.bps as i128;
-        let fee = amount * bps / 10_000;
+        /* Minted generously rather than worked out, since a free event charges
+        either nothing or the platform rate depending on where its pool lands. */
+        let fee = amount / 10;
 
         let sponsor = Address::generate(&env);
         StellarAssetClient::new(&env, &settled.token.address).mint(&sponsor, &(amount + fee));
@@ -391,6 +406,103 @@ fn the_platform_is_paid_its_cut_on_sponsorships_too() {
         "five hundred on the frozen table, fifty on the contribution"
     );
     assert_eq!(settled.token.balance(&collector), 550);
+}
+
+/// A free event has no fee of its own, but sponsorship that carried its pool
+/// past the line was charged the platform rate, and that goes to the platform
+/// rather than to whatever address a free event's creator wrote down.
+/// Puts a classic account on the ledger, trusting the test asset.
+fn classic_account_trusting(settled: &Settled, account: &str) {
+    extern crate std;
+
+    use core::str::FromStr;
+    use soroban_sdk::xdr;
+    use std::rc::Rc;
+
+    let env = &settled.fixture.env;
+    let id = xdr::AccountId::from_str(account).unwrap();
+
+    /* A Stellar asset contract is named "CODE:ISSUER", which is the only
+    place a test holding its address can read the issuer back from. */
+    let named = settled.token.name();
+    let mut buffer = [0u8; 128];
+    let length = named.len() as usize;
+    named.copy_into_slice(&mut buffer[..length]);
+    let name = core::str::from_utf8(&buffer[..length]).unwrap();
+    let (code, issuer) = name.split_once(':').unwrap();
+    let mut four = [0u8; 4];
+    four[..code.len()].copy_from_slice(code.as_bytes());
+    let issuer = xdr::AccountId::from_str(issuer).unwrap();
+
+    let account_key = xdr::LedgerKey::Account(xdr::LedgerKeyAccount {
+        account_id: id.clone(),
+    });
+    let account_entry = xdr::LedgerEntry {
+        data: xdr::LedgerEntryData::Account(xdr::AccountEntry {
+            account_id: id.clone(),
+            balance: 10_000_000,
+            flags: 0,
+            home_domain: Default::default(),
+            inflation_dest: None,
+            num_sub_entries: 1,
+            seq_num: xdr::SequenceNumber(0),
+            thresholds: xdr::Thresholds([1; 4]),
+            signers: xdr::VecM::default(),
+            ext: xdr::AccountEntryExt::V0,
+        }),
+        last_modified_ledger_seq: 0,
+        ext: xdr::LedgerEntryExt::V0,
+    };
+
+    let asset = xdr::TrustLineAsset::CreditAlphanum4(xdr::AlphaNum4 {
+        asset_code: xdr::AssetCode4(four),
+        issuer,
+    });
+    let line_key = xdr::LedgerKey::Trustline(xdr::LedgerKeyTrustLine {
+        account_id: id.clone(),
+        asset: asset.clone(),
+    });
+    let line_entry = xdr::LedgerEntry {
+        data: xdr::LedgerEntryData::Trustline(xdr::TrustLineEntry {
+            account_id: id,
+            asset,
+            balance: 0,
+            limit: i64::MAX,
+            flags: xdr::TrustLineFlags::AuthorizedFlag as u32,
+            ext: xdr::TrustLineEntryExt::V0,
+        }),
+        last_modified_ledger_seq: 0,
+        ext: xdr::LedgerEntryExt::V0,
+    };
+
+    let host = env.host();
+    host.add_ledger_entry(&Rc::new(account_key), &Rc::new(account_entry), None)
+        .unwrap();
+    host.add_ledger_entry(&Rc::new(line_key), &Rc::new(line_entry), None)
+        .unwrap();
+}
+
+#[test]
+fn what_sponsors_paid_on_a_free_event_past_the_line_reaches_the_platform() {
+    use crate::constitution::{FEE_THRESHOLD, PLATFORM_FEE_COLLECTOR};
+    use soroban_sdk::String;
+
+    let settled = Settled::free_sponsored(FEE_THRESHOLD);
+    let platform = Address::from_string(&String::from_str(
+        &settled.fixture.env,
+        PLATFORM_FEE_COLLECTOR,
+    ));
+
+    /* The collector is a real Stellar account, and the asset is a classic one,
+    so the account has to exist and hold a trustline before it can be paid.
+    On the network that is a step the platform takes once; here it is two
+    ledger entries. */
+    classic_account_trusting(&settled, PLATFORM_FEE_COLLECTOR);
+    let owed = FEE_THRESHOLD / 20;
+
+    assert_eq!(settled.fixture.client.sponsored_fee(), owed);
+    assert_eq!(settled.fixture.client.settle_platform_fee(), owed);
+    assert_eq!(settled.token.balance(&platform), owed);
 }
 
 #[test]

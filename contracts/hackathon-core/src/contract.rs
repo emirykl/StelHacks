@@ -5,7 +5,7 @@ use soroban_sdk::{
 use crate::ballot::{validate_ballot, VoteChoice};
 use crate::constitution::{
     total_prize_amount, validate_prize_tiers, Constitution, Deadline, PrizeTier, TeamPolicy,
-    TieBreakRule, Track, FEE_THRESHOLD,
+    TieBreakRule, Track, FEE_THRESHOLD, FEE_TOTAL_BPS, PLATFORM_FEE_BPS, PLATFORM_FEE_COLLECTOR,
 };
 use crate::errors::Error;
 use crate::events;
@@ -286,7 +286,7 @@ impl HackathonCore {
         /* The frozen table or a sponsored track's own, because a position a
         sponsor opened can be topped up by the next sponsor along. */
         let base = Self::base_of(&env, &track, rank)?;
-        let fee = constitution.platform_fee.amount_on(amount)?;
+        let fee = Self::fee_on(&env, &constitution, amount)?;
 
         storage::add_bonus(&env, &track, rank, amount);
         storage::add_sponsored_fee(&env, fee);
@@ -453,7 +453,7 @@ impl HackathonCore {
             }
         }
 
-        let fee = constitution.platform_fee.amount_on(amount)?;
+        let fee = Self::fee_on(env, constitution, amount)?;
 
         storage::add_sponsored_fee(env, fee);
         storage::add_contributed(env, amount);
@@ -527,22 +527,21 @@ impl HackathonCore {
             return Err(Error::WrongPhase);
         }
 
-        Self::within_free_pool(env, &constitution, amount)?;
-
         Ok(constitution)
     }
 
-    /// Refuses a contribution that would carry a free event past the fee line.
+    /// What the platform takes on one contribution.
     //
-    // An event under the threshold froze a zero rate, and contributions are
-    // charged at the frozen rate. Without this, opening at just under the line
-    // and topping the pool up from a second wallet ran an event of any size
-    // for nothing. Charging the sponsor the fee the base prize never paid would
-    // close that too, but it would bill a stranger for the organizer's choice;
-    // refusing leaves the organizer to open the event at its real size.
-    fn within_free_pool(env: &Env, constitution: &Constitution, amount: i128) -> Result<(), Error> {
+    // An event that pays the platform charges its frozen rate, as it always
+    // has. A free event stays free while its pool is under the fee line, and a
+    // contribution that leaves the pool at or past it is charged the platform
+    // rate on itself. Only on itself: the sponsor never pays the fee the base
+    // prize did not, which would bill a stranger for the organizer's choice.
+    // Without this, opening just under the line and topping the pool up from a
+    // second wallet ran an event of any size for nothing.
+    fn fee_on(env: &Env, constitution: &Constitution, amount: i128) -> Result<i128, Error> {
         if constitution.platform_fee.is_charged() {
-            return Ok(());
+            return constitution.platform_fee.amount_on(amount);
         }
 
         let pool = constitution
@@ -551,11 +550,14 @@ impl HackathonCore {
             .and_then(|sum| sum.checked_add(amount))
             .ok_or(Error::SponsorshipRefused)?;
 
-        if pool >= FEE_THRESHOLD {
-            return Err(Error::SponsorshipRefused);
+        if pool < FEE_THRESHOLD {
+            return Ok(0);
         }
 
-        Ok(())
+        amount
+            .checked_mul(PLATFORM_FEE_BPS as i128)
+            .map(|scaled| scaled / FEE_TOTAL_BPS)
+            .ok_or(Error::SponsorshipRefused)
     }
 
     /// How one contribution divides over a track's places, and what those
@@ -710,9 +712,7 @@ impl HackathonCore {
             return Err(Error::SponsorshipRefused);
         }
 
-        Self::within_free_pool(&env, &constitution, total)?;
-
-        let fee = constitution.platform_fee.amount_on(total)?;
+        let fee = Self::fee_on(&env, &constitution, total)?;
 
         storage::add_contributed(&env, total);
         storage::save_sponsor_track(
@@ -2275,14 +2275,36 @@ impl HackathonCore {
         having funded its own. Settling them separately would mean two
         markers, two ways to be half paid, and a `complete` that has to check
         both. */
-        let amount = constitution.platform_fee_amount()? + storage::load_sponsored_fee(&env);
+        let frozen = constitution.platform_fee_amount()?;
+        let sponsored = storage::load_sponsored_fee(&env);
         let collector = constitution.platform_fee.collector.clone();
 
         storage::mark_platform_fee_settled(&env);
 
+        let vault = VaultClient::new(&env, &storage::load_vault(&env)?);
+
+        /* A free event's collector is whatever its creator wrote, because
+        nothing was owed under it. What sponsors paid once its pool passed the
+        line was charged at the platform's rate, so it goes to the platform's
+        collector rather than to that address. */
+        if !constitution.platform_fee.is_charged() && sponsored > 0 {
+            let platform = Address::from_string(&String::from_str(&env, PLATFORM_FEE_COLLECTOR));
+
+            if frozen > 0 {
+                vault.pay(&collector, &frozen);
+            }
+            vault.pay(&platform, &sponsored);
+
+            events::platform_fee_settled(&env, &collector, frozen, constitution.platform_fee.bps);
+            events::platform_fee_settled(&env, &platform, sponsored, PLATFORM_FEE_BPS);
+
+            return Ok(frozen + sponsored);
+        }
+
+        let amount = frozen + sponsored;
+
         if amount > 0 {
-            let vault = storage::load_vault(&env)?;
-            VaultClient::new(&env, &vault).pay(&collector, &amount);
+            vault.pay(&collector, &amount);
         }
 
         events::platform_fee_settled(&env, &collector, amount, constitution.platform_fee.bps);
