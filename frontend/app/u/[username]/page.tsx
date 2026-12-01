@@ -38,8 +38,12 @@ import { titleOf } from "../../../lib/words";
 
 export const dynamic = "force-dynamic";
 
-export default async function PublicProfile({ params }: PageProps<"/u/[username]">) {
+export default async function PublicProfile({
+  params,
+  searchParams,
+}: PageProps<"/u/[username]">) {
   const { username } = await params;
+  const asked = (await searchParams)["show"];
 
   /* Lower cased before the lookup. `citext` would match either way, but a link
      somebody typed with a capital in it should reach the same page rather than
@@ -54,6 +58,15 @@ export default async function PublicProfile({ params }: PageProps<"/u/[username]
   const mine = me !== null && me.id === profile.id;
 
   const record = await recordOf(profile.id);
+
+  /* Joined and organized are two different records and read as two lists. A
+     link rather than a client toggle, so either one can be sent to somebody.
+     When only one of them has anything in it, that is the one shown first. */
+  const show: "joined" | "organized" =
+    asked === "organized" || (asked !== "joined" && record.entered.length === 0 && record.created.length > 0)
+      ? "organized"
+      : "joined";
+  const listed = show === "joined" ? record.entered : record.created;
 
   const name = nameOf(profile, null);
   const place = placeOf(profile.country, profile.city);
@@ -121,11 +134,50 @@ export default async function PublicProfile({ params }: PageProps<"/u/[username]
       <Measure wide className="py-14">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
           <section>
-            <h2 className="text-[1.375rem]">Hackathons</h2>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="text-[1.375rem]">Hackathons</h2>
 
-            {record.entered.length === 0 ? (
+              <nav
+                aria-label="Which hackathons"
+                className="inline-flex rounded-full bg-paper-sunk p-1 ring-1 ring-inset ring-rule"
+              >
+                {(
+                  [
+                    ["joined", "Joined", record.entered.length],
+                    ["organized", "Organized", record.created.length],
+                  ] as const
+                ).map(([key, label, count]) => (
+                  <Link
+                    key={key}
+                    href={`/u/${profile.username}?show=${key}`}
+                    scroll={false}
+                    aria-current={show === key ? "page" : undefined}
+                    className={`inline-flex h-9 items-center gap-2 rounded-full px-4 text-[0.9375rem] font-semibold transition-colors duration-150 ease-settle ${
+                      show === key ? "bg-paper text-ink shadow-[0_1px_3px_rgb(0_0_0/0.08)] ring-1 ring-rule" : "text-ink-soft hover:text-ink"
+                    }`}
+                  >
+                    {label}
+                    <span className="tabular text-[0.8125rem] text-ink-faint">{count}</span>
+                  </Link>
+                ))}
+              </nav>
+            </div>
+
+            {listed.length === 0 ? (
               <p className="mt-5 text-[0.9375rem] leading-relaxed text-ink-soft">
-                {mine ? (
+                {show === "organized" ? (
+                  mine ? (
+                    <>
+                      You have not organized a hackathon yet.{" "}
+                      <Link href="/organize" className="text-ink underline underline-offset-4">
+                        Run a hackathon
+                      </Link>
+                      .
+                    </>
+                  ) : (
+                    "No hackathons organized yet."
+                  )
+                ) : mine ? (
                   <>
                     You have not entered a hackathon yet.{" "}
                     <Link href="/hackathons" className="text-ink underline underline-offset-4">
@@ -139,7 +191,7 @@ export default async function PublicProfile({ params }: PageProps<"/u/[username]
               </p>
             ) : (
               <ul className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {record.entered.map((entry) => (
+                {listed.map((entry) => (
                   <li key={entry.contractId}>
                     <EnteredCard entry={entry} />
                   </li>

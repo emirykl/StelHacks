@@ -44,10 +44,12 @@ export interface Placing {
 
 export interface ProfileRecord {
   entered: Entered[];
+  /** The hackathons one of their wallets organizes, by the contract's own record. */
+  created: Entered[];
   placings: Placing[];
 }
 
-const NOTHING: ProfileRecord = { entered: [], placings: [] };
+const NOTHING: ProfileRecord = { entered: [], created: [], placings: [] };
 
 export async function recordOf(profileId: string): Promise<ProfileRecord> {
   if (db === null) {
@@ -65,13 +67,16 @@ export async function recordOf(profileId: string): Promise<ProfileRecord> {
     return NOTHING;
   }
 
-  const [{ data: joined }, { data: teams }] = await Promise.all([
+  const [{ data: joined }, { data: teams }, { data: organized }] = await Promise.all([
     db
       .from("participants")
       .select("contract_id, approved_at_ledger")
       .in("address", addresses)
       .order("approved_at_ledger", { ascending: false }),
     db.from("team_members").select("contract_id, team_id").in("address", addresses),
+    /* The organizer as the contract records it, read by the indexer, rather
+       than whoever filled in the name beside it. */
+    db.from("hackathon_state").select("contract_id").in("organizer", addresses),
   ]);
 
   /* One entry per hackathon even when two of their wallets were both let in. */
@@ -88,11 +93,13 @@ export async function recordOf(profileId: string): Promise<ProfileRecord> {
     return true;
   });
 
-  if (rows.length === 0) {
+  const createdIds = [...new Set((organized ?? []).map((row) => String(row.contract_id)))];
+
+  if (rows.length === 0 && createdIds.length === 0) {
     return NOTHING;
   }
 
-  const ids = rows.map((row) => String(row.contract_id));
+  const ids = [...new Set([...rows.map((row) => String(row.contract_id)), ...createdIds])];
   const teamIds = [...new Set((teams ?? []).map((row) => Number(row.team_id)))];
 
   const [written, state, results, payments] = await Promise.all([
@@ -133,8 +140,7 @@ export async function recordOf(profileId: string): Promise<ProfileRecord> {
     }),
   );
 
-  const entered = rows.flatMap((row, index): Entered[] => {
-    const id = String(row.contract_id);
+  const cardOf = (id: string, approvedAtLedger: number): Entered[] => {
     const hackathon = named.get(id);
 
     /* The indexer can see a contract before anybody has named it. A card
@@ -143,7 +149,7 @@ export async function recordOf(profileId: string): Promise<ProfileRecord> {
       return [];
     }
 
-    const schedule = rules[index]?.schedule;
+    const schedule = rules[ids.indexOf(id)]?.schedule;
 
     return [
       {
@@ -154,10 +160,19 @@ export async function recordOf(profileId: string): Promise<ProfileRecord> {
         bannerUrl: text(hackathon["banner_url"]),
         startsAt: schedule?.registrationOpens ?? null,
         endsAt: schedule?.submissionCloses ?? null,
-        approvedAtLedger: Number(row.approved_at_ledger),
+        approvedAtLedger,
       },
     ];
-  });
+  };
+
+  const entered = rows.flatMap((row) =>
+    cardOf(String(row.contract_id), Number(row.approved_at_ledger)),
+  );
+
+  /* Newest first by when it opens, the order an organizer remembers them in. */
+  const created = createdIds
+    .flatMap((id) => cardOf(id, 0))
+    .sort((a, b) => (b.startsAt ?? 0) - (a.startsAt ?? 0));
 
   /* Their team in each hackathon, so a placing is matched to the team they
      were on rather than to every team that shared a number elsewhere. */
@@ -208,7 +223,7 @@ export async function recordOf(profileId: string): Promise<ProfileRecord> {
     /* Best first. A first place is what somebody opens a profile to see. */
     .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
 
-  return { entered, placings };
+  return { entered, created, placings };
 }
 
 function text(value: unknown): string | null {

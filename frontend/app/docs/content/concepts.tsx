@@ -70,6 +70,12 @@ export function Lifecycle() {
 
       <Terms rows={stages.map(([name, what], index) => [`${index + 1}. ${name}`, what])} />
 
+      <p>
+        The hackathon page uses plainer names for some of these stages. Screening appears as
+        Eligibility review, Finalization as Ranking, Settlement as Paying out and Completed as
+        Finished. They refer to the same stages.
+      </p>
+
       <H2 id="moving-on">Moving to the next stage</H2>
 
       <p>
@@ -178,17 +184,10 @@ export function SealedJudging() {
 
       <Terms
         rows={[
-          ["Easy", "A sealer service collects the encrypted cards and commits the root. Its address is named in the locked rules, so everybody knows who holds that role before the event starts."],
-          ["Strict", "Judges commit for themselves, and no sealer is involved."],
+          ["Easy", "The mode every hackathon uses today. A sealer service collects the encrypted cards and commits the root. Its address is named in the locked rules, so everybody knows who holds that role before the event starts."],
+          ["Strict", "Planned. Judges would commit for themselves, with no sealer involved. It is not yet available when creating a hackathon."],
         ]}
       />
-
-      <Callout title="Recusal">
-        <p>
-          A judge who is too close to a project recuses from it. A recusal is recorded as a
-          recusal, so it never reads as a card that was quietly withheld.
-        </p>
-      </Callout>
 
       <Cards slugs={["community-vote", "judges"]} />
     </>

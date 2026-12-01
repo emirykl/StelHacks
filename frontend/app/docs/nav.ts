@@ -39,7 +39,7 @@ export const GROUPS: DocGroup[] = [
       {
         slug: "how-it-works",
         title: "How it works",
-        summary: "Two contracts, one locked document and ten stages that only move forward.",
+        summary: "Two contracts, one locked document and nine stages that only move forward.",
         keywords: "architecture overview contracts",
       },
     ],
@@ -97,8 +97,8 @@ export const GROUPS: DocGroup[] = [
       {
         slug: "judges",
         title: "For judges",
-        summary: "Score under seal, recuse when you should and keep your receipt.",
-        keywords: "judge scorecard recusal",
+        summary: "Score under seal, with or without the AI review, and keep your receipt.",
+        keywords: "judge scorecard ai review receipt",
       },
       {
         slug: "builders",
@@ -111,6 +111,12 @@ export const GROUPS: DocGroup[] = [
         title: "Teams",
         summary: "Invitations, requests to join and why both need two signatures.",
         keywords: "team invite request captain members",
+      },
+      {
+        slug: "sponsors",
+        title: "For sponsors",
+        summary: "Add to a prize, back a place or propose a track of your own.",
+        keywords: "sponsor donate contribute backer track wall",
       },
     ],
   },
@@ -144,7 +150,7 @@ export const GROUPS: DocGroup[] = [
         slug: "fees",
         title: "Fees",
         summary: "What StelHacks charges, and how it is written into the rules.",
-        keywords: "pricing tier community standard annual",
+        keywords: "pricing fee percent free cost",
       },
       {
         slug: "contracts",

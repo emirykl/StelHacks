@@ -7,6 +7,7 @@ import { windowsOf, type Window } from "../../../lib/rules";
 import { prizeLabel, worthOf } from "../../../lib/money";
 import { phaseName } from "../../../lib/phase";
 import type { HackathonDetail } from "../../../lib/chain";
+import { cachedContributionsOf } from "../../../lib/cached-chain";
 
 /**
  * The top of a hackathon page: what it is, what it pays, and when it shuts.
@@ -26,8 +27,19 @@ import type { HackathonDetail } from "../../../lib/chain";
  */
 
 export async function Masthead({ hackathon }: { hackathon: HackathonDetail }) {
-  const worth = await worthOf(hackathon.asset, hackathon.prize);
-  const prize = prizeLabel(worth, hackathon.prize);
+  /* The frozen total plus every sponsor top-up since, the same figure the
+     card in the listing shows. The opening amount alone went stale the first
+     time anybody added to the pool. */
+  const contributions =
+    hackathon.prize === null
+      ? []
+      : await cachedContributionsOf(hackathon.contract_id).catch(() => []);
+  const current =
+    hackathon.prize === null
+      ? null
+      : contributions.reduce((sum, one) => sum + one.amount, hackathon.prize);
+  const worth = await worthOf(hackathon.asset, current);
+  const prize = prizeLabel(worth, current);
   const windows = hackathon.rules === null ? [] : windowsOf(hackathon.rules);
 
   return (

@@ -231,7 +231,7 @@ export async function HackathonCard({
             {sponsorable && (
               <Link
                 href={`/hackathons/${hackathon.slug}?donate=1#prizes`}
-                className={`${styles.donate} relative z-20 inline-flex min-h-11 shrink-0 items-center rounded-full bg-ink px-5 text-[0.9375rem] font-semibold text-paper transition-transform duration-150 ease-settle hover:-translate-y-0.5`}
+                className={`${styles.donate} relative z-20 inline-flex min-h-11 shrink-0 items-center rounded-full bg-ink px-5 text-[0.9375rem] font-semibold text-paper`}
               >
                 <span className="relative z-10 inline-flex items-center gap-2">
                   <Coin />

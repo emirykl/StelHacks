@@ -53,16 +53,16 @@ export function Organizers() {
         </p>
       </Callout>
 
-      <H2 id="ai-review">AI pre-review</H2>
+      <H2 id="sponsors">Sponsors</H2>
 
       <p>
-        For large events, an optional AI pre-review reads every submission and gives judges an
-        ordered list with a reason for every score. It never eliminates a project and never picks a
-        winner. Its score goes nowhere near the ranking, and judges can still open and score any
-        project.
+        If your rules allow it, anybody can add to the prize while the event runs. Contributions go
+        straight into the vault. A sponsor who wants their name on your page asks for it, and it
+        appears only once you approve it from the Management Panel. A sponsor can also propose a
+        track of their own, paid in full with the request, which you accept or decline.
       </p>
 
-      <Cards slugs={["fees", "discretion"]} />
+      <Cards slugs={["fees", "sponsors", "discretion"]} />
     </>
   );
 }
@@ -83,12 +83,12 @@ export function Judges() {
       <Steps
         items={[
           {
-            title: "Score your projects",
-            text: "Score each assigned project against the rubric. Your card is encrypted in your browser and sealed until the reveal.",
+            title: "Choose how to review",
+            text: "Manual review shows each project with its scoresheet. AI review reads every project first and ranks them against the same rubric, then you score them yourself.",
           },
           {
-            title: "Recuse when you should",
-            text: "If you are too close to a project, recuse yourself. It is recorded as a recusal, not as a missing card.",
+            title: "Score your projects",
+            text: "Score each project against the rubric before judging closes. Your card is encrypted in your browser and sealed until the reveal. Once the deadline passes, no card can be added.",
           },
           {
             title: "Keep your receipt",
@@ -100,6 +100,21 @@ export function Judges() {
           },
         ]}
       />
+
+      <H2 id="ai-review">AI review</H2>
+
+      <p>
+        AI review is optional and has two modes. <strong>Quick first</strong> reads each
+        project&apos;s write up, technical overview, README and repository structure, ranks them,
+        and lets you choose how many go on to a deep review or to you. <strong>Deep from the
+        start</strong> reads the source code of every project straight away. It is the most
+        thorough and the slowest.
+      </p>
+
+      <p>
+        Either way the AI does not remove any project or choose a winner. Every project stays in
+        the list, and the only scores that count are the ones you sign.
+      </p>
 
       <Callout title="Your signature carries weight">
         <p>
@@ -167,6 +182,60 @@ export function Builders() {
       </Callout>
 
       <Cards slugs={["teams", "community-vote"]} />
+    </>
+  );
+}
+
+export function Sponsors() {
+  return (
+    <>
+      <p>
+        Sponsoring a hackathon puts money into its prize vault, where it can only go to the winners.
+        Nobody, the organizer and StelHacks included, can take it out for anything else.
+      </p>
+
+      <H2 id="when">When you can sponsor</H2>
+
+      <p>
+        A hackathon accepts contributions only if its locked rules allow them, from the moment
+        registration opens until the reveal. A contribution made after the build has started still
+        reaches the winners; the page says so before you sign, because the teams chose their work
+        when the prize was smaller.
+      </p>
+
+      <H2 id="how">Three ways to contribute</H2>
+
+      <Terms
+        rows={[
+          ["Add to the prize", "Spread an amount across the places, either evenly or in proportion to what each place already pays."],
+          ["Back one place", "Put the whole amount on a single place, such as first prize in one track."],
+          ["Propose a track", "Ask for a category of your own and pay for it with the request. The organizer accepts or declines. A declined request returns all of the money in the same transaction. Your track is judged with the rubric and judges already in the rules."],
+        ]}
+      />
+
+      <H2 id="fee">The fee</H2>
+
+      <p>
+        The platform fee frozen in the hackathon&apos;s rules applies to contributions too, and it is
+        charged <strong>on top</strong>. The prize grows by exactly the amount you enter, and the
+        panel shows the fee before you sign. Hackathons under 5,000 dollars carry no fee.
+      </p>
+
+      <H2 id="credit">Being credited</H2>
+
+      <p>
+        Every contribution appears under the prizes with the address it came from. To show a name
+        instead, ask for credit when you contribute. The name appears once the organizer approves it.
+      </p>
+
+      <H2 id="refunds">Refunds</H2>
+
+      <p>
+        A contribution cannot be withdrawn. If the hackathon is cancelled, sponsors are refunded
+        first and in full, before anything returns to the organizer.
+      </p>
+
+      <Cards slugs={["prize-vault", "fees"]} />
     </>
   );
 }

@@ -85,7 +85,7 @@ export function Quickstart() {
         items={[
           {
             title: "Sign in",
-            text: "Sign in with your Google account, then pick a username. Your profile is created the first time you save it.",
+            text: "Sign in with your Google or GitHub account, then pick a username. Your profile is created the first time you save it.",
           },
           {
             title: "Connect a wallet",
@@ -112,7 +112,7 @@ export function Quickstart() {
           },
           {
             title: "Submit before the deadline",
-            text: "Submit your project from your team page. A link and a hash of what you handed in go on chain, so nobody can swap it afterwards.",
+            text: "Submit your project from the hackathon page once your team is set. A link and a hash of what you handed in go on chain, so nobody can swap it afterwards.",
           },
         ]}
       />
@@ -165,7 +165,7 @@ export function HowItWorks() {
       <H2 id="stages">Stages that only move forward</H2>
 
       <p>
-        A hackathon moves through ten <Link href="/docs/lifecycle">stages</Link>, one at a time and
+        A hackathon moves through nine <Link href="/docs/lifecycle">stages</Link>, one at a time and
         never back. Each stage opens exactly one door: funding, then registration, then screening,
         judging, reveal and payout. The contract refuses to skip a stage.
       </p>

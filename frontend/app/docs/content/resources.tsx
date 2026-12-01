@@ -123,6 +123,12 @@ export function Faq() {
         part in the ranking.
       </Question>
 
+      <Question q="What happens if I miss the judging deadline?">
+        Scores can only be submitted while judging is open. Once the deadline passes the page tells
+        you so, and a late card cannot be added, because it would not be under the root that was
+        committed.
+      </Question>
+
       <H2 id="teams">Teams and prizes</H2>
 
       <Question q="How is a team prize split?">
@@ -131,6 +137,18 @@ export function Faq() {
 
       <Question q="Why didn't I receive my prize?">
         Your wallet probably has no USDC trustline. Add one, and your share can be paid.
+      </Question>
+
+      <H2 id="sponsoring">Sponsoring</H2>
+
+      <Question q="Can I add money to somebody else's hackathon?">
+        Yes, if its rules allow sponsorship. Use the Sponsor button on the hackathon card or Add to
+        the prize on its page. The contribution goes straight into the vault and reaches the
+        winners. See <Link href="/docs/sponsors" className="underline underline-offset-2">For sponsors</Link>.
+      </Question>
+
+      <Question q="Can a sponsor get its money back?">
+        Only if the hackathon is cancelled. Sponsors are then refunded first and in full.
       </Question>
 
       <H2 id="organizing">Organizing</H2>
@@ -166,7 +184,6 @@ export function Glossary() {
           ["Sealed", "Encrypted and committed, unreadable to anybody until the reveal."],
           ["Merkle root", "One hash that commits to every scorecard or ballot at once."],
           ["Receipt", "A judge's proof that their card was in the counted set."],
-          ["Recusal", "A judge stepping aside from a project they are too close to."],
           ["Screening", "The stage where spam and rule breaches are cleared, before any score."],
           ["Sealer", "In Easy mode, the named service that commits scorecards."],
           ["Trustline", "A Stellar account's permission to hold an asset such as USDC."],
