@@ -11,11 +11,12 @@ import { rulesFor, type Tier } from "../../../lib/rules";
 import { codeOf, units } from "../../../lib/money";
 import { TokenMark } from "../../components/token";
 import { runningOf } from "../../../lib/running";
-import { Podium } from "./podium";
+import { Podium, Rest, ordinal, type Spot } from "./podium";
 import { Reveal } from "./reveal";
 import { teamMarks, type Mark } from "../../../lib/team-names";
 import { accept, assetOf, holds, type PrizeAsset } from "../../../lib/trustline";
 import { titleOf } from "../../../lib/words";
+import { Failure } from "../../components/toast";
 
 /**
  * Who won, and whether they have been paid.
@@ -409,18 +410,46 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
               </Button>
             </div>
 
-            {refused !== null && (
-              <p className="mt-4 text-[0.875rem] leading-relaxed text-broken">{refused}</p>
-            )}
+            <Failure why={refused} />
           </section>
         )}
 
         <div className="mt-10">
           <Reveal contractId={contractId}>
             <div className="rounded-[1.25rem] bg-paper px-8 py-10 ring-1 ring-rule">
-              {results.map((result) => (
-                <Podium key={result.track} places={result.places} marks={names} />
-              ))}
+              {results.map((result) => {
+                const code = codeOf(prizeAsset);
+                const spots: Spot[] = result.places
+                  .filter(
+                    (place) => place.rank <= 3 || payable.has(`${result.track}-${place.rank}`),
+                  )
+                  .map((place) => {
+                    const tier = tiers.find(
+                      (each) => each.track === result.track && each.rank === place.rank,
+                    );
+
+                    return {
+                      rank: place.rank,
+                      name: names.get(place.team)?.name ?? `Team ${place.team}`,
+                      image: names.get(place.team)?.logoUrl ?? null,
+                      detail: percent(place.finalScore),
+                      prize: tier === undefined ? undefined : <Prize amount={tier.amount} code={code} />,
+                      paid: place.paid,
+                    };
+                  });
+
+                return (
+                  <div key={result.track} className="[&+&]:mt-14">
+                    {results.length > 1 && (
+                      <h3 className="mb-6 text-center text-[1.3125rem] text-ink">
+                        {titleOf(result.track)}
+                      </h3>
+                    )}
+                    <Podium spots={spots} />
+                    <Rest spots={spots} />
+                  </div>
+                );
+              })}
             </div>
           </Reveal>
         </div>
@@ -465,11 +494,7 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
         {/* Only ever a failure now. What went right is said by the board
             itself: the rows say paid and the card asking for the payment is
             gone, which is a better confirmation than a transaction hash. */}
-        {outcome !== null && (
-          <p className="mt-8 max-w-[46rem] text-[0.9375rem] leading-relaxed text-broken">
-            {outcome.why}
-          </p>
-        )}
+        <Failure why={outcome?.why} />
       </div>
     </section>
   );
@@ -518,43 +543,26 @@ function Places({ tiers, code }: { tiers: Tier[]; code: string }) {
           <div key={track} className="mt-10">
             {tracks.length > 1 && <h3 className="text-[1.3125rem] text-ink">{titleOf(track)}</h3>}
 
-            <ol className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {tiers
-                .filter((tier) => tier.track === track)
-                .sort((a, b) => a.rank - b.rank)
-                .map((tier) => (
-                  <li
-                    key={tier.rank}
-                    className={`flex items-center gap-4 rounded-[1rem] p-5 ring-1 ring-inset ${
-                      tier.rank === 1 ? "bg-signal/10 ring-signal-deep/40" : "bg-paper ring-rule"
-                    }`}
-                  >
-                    <span
-                      className={`grid size-12 shrink-0 place-items-center rounded-full text-[1.125rem] font-bold tabular ${
-                        tier.rank === 1
-                          ? "bg-[#f5c542] text-ink"
-                          : tier.rank === 2
-                            ? "bg-[#d4d4d8] text-ink"
-                            : tier.rank === 3
-                              ? "bg-[#d99a5b] text-ink"
-                              : "bg-paper-sunk text-ink-soft"
-                      }`}
-                    >
-                      {tier.rank}
-                    </span>
+            <div className="mt-6 rounded-[1.25rem] bg-paper px-4 py-10 ring-1 ring-rule sm:px-8">
+              {(() => {
+                const spots: Spot[] = tiers
+                  .filter((tier) => tier.track === track)
+                  .map((tier) => ({
+                    rank: tier.rank,
+                    name: null,
+                    image: null,
+                    detail: null,
+                    prize: <Prize amount={tier.amount} code={code} />,
+                  }));
 
-                    <div className="min-w-0">
-                      <p className="text-[0.875rem] text-ink-soft">{ordinal(tier.rank)} place</p>
-                      <p className="mt-1 flex items-center gap-1.5 text-[1.375rem] font-bold tabular text-ink">
-                        {units(tier.amount)}
-                        <TokenMark code={code} className="size-[1.125rem]" />
-                        <span className="text-[1rem] font-semibold">{code}</span>
-                      </p>
-                      <p className="mt-1 text-[0.8125rem] text-ink-faint">To be announced</p>
-                    </div>
-                  </li>
-                ))}
-            </ol>
+                return (
+                  <>
+                    <Podium spots={spots} />
+                    <Rest spots={spots} />
+                  </>
+                );
+              })()}
+            </div>
           </div>
         ))}
       </div>
@@ -562,6 +570,13 @@ function Places({ tiers, code }: { tiers: Tier[]; code: string }) {
   );
 }
 
-function ordinal(rank: number): string {
-  return ["1st", "2nd", "3rd"][rank - 1] ?? `${rank}th`;
+/** A prize amount with the mark of what it is paid in. */
+function Prize({ amount, code }: { amount: bigint; code: string }) {
+  return (
+    <>
+      {units(amount)}
+      <TokenMark code={code} className="size-[0.9375rem]" />
+      <span>{code}</span>
+    </>
+  );
 }

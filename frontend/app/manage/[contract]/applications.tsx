@@ -7,6 +7,7 @@ import { arg, send, type Sent } from "../../../lib/send";
 import { decideAll, reasonHash, type Applicant } from "../../../lib/applications";
 import { linksOf, type Person } from "../../../lib/hackers";
 import { shorten } from "../../components/wallet-context";
+import { Failure } from "../../components/toast";
 
 /**
  * A face, or the initial of one, or the shape where one would be.
@@ -564,11 +565,7 @@ export function Applications({
         </>
       )}
 
-      {result !== null && (
-        <p className="mt-6 max-w-[46rem] text-[0.9375rem] leading-relaxed text-broken">
-          {result.why}
-        </p>
-      )}
+      <Failure why={result?.why} />
     </section>
   );
 }

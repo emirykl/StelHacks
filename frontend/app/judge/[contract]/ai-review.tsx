@@ -20,6 +20,7 @@ import type { Card } from "../../../lib/project";
 import type { Rubric } from "../../../lib/rubric";
 import type { Entry } from "../../../lib/submissions";
 import { titleOf } from "../../../lib/words";
+import { Failure } from "../../components/toast";
 
 /**
  * The AI review, as one of the two ways a judge can work through the entries.
@@ -230,9 +231,7 @@ export function AiReviewPanel({
         />
       )}
 
-      {refused !== null && (
-        <p className="max-w-[46rem] text-[0.9375rem] leading-relaxed text-broken">{refused}</p>
-      )}
+      <Failure why={refused} />
 
       <DeepConfirm
         asked={deepAsked}

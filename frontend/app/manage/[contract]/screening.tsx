@@ -7,6 +7,7 @@ import { reasonHash } from "../../../lib/applications";
 import type { Entry } from "../../../lib/submissions";
 import type { Card } from "../../../lib/project";
 import { titleOf } from "../../../lib/words";
+import { Failure } from "../../components/toast";
 
 /**
  * Striking out the entries nobody would argue about.
@@ -231,15 +232,10 @@ export function Screening({
         </>
       )}
 
-      {result !== null && (
-        <p
-          className={`mt-6 max-w-[46rem] text-[0.9375rem] leading-relaxed ${
-            result.ok ? "text-verified" : "text-broken"
-          }`}
-        >
-          {result.ok ? "Recorded." : result.why}
-        </p>
+      {result !== null && result.ok && (
+        <p className="mt-6 max-w-[46rem] text-[0.9375rem] leading-relaxed text-verified">Recorded.</p>
       )}
+      <Failure why={result !== null && !result.ok ? result.why : null} />
     </section>
   );
 }

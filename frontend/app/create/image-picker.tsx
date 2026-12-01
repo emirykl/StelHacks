@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import { SHAPES, uploadArtwork, type Shape } from "../../lib/artwork";
+import { Failure } from "../components/toast";
 
 /**
  * Choosing a picture, rather than pasting a link to one.
@@ -174,9 +175,7 @@ export function ImagePicker({
         Recommended size: {spec.width} × {spec.height} px. {spec.note}
       </span>
 
-      {refused !== null && (
-        <span className="text-[0.8125rem] leading-relaxed text-broken">{refused}</span>
-      )}
+      <Failure why={refused} />
     </div>
   );
 }

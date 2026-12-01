@@ -12,6 +12,7 @@ import { contributionsOf, placeName, type Contribution } from "../../../lib/spon
 import { proveAddressHex } from "../../../lib/wallet";
 import { titleOf } from "../../../lib/words";
 import { useWallet } from "../../components/wallet-context";
+import { Failure } from "../../components/toast";
 
 /**
  * Sponsors asking to be named, waiting on an answer.
@@ -249,9 +250,7 @@ export function BackerQueue({
         })}
       </div>
 
-      {why !== null && (
-        <p className="mt-5 text-[0.9375rem] leading-relaxed text-broken">{why}</p>
-      )}
+      <Failure why={why} />
     </section>
   );
 }

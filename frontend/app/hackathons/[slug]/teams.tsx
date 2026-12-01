@@ -16,6 +16,7 @@ import {
 } from "../../../lib/team-requests";
 import { answer, invite, invitesFor, type Invite } from "../../../lib/team-invites";
 import type { Hacker } from "../../../lib/hackers";
+import { Failure } from "../../components/toast";
 
 /**
  * Finding a team, and answering the people who found yours.
@@ -372,15 +373,12 @@ export function Teams({
           )}
         </div>
 
-        {said !== null && (
-          <p
-            className={`mt-8 max-w-[46rem] text-[1rem] leading-relaxed ${
-              said.ok ? "text-verified" : "text-broken"
-            }`}
-          >
+        {said !== null && said.ok && (
+          <p className="mt-8 max-w-[46rem] text-[1rem] leading-relaxed text-verified">
             {said.text}
           </p>
         )}
+        <Failure why={said !== null && !said.ok ? said.text : null} />
       </div>
     </section>
   );

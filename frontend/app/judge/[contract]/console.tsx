@@ -24,7 +24,9 @@ import {
 import { rememberCard, sealedCardsOf, type SealedCard } from "../../../lib/judged";
 import { proveAddress } from "../../../lib/wallet";
 import { toHex } from "../../../lib/hex";
+import { ownLink } from "../../../lib/site";
 import { AiReviewPanel } from "./ai-review";
+import { Failure } from "../../components/toast";
 
 /**
  * Scoring, in one sitting and at no cost to the judge.
@@ -221,9 +223,7 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
           </>
         )}
 
-        {refused !== null && (
-          <p className="max-w-[46rem] text-[0.9375rem] leading-relaxed text-broken">{refused}</p>
-        )}
+        <Failure why={refused} />
 
         {scoreable.length > 0 && sealed === scoreable.length && board}
       </div>
@@ -590,7 +590,7 @@ function Scoresheet({
           <div className="mt-4 flex flex-wrap gap-2">
             {/* The project's own page here, which is the address the team
                 pinned on chain when they entered. */}
-            <Visit href={entry.uri}>Project</Visit>
+            <Visit href={ownLink(entry.uri)}>Project</Visit>
 
             {card?.repositoryUrl != null && (
               <Visit href={card.repositoryUrl} icon={<Mark where="github" />}>

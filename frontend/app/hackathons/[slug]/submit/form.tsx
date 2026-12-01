@@ -17,6 +17,8 @@ import { proveAddressHex } from "../../../../lib/wallet";
 import type { Track } from "../../../../lib/rules";
 import type { FieldRule, SubmissionFields } from "../../../../lib/constitution";
 import { titleOf } from "../../../../lib/words";
+import { SITE } from "../../../../lib/site";
+import { Failure } from "../../../components/toast";
 
 /**
  * Entering a project, on a page of its own.
@@ -213,7 +215,7 @@ export function SubmitForm({
       */
       const projectUri = new URL(
         `/hackathons/${encodeURIComponent(slug)}/projects/${team}`,
-        window.location.origin,
+        SITE,
       ).toString();
 
       const outcome: Sent = await send(
@@ -482,9 +484,7 @@ export function SubmitForm({
           </CommitButton>
         </div>
 
-        {failed !== null && (
-          <p className="mt-6 max-w-[38rem] text-[0.9375rem] leading-relaxed text-broken">{failed}</p>
-        )}
+        <Failure why={failed} />
       </div>
     </Measure>
   );
@@ -807,7 +807,7 @@ function DeckPicker({
         </button>
       )}
 
-      {refused !== null && <span className="text-[0.875rem] text-broken">{refused}</span>}
+      <Failure why={refused} />
     </div>
   );
 }

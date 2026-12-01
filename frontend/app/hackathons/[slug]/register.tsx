@@ -14,6 +14,7 @@ import { challengeFor } from "../../../lib/organizer";
 import { linkWallet, ownerOf } from "../../../lib/link";
 import { proveAddressHex } from "../../../lib/wallet";
 import { howLong } from "../../../lib/schedule";
+import { Failure } from "../../components/toast";
 
 /**
  * The way in, as one control that knows where you are.
@@ -349,7 +350,7 @@ export function Register({
           above it changing to Pending or Registered. */}
       {result !== null && !result.ok && (
         <div className="grid gap-2">
-          <p className="max-w-[22rem] text-[0.875rem] leading-relaxed text-broken">{result.why}</p>
+          <Failure why={result.why} />
 
           {/* The one failure with a fix on this page, so the fix is on this page.
               Sending somebody to find a faucet is sending them away from the

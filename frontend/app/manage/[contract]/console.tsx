@@ -23,6 +23,7 @@ import { Screening } from "./screening";
 import { rulesFor, type Rules } from "../../../lib/rules";
 import { rootsOf } from "../../../lib/roots";
 import { titleOf } from "../../../lib/words";
+import { Failure } from "../../components/toast";
 
 /**
  * Getting a hackathon from written to open, one legal call at a time.
@@ -452,17 +453,12 @@ export function Console({
         </Overview>
       )}
 
-      {result !== null && (
-        <p
-          className={`max-w-[46rem] text-[0.9375rem] leading-relaxed ${
-            result.ok ? "text-verified" : "text-broken"
-          }`}
-        >
-          {result.ok
-            ? result.contractId === undefined
-              ? "Done."
-              : "The vault is on chain and bound to this hackathon."
-            : result.why}
+      <Failure why={result !== null && !result.ok ? result.why : null} />
+      {result !== null && result.ok && (
+        <p className="max-w-[46rem] text-[0.9375rem] leading-relaxed text-verified">
+          {result.contractId === undefined
+            ? "Done."
+            : "The vault is on chain and bound to this hackathon."}
         </p>
       )}
 
@@ -760,9 +756,7 @@ function Sealing({
         </div>
       )}
 
-      {why !== null && (
-        <p className="max-w-[40rem] text-[1rem] leading-relaxed text-broken">{why}</p>
-      )}
+      <Failure why={why} />
     </div>
   );
 }

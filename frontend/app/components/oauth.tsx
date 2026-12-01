@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { PROVIDER_NAMES, type Provider } from "../../lib/providers";
 import { browserClient } from "../../lib/supabase/client";
+import { Failure } from "./toast";
 
 /**
  * The ways in.
@@ -79,7 +80,7 @@ export function OAuthButtons({
         </button>
       ))}
 
-      {refused !== null && <p className="text-[0.9375rem] text-broken">{refused}</p>}
+      <Failure why={refused} />
     </div>
   );
 }

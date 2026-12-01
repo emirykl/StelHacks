@@ -28,6 +28,7 @@ import {
   type SubmissionFields,
   type Track,
 } from "../../lib/constitution";
+import { Failure } from "../components/toast";
 
 /**
  * Writing the rules, before they are frozen.
@@ -1482,11 +1483,7 @@ export function Wizard({
         {/* Only the refusals. "Created." was a line that appeared for the
             instant before the page moved on, telling somebody something the
             next screen was about to show them anyway. */}
-        {result !== null && !result.ok && (
-          <p className="max-w-[36rem] text-[0.9375rem] leading-relaxed text-broken">
-            {result.why}
-          </p>
-        )}
+        <Failure why={result !== null && !result.ok ? result.why : null} />
       </div>
     </div>
   );

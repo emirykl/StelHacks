@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "../../components/primitives";
 import { FORMATS, JUDGING, type Application } from "../../../lib/organizing";
 import { answer } from "./actions";
+import { Failure } from "../../components/toast";
 
 /**
  * The queue somebody works through.
@@ -248,11 +249,7 @@ function Row({ application, number }: { application: Application; number: number
         </div>
       )}
 
-      {problem !== null && (
-        <p className="mt-4 text-[0.9375rem] leading-relaxed text-broken" role="status">
-          {problem}
-        </p>
-      )}
+      <Failure why={problem} />
     </div>
   );
 }

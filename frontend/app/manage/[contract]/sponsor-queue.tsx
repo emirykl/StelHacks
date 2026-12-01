@@ -12,6 +12,7 @@ import {
   proposedTracksOf,
   type ProposedTrack,
 } from "../../../lib/sponsor";
+import { Failure } from "../../components/toast";
 
 /**
  * Sponsors asking for a category of their own, waiting on an answer.
@@ -148,9 +149,7 @@ export function SponsorQueue({
         ))}
       </div>
 
-      {why !== null && (
-        <p className="mt-5 text-[0.9375rem] leading-relaxed text-broken">{why}</p>
-      )}
+      <Failure why={why} />
     </section>
   );
 }

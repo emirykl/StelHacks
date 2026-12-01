@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { saveAvatar } from "./actions";
 import { uploadAvatar } from "../../lib/avatar";
+import { Failure } from "../components/toast";
 
 /**
  * The picture, changed where it is shown.
@@ -129,11 +130,7 @@ export function AvatarPicker({
         </span>
       </button>
 
-      {refused !== null && (
-        <p className="mt-2 max-w-[14rem] text-[0.8125rem] leading-relaxed text-broken">
-          {refused}
-        </p>
-      )}
+      <Failure why={refused} />
     </div>
   );
 }
