@@ -7,12 +7,11 @@ import { SubRosaSeal } from "./sub-rosa";
 /**
  * The five panels, four of them with a drawing.
  *
- * Nothing here moves. The drawings used to arrive from a direction each, tied
- * to the scroll, and the section was busier for it than it was clear: the
- * reader is here to read five short sentences, and a picture travelling across
- * the frame while they do is competing with them. A panel replaces the one
- * before it, the picture beside it is simply there, and the only motion left in
- * the section is the scroll itself.
+ * The drawings used to arrive from a direction each, tied to the scroll, and
+ * the section was busier for it than it was clear. A panel now hands over to
+ * the next one in place: the words and the picture dissolve into each other
+ * without travelling, so the reader's eye stays where it was. Swapping with
+ * `hidden` was clearer still but snapped, and the snap read as a glitch.
  *
  * The art is yellow on black and the section behind it is very nearly black, so
  * the backgrounds are dropped with a screen blend rather than cut out of the
@@ -137,7 +136,14 @@ export function LandingFeatures() {
           </div>
           <div className={styles.featurePanels}>
             {features.map((feature, index) => (
-              <article key={feature.label} id={`feature-${index}`} hidden={active !== index} className={styles.featurePanel}>
+              <article
+                key={feature.label}
+                id={`feature-${index}`}
+                aria-hidden={active !== index}
+                inert={active !== index}
+                data-active={active === index}
+                className={styles.featurePanel}
+              >
                 <div className={styles.featureWords}>
                   <h2 className={styles.sectionTitle}>{feature.title}<br /><span>{feature.accent}</span></h2>
                   <p className={styles.featureDescription}>{feature.description}</p>

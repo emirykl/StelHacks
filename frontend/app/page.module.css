@@ -166,10 +166,13 @@
 }
 .featureNav button:hover,
 .featureNav button[aria-pressed="true"] { color: var(--landing-accent); }
-.featureDot { width: 0.375rem; height: 0.375rem; border-radius: 50%; background: currentColor; opacity: 0; }
-.featureNav button[aria-pressed="true"] .featureDot { opacity: 1; }
-.featurePanels { min-width: 0; }
+.featureDot { width: 0.375rem; height: 0.375rem; border-radius: 50%; background: currentColor; opacity: 0; scale: 0.4; transition: opacity 300ms ease, scale 300ms cubic-bezier(0.22, 1, 0.36, 1); }
+.featureNav button[aria-pressed="true"] .featureDot { opacity: 1; scale: 1; }
+/* Every panel sits in the same cell, so the outgoing one and the incoming one
+   overlap while they cross and the frame keeps the height of the tallest. */
+.featurePanels { display: grid; min-width: 0; }
 .featurePanel {
+  grid-area: 1 / 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr);
   align-items: center;
@@ -183,7 +186,26 @@
   of the image would land a fraction outside it, blended against nothing, and
   draw a hairline of true black across the foot of every drawing. Left plain,
   the blend reaches the black surface on the pin.
+
+  The same goes for opacity, which also groups. So the panel never fades: its
+  two children do, each on its own. The picture carries the opacity on the very
+  element that blends, which still blends against the pin, and only the words,
+  which blend with nothing, are allowed to move.
 */
+.featurePanel[data-active="false"] { visibility: hidden; transition: visibility 0s linear 520ms; }
+.featureWords,
+.featureArt {
+  transition:
+    opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    translate 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.featurePanel[data-active="false"] .featureWords { opacity: 0; translate: 0 0.75rem; }
+.featurePanel[data-active="false"] .featureArt { opacity: 0; filter: blur(10px); }
+/* The incoming panel waits a beat so it arrives as the outgoing one leaves
+   rather than both being half there at once. */
+.featurePanel[data-active="true"] .featureWords { transition-delay: 90ms; }
+.featurePanel[data-active="true"] .featureArt { transition-delay: 140ms; }
 .featureWords { min-width: 0; }
 .sectionTitle { font-size: clamp(3rem, 5.8vw, 7rem); }
 .sectionTitle > span { color: var(--landing-accent); }
@@ -278,5 +300,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .binaryRain span { animation: none; }
-  .featureNav button { transition: none; }
+  .featureNav button,
+  .featureDot { transition: none; }
+  .featureWords,
+  .featureArt,
+  .featurePanel[data-active="false"] { transition: none; }
 }
