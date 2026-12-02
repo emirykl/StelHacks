@@ -131,7 +131,15 @@ export function SponsorPanel({
     : typed.trim() === ""
       ? BigInt(0)
       : toSmallestUnit(typed);
-  const fee = feeOn(amount, feeBps(rules));
+  /* A free event stays free while its pool is under the fee line. A
+     contribution that leaves the pool at or past it pays the platform rate on
+     itself, the same arithmetic the contract does, so the figure quoted here is
+     the figure charged. */
+  const pool = positions.reduce((sum, one) => sum + one.worth, BigInt(0));
+  const crosses =
+    feeBps(rules) < PLATFORM_FEE_BPS && amount > BigInt(0) && pool + amount >= FEE_THRESHOLD_DOLLAR_UNITS;
+  const rate = feeBps(rules) >= PLATFORM_FEE_BPS ? feeBps(rules) : crosses ? PLATFORM_FEE_BPS : 0;
+  const fee = feeOn(amount, rate);
   const floor = rules.sponsorship.minBounty;
 
   /* What each place would get, worked out the way the contract works it out.
@@ -173,15 +181,6 @@ export function SponsorPanel({
   const short = held !== null && toSmallestUnit(held) < amount + fee;
   const belowFloor = amount > BigInt(0) && amount < floor;
 
-  /* A free event stays under the fee line. The contract refuses a
-     contribution that would carry the pool to five thousand, because the rate
-     it froze is zero and otherwise opening just under the line and topping up
-     from a second wallet would run an event of any size for nothing. Said here
-     first, with the room that is left, rather than as a failed signature. */
-  const pool = positions.reduce((sum, one) => sum + one.worth, BigInt(0));
-  const room = FEE_THRESHOLD_DOLLAR_UNITS - pool;
-  const overLine = feeBps(rules) < PLATFORM_FEE_BPS && amount > BigInt(0) && amount >= room;
-
   /* Trimmed and capped here rather than only on the way into the database,
      because these three strings are what the digest is taken over and what the
      row is written from. Hashing one spelling and storing another would leave a
@@ -199,7 +198,6 @@ export function SponsorPanel({
     /* The contract refuses a place with nothing behind it. */
     (!custom || chosen.every((one) => amountFor(one.rank) > BigInt(0))) &&
     !belowFloor &&
-    !overLine &&
     !short &&
     !needsTrustline &&
     /* A name is asked for because it is the line that goes on somebody else's
@@ -550,7 +548,7 @@ export function SponsorPanel({
                 {units(amount)} {code}
               </Line>
 
-              <Line name={`Platform fee (${(feeBps(rules) / 100).toFixed(1)}%)`}>
+              <Line name={`Platform fee (${(rate / 100).toFixed(1)}%)`}>
                 {units(fee)} {code}
               </Line>
 
@@ -561,11 +559,17 @@ export function SponsorPanel({
               </div>
             </dl>
 
+            {crosses && (
+              <p className="text-[0.875rem] leading-relaxed text-ink-soft">
+                With this contribution the prize pool reaches 5,000 {code}, so the five percent
+                platform fee applies to your contribution. It is charged on top, and the prize
+                still grows by the full amount.
+              </p>
+            )}
+
             <Trouble
               address={address}
               belowFloor={belowFloor}
-              overLine={overLine}
-              room={room > BigInt(0) ? units(room) : "0"}
               floor={units(floor)}
               short={short}
               held={held}
@@ -680,8 +684,6 @@ function Field({
 function Trouble({
   address,
   belowFloor,
-  overLine,
-  room,
   floor,
   short,
   held,
@@ -691,10 +693,6 @@ function Trouble({
 }: {
   address: string | null;
   belowFloor: boolean;
-  /** Whether this would carry a free event's pool to the fee line. */
-  overLine: boolean;
-  /** How much a free event can still take, formatted. */
-  room: string;
   floor: string;
   short: boolean;
   held: string | null;
@@ -710,9 +708,7 @@ function Trouble({
         ? "Connect a wallet to add to this prize."
         : belowFloor
           ? `The rules set the smallest contribution at ${floor} ${code}.`
-          : overLine
-            ? `This hackathon is free because its prize is under 5,000 ${code}, and contributions cannot take it past that. It can take less than ${room} ${code} more.`
-            : short
+          : short
             ? `This wallet holds ${held ?? "0"} ${code}, which does not cover the contribution and the fee.`
             : !named
               ? "Say who to credit. It goes on the wall once the organizer agrees to it."

@@ -66,7 +66,7 @@ import { Failure } from "../components/toast";
   is the failure worth having: it names the missing step instead of appearing
   three calls later as a rejected document.
 */
-const CORE_WASM = "4da04eb13b62586f3b1a9fb7a30e5c7918a75164607c3576dc402ffa08050636";
+const CORE_WASM = "363963d45e78f855748c7f3166bf054a27b268dc97c43a21731cd8f5e26a868b";
 
 export function Wizard({
   userId,

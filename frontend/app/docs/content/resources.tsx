@@ -27,8 +27,8 @@ export function Fees() {
       <p>
         The rule is checked by the contract itself, not only by this site. A hackathon with 5,000
         dollars or more in prizes cannot be created without the five percent fee paid to the
-        platform. A free hackathon cannot be pushed past 5,000 by sponsors either: the contract
-        refuses any contribution that would take its pool to that line.
+        platform. Sponsors can take a free hackathon past 5,000, and from that point each
+        contribution pays the five percent fee on itself, never on the organizer&apos;s prize.
       </p>
 
       <H2 id="locked">Written into the rules</H2>

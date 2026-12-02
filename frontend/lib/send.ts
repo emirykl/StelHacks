@@ -263,7 +263,7 @@ const meanings: Record<number, string> = {
   41: "you have already applied",
   42: "your application has not been approved yet",
   44: "this submission is not eligible",
-  88: "this contribution was refused. The hackathon may not accept sponsors now, the amount may be under its minimum, or it would take a free hackathon past 5,000 in prizes",
+  88: "this contribution was refused. The hackathon may not accept sponsors now, or the amount may be under its minimum",
 };
 
 function readable(raw: string): string {

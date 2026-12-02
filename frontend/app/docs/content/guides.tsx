@@ -223,9 +223,9 @@ export function Sponsors() {
       </p>
 
       <p>
-        A hackathon under 5,000 dollars is free, and it stays under that line: the contract refuses
-        a contribution that would take its prize pool to 5,000 or more, and the panel tells you how
-        much room is left before you sign.
+        A hackathon under 5,000 dollars is free, and contributions to it are free while its prize
+        pool stays under that line. A contribution that takes the pool to 5,000 or more pays the
+        five percent fee on itself only, and the panel tells you before you sign.
       </p>
 
       <H2 id="credit">Being credited</H2>
