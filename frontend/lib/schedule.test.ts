@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { carryForward, orderProblem, type Moveable } from "./schedule";
+import { carryForward, moveProblem, orderProblem, type Moveable } from "./schedule";
 
 /**
  * The two rules an organizer meets when a hackathon runs late.
@@ -115,5 +115,53 @@ describe("carrying a move through to the deadlines after it", () => {
 
   it("does nothing when the moment is not actually later", () => {
     expect(carryForward(1, 11 * DAY, schedule(), now)).toEqual([]);
+  });
+});
+
+describe("refusing a move before anybody signs for it", () => {
+  const allowance = { times: 2, seconds: 7 * DAY };
+  const now = DAY;
+
+  it("takes a carried run that keeps every deadline inside its allowance", () => {
+    expect(moveProblem(0, 11 * DAY, { deadlines: schedule(), allowance }, true, now)).toBeNull();
+  });
+
+  /**
+   * The case that reached the wallet before this existed. A carried run keeps
+   * the order, so nothing warned, and the contract refused the whole thing
+   * because a later deadline had no moves left.
+   */
+  it("refuses a carried run when a later deadline has spent its moves", () => {
+    const deadlines = schedule().map((deadline) =>
+      deadline.at === 3 ? { ...deadline, timesMoved: 2 } : deadline,
+    );
+
+    expect(moveProblem(0, 11 * DAY, { deadlines, allowance }, true, now)).toMatch(/judging ends/i);
+  });
+
+  it("refuses a carried run that would take a later deadline past its budget", () => {
+    const deadlines = schedule().map((deadline) =>
+      deadline.at === 2 ? { ...deadline, timesMoved: 1, secondsAdded: 6 * DAY } : deadline,
+    );
+
+    expect(moveProblem(0, 12 * DAY, { deadlines, allowance }, true, now)).toMatch(
+      /eligibility review/i,
+    );
+  });
+
+  it("refuses a single move that overtakes the deadline after it", () => {
+    expect(moveProblem(0, 13 * DAY, { deadlines: schedule(), allowance }, false, now)).toMatch(
+      /build deadline/i,
+    );
+  });
+
+  it("refuses moving a deadline earlier", () => {
+    expect(moveProblem(1, 11 * DAY, { deadlines: schedule(), allowance }, true, now)).toMatch(
+      /more time/i,
+    );
+  });
+
+  it("refuses a moment that has already gone", () => {
+    expect(moveProblem(1, now, { deadlines: schedule(), allowance }, true, now)).toMatch(/now/i);
   });
 });

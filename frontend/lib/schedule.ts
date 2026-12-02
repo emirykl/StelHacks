@@ -285,3 +285,63 @@ export async function extendSchedule(
 
   return send(contractId, "extend_schedule", [{ value: encoded! }, { value: digest! }], from);
 }
+
+/**
+ * Why a whole move would be refused, single or carried, said before signing.
+ *
+ * `orderProblem` only knows about neighbours, and a carried move keeps the
+ * order by construction, so on its own it let the run through and left the
+ * contract to refuse it: a later deadline whose allowance was already spent,
+ * or one the shift would carry past its budget, failed the whole transaction
+ * after the wallet prompt. Every step is checked here the way `move_deadlines`
+ * checks it, so a schedule that would come out of order or over budget never
+ * reaches a signature.
+ */
+export function moveProblem(
+  at: number,
+  moment: number,
+  found: Movable,
+  carry: boolean,
+  now: number,
+): string | null {
+  const from = found.deadlines.find((deadline) => deadline.at === at);
+
+  if (from === undefined) {
+    return null;
+  }
+
+  if (moment <= now) {
+    return "Has to be later than it is now.";
+  }
+
+  if (moment <= from.moment) {
+    return "Has to be later than the deadline it replaces. A deadline can only be given more time.";
+  }
+
+  const moves = carry
+    ? carryForward(at, moment, found.deadlines, now)
+    : [{ deadline: at, movedTo: moment }];
+
+  for (const step of moves) {
+    const held = found.deadlines.find((deadline) => deadline.at === step.deadline);
+
+    if (held === undefined) {
+      continue;
+    }
+
+    const added = step.movedTo - held.moment;
+    const name = step.deadline === at ? "This deadline" : held.name;
+
+    if (held.timesMoved >= found.allowance.times) {
+      return `${name} has already used every move the rules allow.`;
+    }
+
+    if (held.secondsAdded + added > found.allowance.seconds) {
+      return `${name} would gain more time than the published allowance leaves it.`;
+    }
+  }
+
+  /* A carried run keeps every gap, so only a single move can break the order,
+     and only against the neighbours it is not dragging along. */
+  return carry ? null : orderProblem(at, moment, found.deadlines);
+}

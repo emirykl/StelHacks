@@ -8,7 +8,7 @@ import { reasonHash } from "../../../lib/applications";
 import {
   carryForward,
   extendSchedule,
-  orderProblem,
+  moveProblem,
   scheduleOf,
   type Movable,
 } from "../../../lib/schedule";
@@ -193,96 +193,97 @@ export function Schedule({
                   )}
                 </div>
 
-                {moving === deadline.at && (
-                  <div className="mt-5 grid gap-4 rounded-[0.875rem] bg-paper-sunk p-5">
-                    <label className="grid gap-2">
-                      <span className="label text-[0.8125rem] font-semibold text-ink">
-                        New moment
-                      </span>
+                {moving === deadline.at && (() => {
+                  const asked = Math.floor(new Date(when).getTime() / 1000);
+                  const problem = Number.isFinite(asked)
+                    ? moveProblem(deadline.at, asked, found, carry, now)
+                    : null;
 
-                      <input
-                        type="datetime-local"
-                        value={when}
-                        onChange={(event) => setWhen(event.target.value)}
-                        className="tabular h-12 w-full max-w-[20rem] rounded-[0.625rem] bg-paper px-4 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
-                      />
-
-                      {(() => {
-                        /* Said while the date is still being typed. The contract
-                           checks the same thing and answers with a failed
-                           transaction and a number, which is the worst moment
-                           and the worst words to learn it in. */
-                        const asked = Math.floor(new Date(when).getTime() / 1000);
-                        const wrong = Number.isFinite(asked)
-                          ? carry
-                            ? null
-                            : orderProblem(deadline.at, asked, found.deadlines)
-                          : null;
-
-                        if (wrong !== null) {
-                          return <span className="text-[0.875rem] text-danger">{wrong}</span>;
-                        }
-
-                        return (
+                  return (
+                    <div className="mt-5 grid gap-4 rounded-[0.875rem] bg-paper-sunk p-5">
+                      <label className="grid gap-2">
+                        <span className="label text-[0.8125rem] font-semibold text-ink">
+                          New moment
+                        </span>
+  
+                        <input
+                          type="datetime-local"
+                          value={when}
+                          onChange={(event) => setWhen(event.target.value)}
+                          className="tabular h-12 w-full max-w-[20rem] rounded-[0.625rem] bg-paper px-4 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
+                        />
+  
+                        {/* Said while the date is still being typed. The
+                            contract checks the same things and answers with a
+                            failed transaction and a number, which is the worst
+                            moment and the worst words to learn it in. */}
+                        {problem === null ? (
                           <span className="text-[0.875rem] text-ink-faint">
                             Later than it is now, and inside the published allowance.
                           </span>
-                        );
-                      })()}
-                    </label>
-
-                    {/* The ordinary case rather than an extra. Everything after
-                        this deadline keeps its own gap and travels with it, so a
-                        week added to the build window is a week added to the
-                        rounds that follow rather than a week taken out of
-                        them. */}
-                    <label className="flex items-start gap-3">
-                      <input
-                        type="checkbox"
-                        checked={carry}
-                        onChange={(event) => setCarry(event.target.checked)}
-                        className="mt-1 size-4 accent-ink"
-                      />
-
-                      <span className="grid gap-1">
-                        <span className="text-[0.9375rem] text-ink">
-                          Move everything after it by the same amount
+                        ) : (
+                          <span className="text-[0.875rem] text-danger">{problem}</span>
+                        )}
+                      </label>
+  
+                      {/* The ordinary case rather than an extra. Everything after
+                          this deadline keeps its own gap and travels with it, so a
+                          week added to the build window is a week added to the
+                          rounds that follow rather than a week taken out of
+                          them. */}
+                      <label className="flex items-start gap-3">
+                        <input
+                          type="checkbox"
+                          checked={carry}
+                          onChange={(event) => setCarry(event.target.checked)}
+                          className="mt-1 size-4 accent-ink"
+                        />
+  
+                        <span className="grid gap-1">
+                          <span className="text-[0.9375rem] text-ink">
+                            Move everything after it by the same amount
+                          </span>
+  
+                          <span className="text-[0.875rem] text-ink-faint">
+                            One signature for the whole run. Each deadline spends its own allowance,
+                            and any that has already passed is left where it is.
+                          </span>
                         </span>
-
+                      </label>
+  
+                      <label className="grid gap-2">
+                        <span className="label text-[0.8125rem] font-semibold text-ink">Why</span>
+  
+                        <textarea
+                          value={reason}
+                          onChange={(event) => setReason(event.target.value.slice(0, 2_000))}
+                          rows={3}
+                          placeholder="The venue lost power for three hours on Saturday night."
+                          className="rounded-[0.625rem] bg-paper p-4 text-[1rem] leading-relaxed text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
+                        />
+  
                         <span className="text-[0.875rem] text-ink-faint">
-                          One signature for the whole run. Each deadline spends its own allowance,
-                          and any that has already passed is left where it is.
+                          Hashed and written to the chain with the move. Keep the words: the
+                          digest is what anybody later checks them against.
                         </span>
-                      </span>
-                    </label>
-
-                    <label className="grid gap-2">
-                      <span className="label text-[0.8125rem] font-semibold text-ink">Why</span>
-
-                      <textarea
-                        value={reason}
-                        onChange={(event) => setReason(event.target.value.slice(0, 2_000))}
-                        rows={3}
-                        placeholder="The venue lost power for three hours on Saturday night."
-                        className="rounded-[0.625rem] bg-paper p-4 text-[1rem] leading-relaxed text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
-                      />
-
-                      <span className="text-[0.875rem] text-ink-faint">
-                        Hashed and written to the chain with the move. Keep the words: the
-                        digest is what anybody later checks them against.
-                      </span>
-                    </label>
-
-                    <div>
-                      <Button
-                        disabled={busy || when.length === 0 || reason.trim().length === 0}
-                        onClick={() => void move(deadline.at)}
-                      >
-                        {busy ? "Signing" : "Move the deadline"}
-                      </Button>
+                      </label>
+  
+                      <div>
+                        <Button
+                          disabled={
+                            busy ||
+                            when.length === 0 ||
+                            reason.trim().length === 0 ||
+                            problem !== null
+                          }
+                          onClick={() => void move(deadline.at)}
+                        >
+                          {busy ? "Signing" : "Move the deadline"}
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             );
           })}
