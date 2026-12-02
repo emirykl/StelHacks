@@ -56,10 +56,14 @@ export async function Masthead({ hackathon }: { hackathon: HackathonDetail }) {
               title row spanning both left a slab of empty paper beside the
               picture; stacked here it is what fills that height, and the name
               ends up beside the prize it is asking somebody to compete for. */}
-          <div className="flex flex-col gap-7 lg:order-2">
+          {/* Anchored to the foot of the column. The rail is the taller of the
+              two, and with the picture pinned to the top the slack collected
+              between it and the name, so the banner read as belonging to
+              nothing. Pushed down, the picture and its name stay one unit. */}
+          <div className="flex flex-col gap-7 lg:order-2 lg:justify-end">
             <Picture hackathon={hackathon} />
 
-            <div className="flex flex-1 flex-wrap items-end justify-between gap-x-8 gap-y-5">
+            <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
               <div className="min-w-0">
                 {/* The mark and the name grew together rather than the name
                     alone. A logo held at its old size beside a larger title
