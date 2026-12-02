@@ -64,6 +64,7 @@ export default async function Hackathon({
           choosing one shows what has already arrived rather than waiting on a
           round trip that redraws the whole page. */}
       <Tabs
+        contractId={hackathon.contract_id}
         at={at}
         counts={{ projects, hackers }}
         panels={{

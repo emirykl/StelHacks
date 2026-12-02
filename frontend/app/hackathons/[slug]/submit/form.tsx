@@ -77,7 +77,10 @@ export function SubmitForm({
   const [failed, setFailed] = useState<string | null>(null);
   const [chainAccepted, setChainAccepted] = useState(false);
 
-  const [track, setTrack] = useState(tracks[0]?.id ?? "");
+  /* Chosen for the team only when there is nothing to choose. With several
+     tracks the first one was preselected, and a team that never looked at the
+     row was filed into a competition it had not picked, on chain. */
+  const [track, setTrack] = useState(tracks.length === 1 ? tracks[0].id : "");
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [deployed, setDeployed] = useState("");
@@ -304,7 +307,10 @@ export function SubmitForm({
             {/* Always asked, even with one track, so the team sees which
                 competition the entry goes into before it is filed. */}
             <div className="grid gap-2">
-              <span className="text-[1rem] font-semibold text-ink">Track</span>
+              <span className="flex items-baseline gap-2">
+                <span className="text-[1rem] font-semibold text-ink">Track</span>
+                <span className="text-[0.875rem] text-signal-deep dark:text-signal">required</span>
+              </span>
 
               <div className="flex flex-wrap gap-2">
                 {tracks.map((one) => (

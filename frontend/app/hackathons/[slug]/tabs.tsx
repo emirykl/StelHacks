@@ -5,6 +5,8 @@ import { motion, useReducedMotion } from "framer-motion";
 
 import { Measure } from "../../components/primitives";
 import { TABS, TAB_NAMES, type Tab } from "./tab";
+import { useWallet } from "../../components/wallet-context";
+import { standingOf } from "../../../lib/participate";
 
 /**
  * The four ways to read one hackathon.
@@ -23,16 +25,19 @@ import { TABS, TAB_NAMES, type Tab } from "./tab";
  */
 
 export function Tabs({
+  contractId,
   at,
   counts,
   panels,
 }: {
+  contractId: string;
   at: Tab;
   /** Shown beside a tab that has a number worth knowing before opening it. */
   counts: Partial<Record<Tab, number | null>>;
   panels: Record<Tab, ReactNode>;
 }) {
   const [chosen, setChosen] = useState<Tab>(at);
+  const teamed = useTeamed(contractId);
 
   /* A link elsewhere on the page that names a tab still lands on it. */
   useEffect(() => setChosen(at), [at]);
@@ -79,6 +84,7 @@ export function Tabs({
                 key={tab}
                 tab={tab}
                 chosen={tab === chosen}
+                name={tab === "find-team" && teamed ? "My team" : TAB_NAMES[tab]}
                 count={counts[tab] ?? null}
                 onChoose={() => choose(tab)}
               />
@@ -107,11 +113,13 @@ export function Tabs({
  */
 function One({
   tab,
+  name,
   chosen,
   count,
   onChoose,
 }: {
   tab: Tab;
+  name: string;
   chosen: boolean;
   count: number | null;
   onChoose: () => void;
@@ -134,7 +142,7 @@ function One({
         chosen ? "text-ink" : "text-ink-soft hover:text-ink"
       }`}
     >
-      {TAB_NAMES[tab]}
+      {name}
 
       {count !== null && (
         <span
@@ -158,4 +166,37 @@ function One({
       )}
     </a>
   );
+}
+
+/**
+ * Whether the connected wallet is already on a team here.
+ *
+ * Somebody with a team opens that tab to manage it, not to find one, and a
+ * label asking them to find what they already have sent them looking past it.
+ * Read from the contract, as the tab itself reads it, so the two never
+ * disagree about whether a team exists.
+ */
+function useTeamed(contractId: string): boolean {
+  const { wallet } = useWallet();
+  const address = wallet?.address ?? null;
+  const [teamed, setTeamed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+
+    void (async () => {
+      const found =
+        address === null ? null : await standingOf(contractId, address).catch(() => null);
+
+      if (alive) {
+        setTeamed((found?.teams.length ?? 0) > 0);
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [contractId, address]);
+
+  return teamed;
 }
