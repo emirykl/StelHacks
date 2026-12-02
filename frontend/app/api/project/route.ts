@@ -1,3 +1,4 @@
+import { looksLikeLink } from "../../../lib/web-address";
 import { looksLikeContract } from "../../../lib/explorer";
 import { NextResponse } from "next/server";
 
@@ -124,9 +125,9 @@ export async function POST(request: Request) {
     logo_url: text(body.logo_url),
     banner_url: text(body.banner_url),
     pitch_deck_url: text(body.pitch_deck_url),
-    repository_url: text(body.repository_url),
-    live_url: text(body.live_url),
-    demo_video_url: text(body.demo_video_url),
+    repository_url: link(body.repository_url),
+    live_url: link(body.live_url),
+    demo_video_url: link(body.demo_video_url),
     /* Refused rather than stored malformed. The column has the same check, and
        a row rejected by the database fails the whole write, taking a good
        description down with a typo in an optional field. */
@@ -211,6 +212,20 @@ function bounded(value: unknown, limit: number): string | null {
 
 function text(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
+/**
+ * A deliverable link, or nothing when it is not one.
+ *
+ * The form refuses these before signing, but this route takes a request from
+ * anybody, and the value ends up as an `href` on the project page. Dropped
+ * rather than refused, the way a malformed contract address is, so one bad
+ * optional link does not take the rest of the write up down with it.
+ */
+function link(value: unknown): string | null {
+  const typed = text(value);
+
+  return typed !== null && looksLikeLink(typed) ? typed : null;
 }
 
 /** Who the chain says is on a team, or nothing when it says no such team. */

@@ -1,6 +1,7 @@
 "use client";
 
 import { looksLikeContract } from "../../../../lib/explorer";
+import { looksLikeLink } from "../../../../lib/web-address";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -114,7 +115,19 @@ export function SubmitForm({
   const missing = (rule: FieldRule, value: string) =>
     rule === "required" && value.trim().length === 0;
 
+  /* Typed and not the shape it has to be. Checked whether the field is demanded
+     or merely offered, because an optional link that leads nowhere is still a
+     broken link in a signed entry. */
+  const malformed = (value: string, fits: (typed: string) => boolean) =>
+    value.trim().length > 0 && !fits(value.trim());
+
+  const LINK = "Has to be a full address, starting with https://";
+
   const ready =
+    !malformed(repo, looksLikeLink) &&
+    !malformed(live, looksLikeLink) &&
+    !malformed(video, looksLikeLink) &&
+    !malformed(deployed, looksLikeContract) &&
     title.trim().length > 0 &&
     track.length > 0 &&
     !missing(requires.repository, repo) &&
@@ -401,6 +414,7 @@ export function SubmitForm({
                 placeholder="https://github.com/…"
                 icon={<GitHub />}
                 optional={requires.repository === "optional"}
+                note={malformed(repo, looksLikeLink) ? LINK : undefined}
               />
             )}
 
@@ -412,6 +426,7 @@ export function SubmitForm({
                 placeholder="https://…"
                 icon={<Globe />}
                 optional={requires.liveUrl === "optional"}
+                note={malformed(live, looksLikeLink) ? LINK : undefined}
               />
             )}
 
@@ -423,6 +438,7 @@ export function SubmitForm({
                 placeholder="https://…"
                 icon={<YouTube />}
                 optional={requires.demoVideo === "optional"}
+                note={malformed(video, looksLikeLink) ? LINK : undefined}
               />
             )}
 
@@ -440,7 +456,7 @@ export function SubmitForm({
                 icon={<Stellar />}
                 optional={requires.deployedContract === "optional"}
                 note={
-                  deployed.trim().length > 0 && !looksLikeContract(deployed.trim())
+                  malformed(deployed, looksLikeContract)
                     ? "A contract id starts with C and is 56 characters."
                     : undefined
                 }
