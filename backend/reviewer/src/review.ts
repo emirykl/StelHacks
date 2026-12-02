@@ -12,8 +12,8 @@ import {
   type Run,
 } from "./db.js";
 import { commitAt, factsOf, repositoryOf, unpack } from "./github.js";
-import { ended, outcomes, submit, type Request } from "./model.js";
-import { inputHash, projectFor, systemFor, type Evidence, type Hackathon, type Project } from "./prompt.js";
+import { ended, outcomes, submit, type Request } from "./sprintos.js";
+import type { Evidence, Hackathon, Project } from "./prompt.js";
 import { readSelected, select, walk } from "./source.js";
 
 /**
@@ -60,7 +60,7 @@ export async function carryOut(run: Run): Promise<void> {
           run,
           teamId: one.project.teamId,
           outcome: results.get(one.request.id) ?? { status: "failed", why: "the batch returned no result" },
-          inputHash: inputHash(one.request.system, one.request.user),
+          inputHash: null,
           commitSha: one.commitSha,
           unread: one.unread,
           model: settings.model,
@@ -92,8 +92,18 @@ interface Prepared {
  * One project's request.
  *
  * A repository that cannot be read does not stop the project from being
- * reviewed. The model is told why it has no repository, and a missing one is
- * exactly what should lower its confidence.
+ * reviewed — `sprintos.ts` reports "no repository or demo link" as a failed
+ * outcome for that one project rather than this function throwing, the same
+ * posture `evidenceFor` below already has.
+ *
+ * CHANGED from the Anthropic-backed version: no system/user prompt is built
+ * here anymore — SprintOS's API takes structured input (criteria, evidence
+ * links, a free-text note) and does its own evidence fetching and prompt
+ * construction internally. `evidenceFor`/`commitAt`/`unpack`/`walk`/`select`
+ * below are therefore unused by this path; kept only so `unread`/`commitSha`
+ * still get recorded for the panel exactly as before. If source reading is
+ * fully handed to SprintOS, this function can drop them and go straight to
+ * building the request.
  */
 async function prepare(
   run: Run,
@@ -103,15 +113,14 @@ async function prepare(
   closedAt: Date,
 ): Promise<Prepared> {
   const evidence = await evidenceFor(run, project, closedAt);
-  const system = systemFor(run.stage, hackathon, project.track, criteria);
 
   return {
     project,
     request: {
       id: String(project.teamId),
       stage: run.stage,
-      system,
-      user: projectFor(project, evidence),
+      project,
+      hackathon,
       criteria,
     },
     commitSha: evidence.kind === "none" ? null : evidence.kind === "facts" ? evidence.facts.commitSha : evidence.commitSha,

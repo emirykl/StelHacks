@@ -44,6 +44,13 @@ export const settings = {
   */
   model: process.env["REVIEWER_MODEL"] || "claude-opus-5-5",
   /**
+   * SprintOS's public Review API, this service's model backend as of
+   * `sprintos.ts`. Issued directly, not self-serve — see
+   * `docs/REVIEW-API.md` in their repo.
+   */
+  sprintosApiKey: required("SPRINTOS_API_KEY"),
+  sprintosBaseUrl: process.env["SPRINTOS_API_URL"] || "https://sprintos.xyz",
+  /**
    * How long between looks at the queue.
    *
    * This is how long a judge waits between pressing the button and the run
