@@ -229,8 +229,9 @@ flowchart TD
 | `clock` | Submits the transition transaction that a passed deadline requires, since a Soroban contract cannot invoke itself | Fee payment only |
 
 The indexer and the clock run as GitHub Actions workflows, one sweep per run. An
-external scheduler dispatches both every five minutes through the GitHub API,
-because GitHub's own scheduled triggers are delayed for hours under load. Each
+external scheduler dispatches the indexer every five minutes through the GitHub
+API, because GitHub's own scheduled triggers are delayed for hours under load,
+and the clock runs after every indexer sweep. Each
 run reads only what changed since its cursor, so a quiet sweep costs Postgres
 almost nothing. The web application reads a hackathon's phase from its contract
 rather than from the indexer's row, so a late sweep cannot show a stale stage.

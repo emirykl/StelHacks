@@ -16,7 +16,18 @@ name: Clock
 # Each lap reads two small rows sets from Postgres, which keeps a month of
 # laps to a few megabytes of the free tier's egress.
 
+#
+# The schedule alone was not enough. GitHub ran it once or twice a day, so a
+# deadline could sit passed for hours and the organizer was left looking at a
+# button to start judging by hand. The external scheduler only ever dispatched
+# the indexer, so the clock now follows every indexer sweep instead: that is
+# the one cadence here that already arrives every five minutes, and it adds no
+# service, no secret and no cost. The schedule stays as a backstop.
+
 on:
+  workflow_run:
+    workflows: [Indexer]
+    types: [completed]
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:

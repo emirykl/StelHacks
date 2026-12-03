@@ -67,9 +67,10 @@ What stops is the handing over. Judges cannot start scoring until Judging is
 entered, payouts do not open when the safety window expires, and an event whose
 vault is empty is not marked finished.
 
-Two things follow. The manage page still offers `advance_phase` to the organizer
-once a deadline has been sitting unacted on for two minutes, which is the
-fallback for the one case where waiting actually costs somebody something. And a
+Two things follow. Nobody is offered the call by hand any more: the manage page
+used to put `advance_phase` in front of the organizer once a deadline had sat
+for two minutes, and that made starting judging look like their decision. A late
+clock is fixed in how the clock is run, which is after every indexer sweep. And a
 lap tries all three calls in order, so a hackathon that waited out an outage
 moves as far as it can in one pass rather than one step per lap.
 

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, ButtonLink } from "../../components/primitives";
 import { CommitButton } from "../../components/commit-button";
 import { useWallet } from "../../components/wallet-context";
-import { arg, send, type Sent } from "../../../lib/send";
+import { arg, send } from "../../../lib/send";
 import { rootHeldFor } from "../../../lib/judge";
 import { runningOf, type Running } from "../../../lib/running";
 import { JOURNEY, PHASES, phaseName, stepOf } from "../../../lib/phase";
@@ -62,8 +62,6 @@ export function Console({
   const { wallet, known } = useWallet();
   const [running, setRunning] = useState<Running | null>(null);
   const [rules, setRules] = useState<Rules | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<(Sent & { contractId?: string }) | null>(null);
   const [view, setView] = useState<View>("overview");
 
   /*
@@ -158,20 +156,6 @@ export function Console({
   useEffect(() => {
     void recount();
   }, [recount]);
-
-  async function run(work: () => Promise<Sent & { contractId?: string }>) {
-    setBusy(true);
-    setResult(null);
-
-    const outcome = await work();
-
-    setResult(outcome.ok || !outcome.refused ? outcome : null);
-    setBusy(false);
-
-    if (outcome.ok) {
-      await reread();
-    }
-  }
 
   if (!known || running === null) {
     return <p className="label text-ink-faint">Reading the contract</p>;
@@ -418,8 +402,6 @@ export function Console({
               contractId={contractId}
               address={wallet?.address ?? null}
               sealed={sealed}
-              busy={busy}
-              run={run}
             />
           )}
         </div>
@@ -453,29 +435,10 @@ export function Console({
         </Overview>
       )}
 
-      <Failure why={result !== null && !result.ok ? result.why : null} />
-      {result !== null && result.ok && (
-        <p className="max-w-[46rem] text-[0.9375rem] leading-relaxed text-verified">
-          {result.contractId === undefined
-            ? "Done."
-            : "The vault is on chain and bound to this hackathon."}
-        </p>
-      )}
 
     </div>
   );
 }
-
-/**
- * How long a passed deadline is allowed to sit before the page offers to move
- * it on by hand.
- *
- * Two minutes, and it is the sum of two waits rather than a round number: the
- * clock service laps every thirty seconds, and this page reads its own clock on
- * the same interval, so a deadline can be a minute behind with everything
- * working. Anything past that is the service being down.
- */
-const STUCK = 120;
 
 /**
  * The window that has just closed, in the words the organizer would use.
@@ -512,52 +475,6 @@ function opens(phase: number): string {
     default:
       return "The scores are revealed next.";
   }
-}
-
-/**
- * The same move as a button, which only ever appears when the clock is down.
- *
- * Named after the stage it closes rather than after the call underneath it.
- * "Next stage" was on this button and reads as the end of the hackathon to
- * somebody who has not memorised the sequence; there are three of these and
- * each one ends a different thing.
- */
-function moves(phase: number): string {
-  switch (phase) {
-    case 2:
-      return "Close entries";
-    case 3:
-      return "Open judging";
-    default:
-      return "Close judging";
-  }
-}
-
-/**
- * How long is left, in the largest unit that still says something.
- *
- * "in 13 minutes" is what somebody wants at a deadline they are waiting on; a
- * timestamp on its own leaves them doing the subtraction against a clock in
- * another corner of the screen.
- */
-function left(seconds: number): string {
-  if (seconds < 60) {
-    return "under a minute";
-  }
-
-  const minutes = Math.round(seconds / 60);
-
-  if (minutes < 60) {
-    return `${minutes} minute${minutes === 1 ? "" : "s"}`;
-  }
-
-  const hours = Math.round(minutes / 60);
-
-  if (hours < 48) {
-    return `${hours} hour${hours === 1 ? "" : "s"}`;
-  }
-
-  return `${Math.round(hours / 24)} days`;
 }
 
 /**
@@ -779,63 +696,6 @@ function Card({ children }: { children: React.ReactNode }) {
   );
 }
 
-/**
- * One move, offered to the organizer and explained to everybody else.
- *
- * The sentence is the same either way, because it describes the hackathon
- * rather than the button: somebody watching an event they entered is owed the
- * same account of where it has got to as the person running it. What changes is
- * whether there is anything to press, and who they are waiting on if not.
- */
-function Move({
-  mine,
-  organizer,
-  busy,
-  label,
-  onPress,
-  children,
-}: {
-  mine: boolean;
-  /**
-   * The address the move belongs to, named so the reader knows who to expect.
-   * Absent while the contract has not been read, which is a moment rather than
-   * a state: the sentence stands without the address and gains it a beat later.
-   */
-  organizer: string | null;
-  busy: boolean;
-  label: string;
-  onPress: () => void;
-  children: React.ReactNode;
-}) {
-  if (!mine) {
-    return (
-      <div className="grid gap-3">
-        <p className="max-w-[38rem] text-[1rem] leading-relaxed text-ink-soft">{children}</p>
-
-        <p className="max-w-[38rem] text-[0.9375rem] leading-relaxed text-ink-faint">
-          This one is the organizer's to make
-          {organizer !== null && (
-            <>
-              , and that is <span className="tabular text-[0.875rem]">{organizer}</span>
-            </>
-          )}
-          .
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-wrap items-center gap-5">
-      <Button disabled={busy} onClick={onPress}>
-        {busy ? "Signing" : label}
-      </Button>
-
-      <p className="max-w-[34rem] text-[0.9375rem] leading-relaxed text-ink-soft">{children}</p>
-    </div>
-  );
-}
-
 /** The single thing that can be done right now, and nothing else. */
 function Next({
   running,
@@ -843,8 +703,6 @@ function Next({
   contractId,
   address,
   sealed,
-  busy,
-  run,
 }: {
   running: Running & { phase: number };
   /** The frozen rules, for the deadline this stage is waiting on. */
@@ -854,8 +712,6 @@ function Next({
   address: string | null;
   /** Whether judging's roots are on chain, or null while that is still unread. */
   sealed: boolean | null;
-  busy: boolean;
-  run: (work: () => Promise<Sent & { contractId?: string }>) => Promise<void>;
 }) {
   /* Its own clock, so a stage whose deadline passes while somebody is looking
      at the page unlocks without them reloading it. Half a minute is finer than
@@ -867,31 +723,6 @@ function Next({
 
     return () => window.clearInterval(tick);
   }, []);
-
-  /*
-    Whose panel this is.
-
-    The contract reserves none of the calls below to the organizer, and that is
-    on purpose: each one is mechanical, so making it theirs alone would only let
-    them sit on a result that is already decided. This page still offers them to
-    the organizer and nobody else. A stranger holding the address is not an
-    argument for putting the button in front of them, and every one of these is
-    irreversible enough that finding it on somebody else's hackathon is a worse
-    surprise than waiting.
-
-    What a visitor sees instead is the same sentence without the button, and who
-    to expect it from. Nothing is hidden: the stage, its deadline, and the fact
-    that it is the organizer's move are all still on the page.
-  */
-  const mine = address !== null && address === running.organizer;
-
-  /* A move is only ever offered to the organizer, so by the time one is pressed
-     the address is theirs and known. */
-  const press = (method: string) => () => {
-    if (address !== null) {
-      void run(() => send(contractId, method, [], address));
-    }
-  };
 
   /*
     Reveal, and nothing to press.
@@ -970,67 +801,37 @@ function Next({
     }
 
     /*
-      Past the deadline, and still nothing to do.
-
-      A contract cannot wake itself, so somebody has to send `advance_phase`,
-      and the clock service is what does. That makes a passed deadline a short
-      wait rather than a decision: a button here would be asking the organizer
-      to agree with a timestamp, which is what this page used to do.
-    */
-    if (waiting !== null && now - waiting < STUCK) {
-      return (
-        <div className="grid gap-3">
-          <p className="text-[1.125rem] text-ink">{over(running.phase)}</p>
-
-          <p className="max-w-[40rem] text-[1rem] leading-relaxed text-ink-soft">
-            {opens(running.phase)} That happens on its own within a minute or so
-            of the deadline, and this page will catch up when it does.
-          </p>
-        </div>
-      );
-    }
-
-    /*
       Judging, with nothing sealed.
 
       This is the one deadline whose passing is not a cue to move on. A root can
       only be published while the contract is in Judging, so advancing without
       one strands the hackathon for good: the cards sit in the collection
       service with nowhere to put them, and nothing can ever be ranked. The
-      contract does not stop it — until a clock existed, the only party sending
-      this call was the one who knew whether the sealing had happened.
-
-      So the button is withheld rather than disabled. The organizer is not
-      waiting on a service here, they are waiting on judges who have not handed
-      their cards in, and the honest thing to show is who.
+      clock waits for the root, and so this shows who it is waiting on.
     */
     if (running.phase === 4 && sealed === false) {
       return <Sealing contractId={contractId} rules={rules} address={address} />;
     }
 
     /*
-      Long enough past it that nothing is coming.
+      Past the deadline, and nothing to do.
 
-      Which means the clock service is down, and the call is still open to
-      anybody, so the way out is to send it from here. Kept as a fallback rather
-      than removed: the whole reason `advance_phase` asks for no signature is
-      that no single party should be able to strand a hackathon, and a page that
-      only ever waited for one service would hand that power straight back.
+      A contract cannot wake itself, so somebody has to send `advance_phase`,
+      and the clock service is what does, after every indexer sweep. There used to be a
+      button here for when it was late, and it made the organizer the one who
+      started judging, which is exactly the discretion the schedule locked
+      before anybody entered is there to remove. A late clock is fixed in the
+      clock.
     */
     return (
-      <Move
-        mine={mine}
-        organizer={running.organizer}
-        busy={busy}
-        label={moves(running.phase)}
-        onPress={press("advance_phase")}
-      >
-        {waiting === null
-          ? "The stage is over and nothing has moved it on."
-          : `The deadline passed ${left(now - waiting)} ago and nothing has moved it on.`}{" "}
-        That usually means the service that does it is down, and somebody has to
-        send the call itself.
-      </Move>
+      <div className="grid gap-3">
+        <p className="text-[1.125rem] text-ink">{over(running.phase)}</p>
+
+        <p className="max-w-[40rem] text-[1rem] leading-relaxed text-ink-soft">
+          {opens(running.phase)} That happens on its own within a few minutes
+          of the deadline, and this page will catch up when it does.
+        </p>
+      </div>
     );
   }
 
