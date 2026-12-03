@@ -8,6 +8,8 @@ import { prizeLabel, worthOf } from "../../../lib/money";
 import { phaseName } from "../../../lib/phase";
 import type { HackathonDetail } from "../../../lib/chain";
 import { cachedContributionsOf } from "../../../lib/cached-chain";
+import { readerZone } from "../../../lib/reader-zone";
+import { fieldsAt, offsetOf } from "../../../lib/time-zone";
 
 /**
  * The top of a hackathon page: what it is, what it pays, and when it shuts.
@@ -41,6 +43,7 @@ export async function Masthead({ hackathon }: { hackathon: HackathonDetail }) {
   const worth = await worthOf(hackathon.asset, current);
   const prize = prizeLabel(worth, current);
   const windows = hackathon.rules === null ? [] : windowsOf(hackathon.rules);
+  const zone = await readerZone();
 
   return (
     <section className="border-b border-rule">
@@ -114,7 +117,7 @@ export async function Masthead({ hackathon }: { hackathon: HackathonDetail }) {
               )}
             </Panel>
 
-            <Panel label="Timeline · UTC">
+            <Panel label={`Timeline · ${offsetOf(zone)}`}>
               <Countdown
                 opensAt={hackathon.rules?.schedule.registrationOpens ?? null}
                 closesAt={hackathon.closesAt}
@@ -127,7 +130,7 @@ export async function Masthead({ hackathon }: { hackathon: HackathonDetail }) {
               ) : (
                 <ol className="mt-4 grid gap-2.5">
                   {windows.map((span) => (
-                    <Span key={span.label} span={span} />
+                    <Span key={span.label} span={span} zone={zone} />
                   ))}
                 </ol>
               )}
@@ -362,7 +365,7 @@ function spanOf(left: number): string {
  * bolding made that read as importance rather than as shape. Every row is a
  * deadline; the green line above already says which one is running.
  */
-function Span({ span }: { span: Window }) {
+function Span({ span, zone }: { span: Window; zone: string | null }) {
   return (
     <li className="flex items-baseline justify-between gap-4">
       {/* The stage the event is in, in full ink and bold. Every row was the
@@ -385,35 +388,32 @@ function Span({ span }: { span: Window }) {
           span.standing === "now" ? "font-bold text-ink" : "text-ink-faint"
         }`}
       >
-        {stamp(span.to ?? span.from)}
+        {stamp(span.to ?? span.from, zone)}
       </span>
     </li>
   );
 }
 
 /**
- * A moment, in UTC, short enough that two fit on one line.
+ * A moment, on the reader's clock, short enough that two fit on one line.
  *
  * It was `2026/08/27 20:27Z`, which is twenty characters, and two of those on
  * a line in a rail this narrow do not fit at all. The year is dropped unless
  * the date is not in this one, which is the only case where its absence could
  * mislead anybody.
  *
- * Still UTC, and deliberately. Every other timestamp this product shows is a
- * ledger time, and a deadline printed in local time here and in UTC on the
- * explorer is two deadlines a reader has to reconcile.
+ * The clock is the one the reader's profile country keeps, named in the panel
+ * label, so a deadline reads as the hour it is where they are. Signed out it
+ * is UTC, as it always was.
  */
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-function stamp(at: number): string {
-  const when = new Date(at * 1_000);
+function stamp(at: number, zone: string | null): string {
+  const when = fieldsAt(at, zone);
   const pad = (value: number) => String(value).padStart(2, "0");
-  const year =
-    when.getUTCFullYear() === new Date().getUTCFullYear() ? "" : ` ${when.getUTCFullYear()}`;
+  const year = when.year === fieldsAt(Date.now() / 1000, zone).year ? "" : ` ${when.year}`;
 
-  return `${when.getUTCDate()} ${MONTHS[when.getUTCMonth()]}${year} ${pad(
-    when.getUTCHours(),
-  )}:${pad(when.getUTCMinutes())}`;
+  return `${when.day} ${MONTHS[when.month - 1]}${year} ${pad(when.hour)}:${pad(when.minute)}`;
 }
 
 /**

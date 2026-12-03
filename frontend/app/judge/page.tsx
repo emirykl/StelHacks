@@ -18,14 +18,7 @@ export default function Judging() {
   return (
     <main className="flex-1">
       <div className="mx-auto w-full max-w-[60rem] px-6 py-10 sm:py-12">
-        <p className="label text-[0.8125rem] tracking-[0.16em] text-ink-faint">Judge</p>
-
-        <h1 className="mt-2 text-[clamp(1.75rem,3.5vw,2.5rem)]">Judging</h1>
-
-        <p className="mt-4 max-w-[40rem] text-[1rem] leading-relaxed text-ink-soft">
-          The hackathons whose rules name your wallet. Nobody can add you to one
-          after it is locked, and nobody can take you off it either.
-        </p>
+        <h1 className="text-[clamp(1.75rem,3.5vw,2.5rem)]">Judging</h1>
       </div>
 
       <div className="mx-auto w-full max-w-[60rem] px-6 pb-24">
