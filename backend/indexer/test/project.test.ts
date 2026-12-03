@@ -172,6 +172,17 @@ describe("what the log says about one hackathon", () => {
     expect(rows.participants.map((row) => row.address).sort()).toEqual([CAPTAIN, MEMBER].sort());
   });
 
+  /** Somebody who left a team would otherwise stay on it in every query. */
+  it("takes a member who left off the team", () => {
+    const { events, reads } = log();
+    const left = project(
+      [...events, at("MemberLeft", { member: MEMBER, team: 1, captain: CAPTAIN })],
+      reads,
+    );
+
+    expect(left.team_members.map((row) => row.address)).toEqual([CAPTAIN]);
+  });
+
   it("counts the captain as a member like anybody else", () => {
     expect(rows.team_members.map((row) => row.address).sort()).toEqual([CAPTAIN, MEMBER].sort());
   });

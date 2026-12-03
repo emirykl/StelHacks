@@ -146,6 +146,29 @@ pub fn member_joined(env: &Env, member: &Address, team: u32) {
     .publish(env);
 }
 
+/// Someone left a team.
+//
+// The captain travels with it because leaving can move the captaincy, and an
+// indexer reading only this event should not have to call the contract to
+// learn who admits people now.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MemberLeft {
+    #[topic]
+    pub member: Address,
+    pub team: u32,
+    pub captain: Address,
+}
+
+pub fn member_left(env: &Env, member: &Address, team: u32, captain: &Address) {
+    MemberLeft {
+        member: member.clone(),
+        team,
+        captain: captain.clone(),
+    }
+    .publish(env);
+}
+
 /// A project entered the hackathon, or an existing entry was revised.
 //
 // The digest travels along because this is the value that gets pinned at the

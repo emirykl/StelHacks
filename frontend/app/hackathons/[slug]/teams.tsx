@@ -17,6 +17,7 @@ import {
 import { answer, invite, invitesFor, type Invite } from "../../../lib/team-invites";
 import type { Hacker } from "../../../lib/hackers";
 import { Failure } from "../../components/toast";
+import { arg, send } from "../../../lib/send";
 
 /**
  * Finding a team, and answering the people who found yours.
@@ -172,6 +173,34 @@ export function Teams({
     setBusy(null);
   }
 
+  /* Only the person leaving signs. The contract hands the captaincy on when
+     the captain is the one going, so there is nothing for this page to decide
+     about who runs the team afterwards. */
+  async function leave(team: Team) {
+    if (address === null) {
+      return;
+    }
+
+    setBusy(`leave-${team.id}`);
+    setSaid(null);
+
+    const outcome = await send(
+      contractId,
+      "leave_team",
+      [await arg.address(address), await arg.u32(team.id)],
+      address,
+    );
+
+    if (outcome.ok) {
+      setSaid({ ok: true, text: "You have left the team, and the chain says so." });
+      await reread();
+    } else if (!outcome.refused) {
+      setSaid({ ok: false, text: outcome.why ?? "the contract refused it" });
+    }
+
+    setBusy(null);
+  }
+
   /* Accepting is signing your half and filing it as a request; the captain's
      signature is still what puts you on the team. */
   async function acceptInvite(one: Invite) {
@@ -282,6 +311,7 @@ export function Teams({
             )}
             busy={busy}
             onInvite={(to) => void sendInvite(myTeam, to)}
+            onLeave={() => void leave(myTeam)}
           />
         )}
 
@@ -537,6 +567,7 @@ function MyTeam({
   invites,
   busy,
   onInvite,
+  onLeave,
 }: {
   team: Team;
   name: string | null;
@@ -547,8 +578,10 @@ function MyTeam({
   invites: Invite[];
   busy: string | null;
   onInvite: (to: string) => void;
+  onLeave: () => void;
 }) {
   const [adding, setAdding] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [query, setQuery] = useState("");
 
   const byAddress = new Map(people.map((person) => [person.address, person]));
@@ -664,6 +697,52 @@ function MyTeam({
           )}
         </div>
       )}
+
+      {/* Asked twice, because it is a transaction rather than a toggle: once
+          signed, getting back on takes the captain's signature as well as
+          yours. The last person cannot leave at all, since the contract keeps
+          no team of nobody, and that is said instead of offering a button
+          that fails. */}
+      <div className="mt-6 border-t border-rule pt-5">
+        {team.members.length === 1 ? (
+          <p className="text-[0.9375rem] text-ink-faint">
+            You are the only one on this team, so it cannot be left.
+          </p>
+        ) : leaving ? (
+          <div className="grid gap-3">
+            <p className="text-[0.9375rem] text-ink-soft">
+              {captain
+                ? `Leave ${name ?? `Team ${team.id}`}? ${nameFor(others[0] ?? "", byAddress)} becomes captain, and you will need an invitation to come back.`
+                : `Leave ${name ?? `Team ${team.id}`}? You will need an invitation to come back.`}
+            </p>
+
+            <div className="flex flex-wrap gap-3">
+              <Button
+                disabled={busy !== null}
+                onClick={() => {
+                  setLeaving(false);
+                  onLeave();
+                }}
+              >
+                Leave the team
+              </Button>
+
+              <Button intent="quiet" onClick={() => setLeaving(false)}>
+                Stay
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => setLeaving(true)}
+            className="text-[0.9375rem] text-ink-soft underline decoration-rule underline-offset-4 transition-colors duration-150 ease-settle hover:text-broken hover:decoration-broken disabled:opacity-40"
+          >
+            {busy === `leave-${team.id}` ? "Leaving" : "Leave this team"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

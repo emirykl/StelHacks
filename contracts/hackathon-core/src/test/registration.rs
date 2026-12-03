@@ -499,6 +499,92 @@ fn membership_lists_every_team_a_person_belongs_to() {
     assert_eq!(fixture.client.membership(&outsider).len(), 0);
 }
 
+/// Without this somebody who joined the wrong team stays on it, holding a
+/// share of its prize and, under one team per person, barred from every other.
+#[test]
+fn a_member_can_leave_and_join_another_team() {
+    let fixture = open();
+    let captain = approved(&fixture);
+    let id = fixture.client.create_team(&captain);
+    let member = approved(&fixture);
+    fixture.client.add_member(&id, &member);
+
+    fixture.client.leave_team(&member, &id);
+
+    let team = fixture.client.team_by_id(&id);
+    assert_eq!(team.members.len(), 1);
+    assert_eq!(team.captain, captain);
+    assert_eq!(fixture.client.membership(&member).len(), 0);
+
+    let other_captain = approved(&fixture);
+    let other = fixture.client.create_team(&other_captain);
+    fixture.client.add_member(&other, &member);
+}
+
+/// The captain admits people, so a captain who walks away has to leave that
+/// with somebody still on the team.
+#[test]
+fn a_captain_who_leaves_hands_the_team_to_the_next_member() {
+    let fixture = open();
+    let captain = approved(&fixture);
+    let id = fixture.client.create_team(&captain);
+    let member = approved(&fixture);
+    fixture.client.add_member(&id, &member);
+
+    fixture.client.leave_team(&captain, &id);
+
+    let team = fixture.client.team_by_id(&id);
+    assert_eq!(team.captain, member);
+    assert_eq!(team.members.len(), 1);
+}
+
+/// A team of nobody would keep its entry and divide its prize by zero.
+#[test]
+fn the_last_person_on_a_team_cannot_leave_it() {
+    let fixture = open();
+    let captain = approved(&fixture);
+    let id = fixture.client.create_team(&captain);
+
+    assert_eq!(
+        fixture.client.try_leave_team(&captain, &id).err(),
+        Some(Ok(Error::TeamJoinRejected))
+    );
+}
+
+#[test]
+fn nobody_can_leave_a_team_they_are_not_on() {
+    let fixture = open();
+    let captain = approved(&fixture);
+    let id = fixture.client.create_team(&captain);
+    let stranger = approved(&fixture);
+
+    assert_eq!(
+        fixture.client.try_leave_team(&stranger, &id).err(),
+        Some(Ok(Error::NotTeamMember))
+    );
+}
+
+/// After the build window the team that entered is the team that is paid. A
+/// member who could still walk out would be changing the split after the
+/// work was judged.
+#[test]
+fn nobody_can_leave_once_the_build_window_has_shut() {
+    let fixture = open();
+    let captain = approved(&fixture);
+    let id = fixture.client.create_team(&captain);
+    let member = approved(&fixture);
+    fixture.client.add_member(&id, &member);
+
+    let closes_at = fixture.client.state().schedule.submission_closes_at;
+    fixture.env.ledger().set_timestamp(closes_at);
+    fixture.client.advance_phase();
+
+    assert_eq!(
+        fixture.client.try_leave_team(&member, &id).err(),
+        Some(Ok(Error::WrongPhase))
+    );
+}
+
 #[test]
 fn a_team_that_does_not_exist_cannot_be_joined() {
     let fixture = open();

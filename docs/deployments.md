@@ -32,7 +32,7 @@ friendbot. Test network, test lumens, no real money.
 
 | Contract | Wasm hash | Upload transaction |
 |---|---|---|
-| `hackathon-core` | `363963d45e78f855748c7f3166bf054a27b268dc97c43a21731cd8f5e26a868b` | [`23652a59…`](https://stellar.expert/explorer/testnet/tx/23652a595a40266e02c108bd5cd8bc348de5a07d8f516c0519a7306d5cf0502f) |
+| `hackathon-core` | `4e09ed2f0d33d6b96e155c77e3e184cbe5c0cf3128d20632b63901ccec78f3cc` | [`86645a6d…`](https://stellar.expert/explorer/testnet/tx/86645a6d5e209a6727a80ea8d6301f0a98183db48d5c053daf36a8470e2a9bec) |
 | `prize-vault` | `afc98888d9321be76160951ce072b52f08c7f3a6a0e29ee1ac9e3c0aa4783ffb` | [`c5d45d80…`](https://stellar.expert/explorer/testnet/tx/c5d45d80f312c0879190f8b13031f763254321043507adfd5b2cf318ae68f252) |
 
 The core moved when sponsorship arrived: the constitution gained a policy
@@ -43,6 +43,14 @@ anyone, and what was missing was a destination for them, which lives in the
 core.
 
 ### What an upload does not do
+
+The core moved a sixth time for `leave_team`. A member may leave a team while
+the hackathon is open, which is as long as anybody may join one; a captain who
+leaves hands the team to the next member; the last person on a team cannot
+leave it. Leaving emits `MemberLeft`, and the indexer now deletes the
+membership rows the log no longer supports. Additive, and the error enum is
+unchanged at forty nine. Hackathons deployed from `363963d4…` keep their code
+and do not have the call, so their members cannot leave.
 
 The core moved a fifth time to make the platform fee the contract's rule rather
 than the web page's. Until then the rate and the collector were whatever the

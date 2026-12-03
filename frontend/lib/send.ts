@@ -262,6 +262,8 @@ const meanings: Record<number, string> = {
   40: "the contract has no record of that",
   41: "you have already applied",
   42: "your application has not been approved yet",
+  5: "this wallet is not on that team",
+  43: "the team cannot take that change. It may be full, you may already be on a team, or you may be the last person on it",
   44: "this submission is not eligible",
   88: "this contribution was refused. The hackathon may not accept sponsors now, or the amount may be under its minimum",
 };

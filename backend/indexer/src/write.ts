@@ -41,6 +41,52 @@ export async function apply(projection: Projection): Promise<void> {
       throw new Error(`could not write ${table}: ${error.message}`);
     }
   }
+
+  await prune(projection);
+}
+
+/**
+ * Drops the memberships the log no longer supports.
+ *
+ * Every other table only grows: an entry is revised, a score is replaced, but
+ * nothing that happened stops having happened. Membership is the exception
+ * since `leave_team`, and an upsert cannot express a row that should no longer
+ * exist. Without this the person who left would stay on the team in every
+ * query that reads the table, including the one that lets a captain see who
+ * asked to join.
+ */
+async function prune(projection: Projection): Promise<void> {
+  const kept = new Set(
+    projection.team_members.map((row) => `${row.contract_id}|${row.team_id}|${row.address}`),
+  );
+
+  for (const { contract_id: contract } of projection.hackathon_state) {
+    const { data, error } = await db
+      .from("team_members")
+      .select("team_id, address")
+      .eq("contract_id", contract);
+
+    if (error !== null) {
+      throw new Error(`could not read team_members: ${error.message}`);
+    }
+
+    for (const row of data ?? []) {
+      if (kept.has(`${contract}|${row.team_id}|${row.address}`)) {
+        continue;
+      }
+
+      const { error: gone } = await db
+        .from("team_members")
+        .delete()
+        .eq("contract_id", contract)
+        .eq("team_id", row.team_id)
+        .eq("address", row.address);
+
+      if (gone !== null) {
+        throw new Error(`could not remove a member who left: ${gone.message}`);
+      }
+    }
+  }
 }
 
 /**

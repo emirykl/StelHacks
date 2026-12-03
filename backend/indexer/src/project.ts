@@ -135,6 +135,12 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
         addMember(members, contract, Number(field["team"]), text(field["member"]), at);
         break;
 
+      /* Replayed in order, so somebody who left and came back is on the team
+         from their second joining, and somebody who left is not on it. */
+      case "MemberLeft":
+        members.delete(key(contract, String(Number(field["team"])), text(field["member"])));
+        break;
+
       // What they entered -----------------------------------------------------
 
       case "ProjectSubmitted": {

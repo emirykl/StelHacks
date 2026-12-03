@@ -179,6 +179,41 @@ impl Team {
             members,
         })
     }
+
+    /// Takes someone off the team.
+    //
+    // A captain who leaves hands the team to whoever joined next, because the
+    // role is the one that admits people and it has to sit with somebody who is
+    // still there. The prize is split equally either way, so the handover moves
+    // no money. The last person on a team cannot leave it: a team of nobody
+    // would still hold its place in the roster and any entry it made, and the
+    // payout divides by its size.
+    pub fn remove_member(&self, member: &Address) -> Result<Team, Error> {
+        if !self.has_member(member) {
+            return Err(Error::NotTeamMember);
+        }
+
+        if self.size() == 1 {
+            return Err(Error::TeamJoinRejected);
+        }
+
+        let mut members = self.members.clone();
+        if let Some(index) = members.first_index_of(member) {
+            members.remove(index);
+        }
+
+        let captain = if &self.captain == member {
+            members.first().ok_or(Error::TeamJoinRejected)?
+        } else {
+            self.captain.clone()
+        };
+
+        Ok(Team {
+            id: self.id,
+            captain,
+            members,
+        })
+    }
 }
 
 #[cfg(test)]

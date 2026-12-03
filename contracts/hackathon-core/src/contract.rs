@@ -1252,6 +1252,37 @@ impl HackathonCore {
         Ok(())
     }
 
+    /// Takes someone off a team, at their own request.
+    //
+    // Only the person leaving signs. Nobody can be removed by somebody else,
+    // the captain included, because a captain who could drop a member the day
+    // before payout would be choosing who shares the prize. Leaving is open for
+    // as long as joining is, so somebody who leaves can still find another
+    // team, and no longer: once the build window has shut, the team that
+    // entered is the team that is judged and paid.
+    pub fn leave_team(env: Env, member: Address, team_id: u32) -> Result<(), Error> {
+        member.require_auth();
+
+        if storage::load_state(&env)?.phase != Phase::Open {
+            return Err(Error::WrongPhase);
+        }
+
+        let team = storage::load_team(&env, team_id)?;
+        let shrunk = team.remove_member(&member)?;
+
+        storage::save_team(&env, &shrunk);
+
+        let mut teams = storage::load_membership(&env, &member);
+        if let Some(index) = teams.first_index_of(team_id) {
+            teams.remove(index);
+        }
+        storage::save_membership(&env, &member, &teams);
+
+        events::member_left(&env, &member, team_id, &shrunk.captain);
+
+        Ok(())
+    }
+
     /// Moves the hackathon into its next stage once the clock allows it.
     //
     // Only the three stages that end on a deadline can be moved this way, and

@@ -955,6 +955,7 @@ export const Errors = {
 
 
 
+
 /**
  * A team, as the contract sees it.
  */
@@ -1278,6 +1279,12 @@ export interface Client {
    * Whether this judge stepped away from this project.
    */
   is_recused: ({judge, team_id}: {judge: string, team_id: u32}, options?: MethodOptions) => Promise<AssembledTransaction<boolean>>
+
+  /**
+   * Construct and simulate a leave_team transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Takes someone off a team, at their own request.
+   */
+  leave_team: ({member, team_id}: {member: string, team_id: u32}, options?: MethodOptions) => Promise<AssembledTransaction<Result<void>>>
 
   /**
    * Construct and simulate a lock_rules transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
@@ -1762,6 +1769,7 @@ export class Client extends ContractClient {
         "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",
+        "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",
@@ -1827,6 +1835,7 @@ export class Client extends ContractClient {
         "AAAAAAAAABdBZGRzIHNvbWVvbmUgdG8gYSB0ZWFtLgAAAAAKYWRkX21lbWJlcgAAAAAAAgAAAAAAAAAHdGVhbV9pZAAAAAAEAAAAAAAAAAZtZW1iZXIAAAAAABMAAAABAAAD6QAAAAIAAAAD",
         "AAAAAAAAADRQb2ludHMgdGhlIGhhY2thdGhvbiBhdCB0aGUgdmF1bHQgaG9sZGluZyBpdHMgcHJpemUuAAAACmJpbmRfdmF1bHQAAAAAAAEAAAAAAAAABXZhdWx0AAAAAAAAEwAAAAEAAAPpAAAAAgAAAAM=",
         "AAAAAAAAADJXaGV0aGVyIHRoaXMganVkZ2Ugc3RlcHBlZCBhd2F5IGZyb20gdGhpcyBwcm9qZWN0LgAAAAAACmlzX3JlY3VzZWQAAAAAAAIAAAAAAAAABWp1ZGdlAAAAAAAAEwAAAAAAAAAHdGVhbV9pZAAAAAAEAAAAAQAAAAE=",
+        "AAAAAAAAAC9UYWtlcyBzb21lb25lIG9mZiBhIHRlYW0sIGF0IHRoZWlyIG93biByZXF1ZXN0LgAAAAAKbGVhdmVfdGVhbQAAAAAAAgAAAAAAAAAGbWVtYmVyAAAAAAATAAAAAAAAAAd0ZWFtX2lkAAAAAAQAAAABAAAD6QAAAAIAAAAD",
         "AAAAAAAAACtGcmVlemVzIHRoZSBydWxlcyBhbmQgcmV0dXJucyB0aGVpciBkaWdlc3QuAAAAAApsb2NrX3J1bGVzAAAAAAAAAAAAAQAAA+kAAAPuAAAAIAAAAAM=",
         "AAAAAAAAACBUaGUgdGVhbXMgb25lIHBlcnNvbiBiZWxvbmdzIHRvLgAAAAptZW1iZXJzaGlwAAAAAAABAAAAAAAAAAN3aG8AAAAAEwAAAAEAAAPqAAAABA==",
         "AAAAAAAAACJUaGUgZGlnZXN0IHNlYWxpbmcgdGhlIHNjb3JlY2FyZHMuAAAAAAAKc2NvcmVfcm9vdAAAAAAAAAAAAAEAAAPpAAAD7gAAACAAAAAD",
@@ -1928,6 +1937,7 @@ export class Client extends ContractClient {
         add_member: this.txFromJSON<Result<void>>,
         bind_vault: this.txFromJSON<Result<void>>,
         is_recused: this.txFromJSON<boolean>,
+        leave_team: this.txFromJSON<Result<void>>,
         lock_rules: this.txFromJSON<Result<Buffer>>,
         membership: this.txFromJSON<Array<u32>>,
         score_root: this.txFromJSON<Result<Buffer>>,
