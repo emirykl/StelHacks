@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarize, readPages, type AnalyticsRows } from "./statistics";
+import { summarize, readPages, organizerScope, type AnalyticsRows } from "./statistics";
 
 const rows: AnalyticsRows = {
   hackathons: [{ contract_id: "old", name: "Old", slug: "old" }, { contract_id: "new", name: "New", slug: "new" }, { contract_id: "draft", name: "Draft", slug: "draft" }],
@@ -99,6 +99,17 @@ describe("public statistics", () => {
     const all = Array.from({ length: 1205 }, (_, id) => ({ id }));
     const result = await readPages(async (from, to) => ({ data: all.slice(from, to + 1), error: null }));
     expect(result).toEqual(all);
+  });
+  /** Without it an organizer's view would fold in events somebody else runs, or leave out a finished one of their own. */
+  it("counts only the events an organizer runs, past ones included", () => {
+    const owned = { ...rows, states: rows.states.map((row) => ({ ...row, organizer: row.contract_id === "new" ? "someone" : "me" })) };
+    const result = summarize(owned, organizerScope("me"), now);
+    expect(result.label).toBe("My hackathons");
+    expect(result.breakdown.map((row) => row.contractId).sort()).toEqual(["draft", "old"]);
+    expect(result.hackers).toBe(1);
+    expect(result.projects).toBe(1);
+    expect(result.paidAssets.map((asset) => asset.amount)).toEqual(["50000000"]);
+    expect(summarize(owned, organizerScope("nobody"), now).selected).toBe(0);
   });
   it("rejects failed pages rather than displaying partial counts", async () => {
     await expect(readPages(async () => ({ data: null, error: { message: "offline" } }))).rejects.toThrow("offline");

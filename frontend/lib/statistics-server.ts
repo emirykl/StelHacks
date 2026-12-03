@@ -24,7 +24,7 @@ async function readStatistics(scope: string) {
   const [lumen, hackathons, states, participants, profiles, links, approvals, submissions, payments, ledgers] = await Promise.all([
     lumenPrice(),
     read("hackathons", "hackathons", "contract_id,name,slug,logo_url,banner_url", ["contract_id"]),
-    read("states", "hackathon_state", "contract_id,phase,prize_asset", ["contract_id"]),
+    read("states", "hackathon_state", "contract_id,phase,prize_asset,organizer", ["contract_id"]),
     read("participants", "participants", "contract_id,address,approved_at_ledger", ["contract_id", "address"]),
     read("profiles", "profiles", "id,country,created_at", ["id"]),
     read("links", "wallet_links", "address,profile_id", ["address"]),

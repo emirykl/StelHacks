@@ -6,7 +6,8 @@ import { useState, useTransition, type ReactNode } from "react";
 import { countryName, flagOf } from "../../lib/countries";
 import { units } from "../../lib/money";
 import { TokenMark } from "../components/token";
-import type { Statistics } from "../../lib/statistics";
+import { ORGANIZER_SCOPE, organizerScope, type Statistics } from "../../lib/statistics";
+import { useWallet } from "../components/wallet-context";
 import styles from "./statistics.module.css";
 
 const number = (value: number) => value.toLocaleString("en-US");
@@ -20,7 +21,20 @@ export function Dashboard({ data }: { data: Statistics }) {
   /* One hackathon chosen: only what belongs to that event. A count of
      hackathons that is always 1, and site wide user totals that do not change
      with the choice, read as if they were about it. */
-  const single = !["all", "current", "past"].includes(data.scope);
+  const mineScope = data.scope.startsWith(ORGANIZER_SCOPE);
+  const single = !["all", "current", "past"].includes(data.scope) && !mineScope;
+  /* The connected wallet is a fact about the browser, so the personal view is
+     offered here rather than rendered on the server, and only to a wallet the
+     chain recorded as running something. */
+  const { wallet } = useWallet();
+  const address = wallet?.address ?? null;
+  const mine = address === null ? [] : data.events.filter((event) => event.organizer === address);
+  const others = data.events.filter((event) => !mine.includes(event));
+  const tabs: [string, string][] = [["current", "Current"], ["all", "All hackathons"], ["past", "Past"]];
+  if (mine.length) tabs.push([organizerScope(address!), "My hackathons"]);
+  /* Site wide user counts say nothing about one organizer's events, so the
+     personal view drops them the way a single event does. */
+  const scoped = single || mineScope;
 
   return (
     <div className={styles.dashboard} aria-busy={pending}>
@@ -28,8 +42,8 @@ export function Dashboard({ data }: { data: Statistics }) {
         <h1>Statistics</h1>
         <div className={styles.toolbar}>
           <nav className={styles.tabs} aria-label="Statistics period">
-            {[["current", "Current"], ["all", "All hackathons"], ["past", "Past"]].map(([value, label]) => (
-              <Link key={value} href={`/statistics?event=${value}`} aria-current={data.scope === value ? "page" : undefined}>
+            {tabs.map(([value, label]) => (
+              <Link key={value} href={`/statistics?event=${encodeURIComponent(value)}`} aria-current={data.scope === value ? "page" : undefined}>
                 {label}
               </Link>
             ))}
@@ -37,29 +51,28 @@ export function Dashboard({ data }: { data: Statistics }) {
           <label className={styles.selectLabel}>
             <span className="sr-only">Choose a hackathon</span>
             <select
-              value={["all", "current", "past"].includes(data.scope) ? "" : data.scope}
+              value={single ? data.scope : ""}
               onChange={(event) => {
                 if (event.target.value) startTransition(() => router.push(`/statistics?event=${encodeURIComponent(event.target.value)}`));
               }}
             >
               <option value="" disabled>Select hackathon</option>
-              {data.events.map((event) => (
-                <option key={event.contract_id} value={event.contract_id}>
-                  {event.name}{event.phase === 8 || event.phase === 9 ? " · Past" : ""}
-                </option>
-              ))}
+              {mine.length ? <>
+                <optgroup label="My hackathons">{mine.map(eventOption)}</optgroup>
+                {others.length > 0 && <optgroup label="Other hackathons">{others.map(eventOption)}</optgroup>}
+              </> : data.events.map(eventOption)}
             </select>
           </label>
         </div>
       </header>
 
-      <div className={`${styles.metrics} ${single ? styles.five : ""}`}>
+      <div className={`${styles.metrics} ${single ? styles.five : mineScope ? styles.six : ""}`}>
         {!single && <Metric label="Hackathons" value={number(data.selected)} icon="trophy" title={data.label} />}
         <Metric label="Hackers" value={number(data.hackers)} icon="users" title={`${data.label} · Unique wallets approved to take part`} />
         <Metric label="Projects" value={number(data.projects)} icon="code" title={`${data.label} · Projects submitted`} />
         <Metric label="Prize money paid" value={prizeFigure(data)} icon="coin" title={`${data.label} · ${data.paidAssets.length ? data.paidAssets.map((asset) => `${units(BigInt(asset.amount))} ${asset.code}`).join(" + ") : "Nothing paid yet"}`} />
-        {!single && <Metric label="Total users" value={number(data.totalUsers)} icon="users" title="All StelHacks profiles" />}
-        {!single && <Metric label="New users (30 days)" value={number(data.newUsers)} icon="new" title="Profiles created in the past 30 days" />}
+        {!scoped && <Metric label="Total users" value={number(data.totalUsers)} icon="users" title="All StelHacks profiles" />}
+        {!scoped && <Metric label="New users (30 days)" value={number(data.newUsers)} icon="new" title="Profiles created in the past 30 days" />}
         <Metric label="Countries" value={number(data.countryCount)} icon="globe" title={`${data.label} · Countries hackers shared on their profile`} />
         <Metric label="On-chain transactions" value={number(data.transactions)} icon="chain" title={`${data.label} · Ledgers in which a hackathon contract recorded something on Stellar`} />
       </div>
@@ -79,6 +92,14 @@ export function Dashboard({ data }: { data: Statistics }) {
         )}
       </div>
     </div>
+  );
+}
+
+function eventOption(event: Statistics["events"][number]) {
+  return (
+    <option key={event.contract_id} value={event.contract_id}>
+      {event.name}{event.phase === 8 || event.phase === 9 ? " · Past" : ""}
+    </option>
   );
 }
 

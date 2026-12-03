@@ -3,7 +3,8 @@ import { PRIZE_ASSETS, codeOf, dollarsOf } from "./money";
 /** Public analytics count approved wallet registrations, never pending applications. */
 export interface AnalyticsRows {
   hackathons: { contract_id: string; name: string; slug: string; logo_url?: string | null; banner_url?: string | null }[];
-  states: { contract_id: string; phase: number; prize_asset: string | null }[];
+  /** `organizer` is the address the contract recorded, the same key the management panel lists by. */
+  states: { contract_id: string; phase: number; prize_asset: string | null; organizer?: string | null }[];
   participants: { contract_id: string; address: string; approved_at_ledger: number }[];
   profiles: { id: string; country: string | null; created_at: string }[];
   links: { address: string; profile_id: string }[];
@@ -15,7 +16,15 @@ export interface AnalyticsRows {
   ledgers: { contract_id: string; ledger: number }[];
 }
 
-export type AnalyticsScope = "current" | "all" | "past" | string;
+export type AnalyticsScope = "current" | "all" | "past" | `organizer:${string}` | string;
+
+/**
+ * The events one address runs, as a scope. Keyed by the address on chain rather
+ * than by a profile for the reason `organized.ts` gives: the contract names a
+ * key as the organizer and has never heard of an account.
+ */
+export const ORGANIZER_SCOPE = "organizer:";
+export const organizerScope = (address: string) => `${ORGANIZER_SCOPE}${address}`;
 /**
  * `lumen` is the dollar price of one XLM, or null when no quote could be had.
  * Passed in rather than fetched so this stays a pure function of its rows: the
@@ -24,8 +33,12 @@ export type AnalyticsScope = "current" | "all" | "past" | string;
  */
 export function summarize(rows: AnalyticsRows, scope: AnalyticsScope, now = new Date(), lumen: number | null = null) {
   const phases = new Map(rows.states.map((row) => [row.contract_id, row.phase]));
-  const events = rows.hackathons.map((row) => ({ ...row, phase: phases.get(row.contract_id) ?? null }));
-  const selected = events.filter((row) => scope === "all" || (scope === "current"
+  const organizers = new Map(rows.states.map((row) => [row.contract_id, row.organizer ?? null]));
+  const events = rows.hackathons.map((row) => ({
+    ...row, phase: phases.get(row.contract_id) ?? null, organizer: organizers.get(row.contract_id) ?? null,
+  }));
+  const organizer = scope.startsWith(ORGANIZER_SCOPE) ? scope.slice(ORGANIZER_SCOPE.length) : null;
+  const selected = events.filter((row) => scope === "all" || (organizer !== null ? row.organizer === organizer : scope === "current"
     ? row.phase !== null && row.phase >= 1 && row.phase < 8
     : scope === "past" ? row.phase === 8 || row.phase === 9 : row.contract_id === scope));
   const ids = new Set(selected.map((row) => row.contract_id));
@@ -121,7 +134,7 @@ export function summarize(rows: AnalyticsRows, scope: AnalyticsScope, now = new 
   const cutoff = now.getTime() - 30 * 86_400_000;
   return {
     scope, events, selected: selected.length,
-    label: scope === "all" ? "All hackathons" : scope === "current" ? "Current hackathons" : scope === "past" ? "Past hackathons" : selected[0]?.name ?? "Unknown hackathon",
+    label: organizer !== null ? "My hackathons" : scope === "all" ? "All hackathons" : scope === "current" ? "Current hackathons" : scope === "past" ? "Past hackathons" : selected[0]?.name ?? "Unknown hackathon",
     updatedAt: now.toISOString(),
     totalUsers: profiles.size,
     newUsers: rows.profiles.filter((row) => Date.parse(row.created_at) >= cutoff && Date.parse(row.created_at) <= now.getTime()).length,
