@@ -1,0 +1,68 @@
+name: Sealer
+
+# The sealer's timer, without a process that has to stay up for it.
+#
+# Its routes run on Vercel, one function per request, and a function cannot
+# hold a loop. Publishing the root when the judging window shuts, opening the
+# entries once the phase allows, and ranking after them are not requests, so
+# nothing was doing them and a hackathon stopped at the end of judging until
+# somebody started the process by hand.
+#
+# One walk per run, after every indexer sweep, the same cadence the clock
+# follows. Free on a public repository. The key below is the one the
+# constitution names as the publisher of the root; it signs nothing else.
+
+on:
+  workflow_run:
+    workflows: [Indexer]
+    types: [completed]
+  workflow_dispatch:
+
+# Two walks publishing the same root would collide on the account's sequence.
+concurrency:
+  group: sealer
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  walk:
+    name: One walk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            sdk/package-lock.json
+            backend/sealer/package-lock.json
+
+      - name: Build the SDK
+        run: npm ci && npm run build
+        working-directory: sdk
+
+      - name: Install
+        run: npm ci
+        working-directory: backend/sealer
+
+      # Until the key is added as a secret there is nothing this run can sign,
+      # and a red run every five minutes would bury the ones that matter.
+      - name: Walk
+        run: |
+          if [ -z "$SEALER_SECRET_KEY" ]; then
+            echo "SEALER_SECRET_KEY is not set; nothing to sign with."
+            exit 0
+          fi
+          npx tsx src/once.ts
+        working-directory: backend/sealer
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          STELLAR_RPC_URL: ${{ secrets.STELLAR_RPC_URL }}
+          STELLAR_NETWORK_PASSPHRASE: ${{ secrets.STELLAR_NETWORK_PASSPHRASE }}
+          SEALER_SECRET_KEY: ${{ secrets.SEALER_SECRET_KEY }}

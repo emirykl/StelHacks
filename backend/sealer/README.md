@@ -90,11 +90,10 @@ The Vercel project is `stelhacks-backend`, rooted at this directory, and
 the ones the judging page already asks for. Moving the service behind it is a
 change of `NEXT_PUBLIC_SEALER_URL` in the frontend and nothing else.
 
-What does not come along is the timer below. A function lives for one request,
-so a deployment whose routes are functions still needs `npm start` running
-somewhere for a judging window to close by itself. `POST /seal` is the manual
-version of the first row of that table and works from the deployment; the reveal
-and the ranking do not.
+What does not come along is the timer above. A function lives for one request,
+so the walk runs as `.github/workflows/sealer.yml` instead: `src/once.ts`, one
+walk over every hackathon, after every indexer sweep. `npm start` still runs
+the routes and the timer together for a machine that stays up.
 
 ## Two details that carry weight
 

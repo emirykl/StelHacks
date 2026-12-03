@@ -6,6 +6,7 @@
   "description": "Holds sealed scorecards and ballots, and cannot quietly lose one",
   "scripts": {
     "start": "tsx src/server.ts",
+    "once": "tsx src/once.ts",
     "build": "tsc -p tsconfig.build.json",
     "check": "tsc --noEmit",
     "test": "vitest run"
