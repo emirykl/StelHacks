@@ -44,13 +44,14 @@ const project: Project = {
   contractAddress: null,
 };
 
-function reportOf(criteria: unknown[]): unknown {
+function reportOf(criteria: unknown[], extra: Record<string, unknown> = {}): unknown {
   return {
     report: {
       advisory_score: 70,
       recommendation: "ReadyForReview",
       criteria,
       missing_information: [],
+      ...extra,
     },
   };
 }
@@ -63,14 +64,27 @@ function answerWith(body: unknown): void {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
 }
 
-async function totalFor(body: unknown): Promise<number> {
+async function reviewFor(body: unknown, criteria: Criterion[] = rubric, stage: "quick" | "deep" = "quick") {
   answerWith(body);
-  const batch = await submit([{ id: "7", stage: "quick", project, hackathon: { name: "StelHacks", tagline: null, description: null }, criteria: rubric }]);
-  const outcome = (await outcomes(batch, () => rubric)).get("7");
+  const batch = await submit([{ id: "7", stage, project, hackathon: { name: "StelHacks", tagline: null, description: null }, criteria }]);
+  const outcome = (await outcomes(batch, () => criteria)).get("7");
 
   if (!outcome || outcome.status !== "reviewed") throw new Error(`expected a review, got ${outcome?.status}`);
 
-  return outcome.totalScore;
+  return outcome;
+}
+
+async function totalFor(body: unknown): Promise<number> {
+  return (await reviewFor(body)).totalScore;
+}
+
+/** The request body SprintOS was actually sent. */
+function sentBody(): { criteria: Array<{ id: string; text: string }>; kind: string } {
+  const sent = vi.mocked(fetch).mock.calls[0]?.[1] as { body: string } | undefined;
+
+  if (!sent) throw new Error("SprintOS was never called");
+
+  return JSON.parse(sent.body) as { criteria: Array<{ id: string; text: string }>; kind: string };
 }
 
 describe("the weighted total the SprintOS backend records", () => {
@@ -101,5 +115,92 @@ describe("the weighted total the SprintOS backend records", () => {
     );
 
     expect(total).toBe(640_000);
+  });
+});
+
+describe("what a judge is shown about the source", () => {
+  const finding = (severity: string, detail: string, path = "package.json") => ({
+    kind: "install_hook",
+    severity,
+    path,
+    detail,
+  });
+
+  it("puts security notes where the judging panel already looks, worst first", async () => {
+    const outcome = await reviewFor(
+      reportOf([criterion("technical", 80), criterion("stellar_use", 40)], {
+        security: {
+          source_reviewed: true,
+          read_fully: true,
+          findings: [finding("low", "A dev dependency is unpinned."), finding("high", "A postinstall script downloads a binary.")],
+        },
+      }),
+      rubric,
+      "deep",
+    );
+
+    if (outcome.status !== "reviewed") throw new Error("expected a review");
+
+    /* weaknesses is the column the panel renders, so the notes need no
+       migration and no new screen to be seen. */
+    expect(outcome.review.weaknesses[0]).toContain("high");
+    expect(outcome.review.weaknesses[0]).toContain("postinstall");
+    expect(outcome.review.weaknesses[1]).toContain("low");
+    expect(outcome.review.report).toContain("2 security note(s), 1 high");
+  });
+
+  it("does not let a security note move a score", async () => {
+    const clean = await totalFor(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
+    const flagged = await totalFor(
+      reportOf([criterion("technical", 80), criterion("stellar_use", 40)], {
+        security: { source_reviewed: true, read_fully: true, findings: [finding("high", "A postinstall script downloads a binary.")] },
+      }),
+    );
+
+    /* The rubric is the judges'. A note SprintOS wrote is not a criterion
+       they chose, and must not quietly become one. */
+    expect(flagged).toBe(clean);
+  });
+
+  it("says plainly when the read was cut short, rather than implying a whole repository was checked", async () => {
+    const outcome = await reviewFor(
+      reportOf([criterion("technical", 80)], {
+        security: { source_reviewed: true, read_fully: false, findings: [finding("medium", "An install hook runs a shell script.")] },
+      }),
+      rubric,
+      "deep",
+    );
+
+    if (outcome.status !== "reviewed") throw new Error("expected a review");
+    expect(outcome.review.weaknesses.some((line) => line.includes("only part of it"))).toBe(true);
+  });
+
+  it("adds nothing at all when no source was read", async () => {
+    const outcome = await reviewFor(reportOf([criterion("technical", 80)]));
+
+    if (outcome.status !== "reviewed") throw new Error("expected a review");
+
+    /* A quick review opened no code. An empty security list here would read
+       as "checked and clean", which it never was. */
+    expect(outcome.review.weaknesses).toEqual([]);
+    expect(outcome.review.report).toBe("ReadyForReview");
+  });
+});
+
+describe("the rubric SprintOS is asked to read", () => {
+  it("sends a criterion too short for the API under a name long enough to accept", async () => {
+    await reviewFor(reportOf([criterion("ux", 80)]), [{ id: "ux", weightBps: 10_000 }]);
+
+    /* The constitution stores `ux` and a weight, nothing else. SprintOS
+       requires four characters, and a rejected request fails the whole
+       project rather than one criterion. */
+    const sent = sentBody();
+    expect(sent.criteria[0]?.id).toBe("ux");
+    expect(sent.criteria[0]?.text.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("asks for a deep review when the run is a deep one", async () => {
+    await reviewFor(reportOf([criterion("technical", 80)]), rubric, "deep");
+    expect(sentBody().kind).toBe("deep");
   });
 });

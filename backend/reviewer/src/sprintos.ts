@@ -39,11 +39,33 @@ interface SprintOSCriterion {
   rationale: string;
 }
 
+interface SprintOSFinding {
+  kind: string;
+  severity: "high" | "medium" | "low";
+  /** The file it was read in. SprintOS drops a finding that names none. */
+  path?: string;
+  detail: string;
+}
+
+/**
+ * Present only on a deep review whose repository SprintOS could actually
+ * read. Absent, rather than empty, when no code was opened — so a review
+ * that read nothing is never mistaken for one that read the source and found
+ * nothing wrong with it.
+ */
+interface SprintOSSecurity {
+  source_reviewed: true;
+  /** False when a size budget cut the read short; the findings cover only what was read. */
+  read_fully: boolean;
+  findings: SprintOSFinding[];
+}
+
 interface SprintOSReport {
   advisory_score: number;
   recommendation: "ReadyForReview" | "RevisionSuggested";
   criteria: SprintOSCriterion[];
   missing_information: string[];
+  security?: SprintOSSecurity;
 }
 
 const pending = new Map<string, Map<string, Outcome>>();
@@ -54,6 +76,51 @@ function evidenceLinks(project: Project): Array<{ url: string; type: "repo" | "d
   if (project.liveUrl) links.push({ url: project.liveUrl, type: "demo" });
   else if (project.demoVideoUrl) links.push({ url: project.demoVideoUrl, type: "demo" });
   return links;
+}
+
+/**
+ * The rubric line as SprintOS is asked to read it.
+ *
+ * The constitution stores a criterion as a `Symbol` and a weight, and nothing
+ * else — there is no prose anywhere to send. `titleOf` is the whole of what a
+ * judge named it, and SprintOS requires at least four characters, which a
+ * two-letter symbol like `ux` does not reach. Naming it a rubric criterion is
+ * both true and long enough; truncating or padding with filler would be
+ * neither.
+ */
+function criterionText(id: string): string {
+  const title = titleOf(id);
+
+  return title.length >= 4 ? title : `${title} (rubric criterion)`;
+}
+
+/**
+ * Security notes written where a judge already looks.
+ *
+ * `ai_reviews.weaknesses` is the column the judging panel reads; putting the
+ * notes there means a judge sees them without a migration or a new screen.
+ * Highest severity first, because the first line is the one that gets read.
+ *
+ * These are not scores and must not become scores: the rubric is the judges',
+ * and nothing here touches a criterion's score or the weighted total.
+ */
+function securityLines(security: SprintOSSecurity | undefined): string[] {
+  if (!security) return [];
+
+  const order = { high: 0, medium: 1, low: 2 } as const;
+  const sorted = [...security.findings].sort((a, b) => order[a.severity] - order[b.severity]);
+  const lines = sorted.map(
+    (finding) =>
+      `Security (${finding.severity}, ${finding.kind})${finding.path ? ` in ${finding.path}` : ""}: ${finding.detail}`,
+  );
+
+  if (lines.length > 0 && !security.read_fully) {
+    /* An empty list is already not a clean bill of health; a partial read
+       makes that plainer rather than quieter. */
+    lines.push("Security: the repository was larger than the read budget, so these notes cover only part of it.");
+  }
+
+  return lines;
 }
 
 /** A verdict alone, for the rare report generated before per-criterion `score` existed. */
@@ -96,7 +163,7 @@ async function reviewOne(request: Request): Promise<Outcome> {
   const body = {
     title: `${request.hackathon.name} — ${request.project.track}`,
     outcome: request.hackathon.tagline ?? request.hackathon.description ?? undefined,
-    criteria: request.criteria.map((c) => ({ id: c.id, text: titleOf(c.id) })),
+    criteria: request.criteria.map((c) => ({ id: c.id, text: criterionText(c.id) })),
     evidence_links: links,
     note: request.project.technicalOverview ?? request.project.description ?? undefined,
     kind: request.stage === "deep" ? "deep" : "standard",
@@ -128,15 +195,26 @@ async function reviewOne(request: Request): Promise<Outcome> {
     concerns: c.verdict === "cannot_verify" ? ["SprintOS could not verify this criterion from the submitted evidence."] : [],
   }));
 
+  const security = securityLines(report.security);
+  const highest = report.security?.findings.filter((f) => f.severity === "high").length ?? 0;
+  const headline = [
+    report.recommendation,
+    security.length > 0
+      ? `${report.security?.findings.length} security note(s)${highest > 0 ? `, ${highest} high` : ""}`
+      : null,
+    report.missing_information.length > 0 ? `Missing: ${report.missing_information.join("; ")}` : null,
+  ]
+    .filter((part) => part !== null)
+    .join(". ");
+
   const review = {
-    report:
-      report.missing_information.length > 0
-        ? `${report.recommendation}. Missing: ${report.missing_information.join("; ")}`
-        : report.recommendation,
+    report: headline,
     confidence: overallConfidence(report.criteria),
     recommendation: recommendationFor(report),
     strengths: [] as string[],
-    weaknesses: report.missing_information,
+    /* Security notes first: a judge about to clone this repository wants them
+       before anything else. They change no score. */
+    weaknesses: [...security, ...report.missing_information],
     missingInformation: report.missing_information,
     criteria,
   };
