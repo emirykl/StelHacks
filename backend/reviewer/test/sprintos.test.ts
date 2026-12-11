@@ -4,8 +4,8 @@ import type { Criterion } from "../src/chain.js";
 import type { Project } from "../src/prompt.js";
 
 /*
-  config.ts throws on import when SPRINTOS_API_KEY is unset, so the
-  environment has to exist before the module graph is pulled in.
+  config.ts reads the environment on import, so it has to exist before the
+  module graph is pulled in.
 */
 for (const [name, value] of Object.entries({
   SUPABASE_URL: "https://supabase.test",
@@ -44,6 +44,8 @@ const project: Project = {
   contractAddress: null,
 };
 
+const REPO = "https://github.com/example/lumen-split";
+
 function reportOf(criteria: unknown[], extra: Record<string, unknown> = {}): unknown {
   return {
     report: {
@@ -56,26 +58,49 @@ function reportOf(criteria: unknown[], extra: Record<string, unknown> = {}): unk
   };
 }
 
-function criterion(id: string, score: number): unknown {
-  return { id, verdict: "met", score, confidence: "high", supporting_links: [], rationale: "" };
+/** A criterion SprintOS answered, with something quoted for it. */
+function criterion(id: string, score: number, evidence: string[] = [REPO]): unknown {
+  return {
+    id,
+    verdict: score >= 70 ? "met" : "partially_met",
+    score,
+    confidence: "high",
+    supporting_links: evidence,
+    rationale: "because the source says so",
+  };
 }
 
-function answerWith(body: unknown): void {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
+function answerWith(body: unknown, status = 200): void {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status })));
+}
+
+function requestFor(team: number, stage: "quick" | "deep" = "quick", criteria: Criterion[] = rubric) {
+  return {
+    id: String(team),
+    stage,
+    project: { ...project, teamId: team },
+    hackathon: { name: "StelHacks", tagline: null, description: null },
+    criteria,
+  };
 }
 
 async function reviewFor(body: unknown, criteria: Criterion[] = rubric, stage: "quick" | "deep" = "quick") {
   answerWith(body);
-  const batch = await submit([{ id: "7", stage, project, hackathon: { name: "StelHacks", tagline: null, description: null }, criteria }]);
+  const batch = await submit([requestFor(7, stage, criteria)]);
+
   const outcome = (await outcomes(batch, () => criteria)).get("7");
 
-  if (!outcome || outcome.status !== "reviewed") throw new Error(`expected a review, got ${outcome?.status}`);
+  if (outcome === undefined) throw new Error("no outcome was recorded");
 
   return outcome;
 }
 
 async function totalFor(body: unknown): Promise<number> {
-  return (await reviewFor(body)).totalScore;
+  const outcome = await reviewFor(body);
+
+  if (outcome.status !== "reviewed") throw new Error(`expected a review, got ${outcome.why}`);
+
+  return outcome.totalScore;
 }
 
 /** The request body SprintOS was actually sent. */
@@ -89,11 +114,9 @@ function sentBody(): { criteria: Array<{ id: string; text: string }>; kind: stri
 
 describe("the weighted total the SprintOS backend records", () => {
   /*
-    SprintOS returns the criteria it could judge, in its own order, and may
-    return fewer than were asked for. Zipping its array against the rubric by
-    position would hand one criterion another's weight — which changes who
-    wins a hackathon. The total must be matched by criterion id, the same way
-    the Anthropic-backed path does it through answer.ts.
+    SprintOS returns the criteria it could judge, in its own order. Zipping
+    its array against the rubric by position would hand one criterion
+    another's weight — which changes who wins a hackathon.
   */
   it("is the same whichever order SprintOS returns the criteria in", async () => {
     const asAsked = await totalFor(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
@@ -103,18 +126,168 @@ describe("the weighted total the SprintOS backend records", () => {
     expect(reordered).toBe(640_000);
   });
 
-  it("scores a criterion SprintOS did not return as zero instead of shifting the rest up", async () => {
-    /* 40 * 4_000 only: `technical` is absent, and must not inherit
-       stellar_use's score by sitting first in the rubric. */
-    expect(await totalFor(reportOf([criterion("stellar_use", 40)]))).toBe(160_000);
+  it("is kept at the contract's own scale, comparable to a judge's card", async () => {
+    expect(await totalFor(reportOf([criterion("technical", 100), criterion("stellar_use", 100)]))).toBe(1_000_000);
+  });
+});
+
+describe("what is allowed into the ranking", () => {
+  /*
+    The model-backed path put every answer through schema.ts before storing
+    it. A second backend that skipped those checks would be a looser way into
+    the same ranking, so these are the same refusals, reached through
+    SprintOS.
+  */
+  it("refuses a report that leaves a rubric criterion unanswered, rather than scoring it zero", async () => {
+    const outcome = await reviewFor(reportOf([criterion("stellar_use", 40)]));
+
+    /* Zero is a score, and a score ranks. An unanswered criterion is not a
+       judgement about the project at all — recording it as one quietly turns
+       a failed review into a placed one. */
+    expect(outcome.status).toBe("failed");
+    if (outcome.status === "failed") expect(outcome.why).toContain("technical was not scored");
   });
 
-  it("ignores a criterion SprintOS returned that the rubric never asked for", async () => {
-    const total = await totalFor(
+  it("refuses a high score with nothing quoted to support it", async () => {
+    const outcome = await reviewFor(
+      reportOf([criterion("technical", 80, []), criterion("stellar_use", 40)]),
+    );
+
+    expect(outcome.status).toBe("failed");
+    if (outcome.status === "failed") expect(outcome.why).toContain("no evidence quoted");
+  });
+
+  it("accepts a low score with nothing quoted, which is the honest answer to thin material", async () => {
+    expect(await totalFor(reportOf([criterion("technical", 50, []), criterion("stellar_use", 40)]))).toBe(460_000);
+  });
+
+  it("refuses a score outside the contract's scale", async () => {
+    const outcome = await reviewFor(reportOf([criterion("technical", 140), criterion("stellar_use", 40)]));
+
+    expect(outcome.status).toBe("failed");
+  });
+
+  it("refuses a report that scores a criterion the rubric never set", async () => {
+    const outcome = await reviewFor(
       reportOf([criterion("technical", 80), criterion("stellar_use", 40), criterion("invented", 100)]),
     );
 
-    expect(total).toBe(640_000);
+    expect(outcome.status).toBe("failed");
+    if (outcome.status === "failed") expect(outcome.why).toContain("invented");
+  });
+});
+
+describe("what the record says produced the review", () => {
+  it("names SprintOS and the model behind it, not this service's own setting", async () => {
+    const outcome = await reviewFor(
+      reportOf([criterion("technical", 80), criterion("stellar_use", 40)], { model: "gpt-5.6" }),
+    );
+
+    if (outcome.status !== "reviewed") throw new Error(outcome.why);
+
+    /* A row naming a model that did not write the review is worse than one
+       naming none, because it reads as a fact. */
+    expect(outcome.model).toBe("sprintos:gpt-5.6");
+  });
+
+  it("hashes exactly the request that was sent, so a changed input is visible", async () => {
+    const first = await reviewFor(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
+    const second = await reviewFor(
+      reportOf([criterion("technical", 80), criterion("stellar_use", 40)]),
+      [{ id: "technical", weightBps: 10_000 }],
+    );
+
+    if (first.status !== "reviewed") throw new Error(first.why);
+
+    expect(first.inputHash).toBeInstanceOf(Buffer);
+    expect(first.inputHash).toHaveLength(32);
+
+    /* A different rubric is a different request, and must not hash the same. */
+    if (second.status === "reviewed") {
+      expect(second.inputHash?.toString("hex")).not.toBe(first.inputHash?.toString("hex"));
+    }
+  });
+});
+
+describe("one bad answer", () => {
+  it("fails only the project it belongs to, not the whole slice", async () => {
+    const good = JSON.stringify(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
+
+    /* The second project gets a 200 carrying a proxy's HTML error page — the
+       shape of failure that used to throw inside Promise.all and mark every
+       project in the slice failed. */
+    let call = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        call += 1;
+        return call === 2
+          ? new Response("<html>502 Bad Gateway</html>", { status: 200 })
+          : new Response(good, { status: 200 });
+      }),
+    );
+
+    const batch = await submit([requestFor(1), requestFor(2), requestFor(3)]);
+    const results = await outcomes(batch, () => rubric);
+
+    const statuses = [1, 2, 3].map((team) => results.get(String(team))?.status);
+
+    expect(statuses.filter((status) => status === "reviewed")).toHaveLength(2);
+    expect(statuses.filter((status) => status === "failed")).toHaveLength(1);
+  });
+
+  it("explains itself rather than recording an empty failure", async () => {
+    answerWith("not a report at all");
+    const batch = await submit([requestFor(7)]);
+    const outcome = (await outcomes(batch, () => rubric)).get("7");
+
+    expect(outcome?.status).toBe("failed");
+    if (outcome?.status === "failed") expect(outcome.why.length).toBeGreaterThan(0);
+  });
+});
+
+describe("a refusal worth waiting out", () => {
+  it("retries a rate limit instead of failing the project at once", async () => {
+    const good = JSON.stringify(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
+
+    let call = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        call += 1;
+        return call === 1
+          ? new Response(JSON.stringify({ error: "Too many requests" }), {
+              status: 429,
+              headers: { "retry-after": "0" },
+            })
+          : new Response(good, { status: 200 });
+      }),
+    );
+
+    const batch = await submit([requestFor(7)]);
+    const outcome = (await outcomes(batch, () => rubric)).get("7");
+
+    expect(call).toBe(2);
+    expect(outcome?.status).toBe("reviewed");
+  });
+
+  it("does not retry a refusal that will not change, like a bad key", async () => {
+    let call = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        call += 1;
+        return new Response(JSON.stringify({ error: "Send a valid Review API key as a Bearer token." }), {
+          status: 401,
+        });
+      }),
+    );
+
+    const batch = await submit([requestFor(7)]);
+    const outcome = (await outcomes(batch, () => rubric)).get("7");
+
+    expect(call).toBe(1);
+    expect(outcome?.status).toBe("failed");
   });
 });
 
@@ -132,17 +305,18 @@ describe("what a judge is shown about the source", () => {
         security: {
           source_reviewed: true,
           read_fully: true,
-          findings: [finding("low", "A dev dependency is unpinned."), finding("high", "A postinstall script downloads a binary.")],
+          findings: [
+            finding("low", "A dev dependency is unpinned."),
+            finding("high", "A postinstall script downloads a binary."),
+          ],
         },
       }),
       rubric,
       "deep",
     );
 
-    if (outcome.status !== "reviewed") throw new Error("expected a review");
+    if (outcome.status !== "reviewed") throw new Error(outcome.why);
 
-    /* weaknesses is the column the panel renders, so the notes need no
-       migration and no new screen to be seen. */
     expect(outcome.review.weaknesses[0]).toContain("high");
     expect(outcome.review.weaknesses[0]).toContain("postinstall");
     expect(outcome.review.weaknesses[1]).toContain("low");
@@ -153,7 +327,11 @@ describe("what a judge is shown about the source", () => {
     const clean = await totalFor(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
     const flagged = await totalFor(
       reportOf([criterion("technical", 80), criterion("stellar_use", 40)], {
-        security: { source_reviewed: true, read_fully: true, findings: [finding("high", "A postinstall script downloads a binary.")] },
+        security: {
+          source_reviewed: true,
+          read_fully: true,
+          findings: [finding("high", "A postinstall script downloads a binary.")],
+        },
       }),
     );
 
@@ -164,21 +342,25 @@ describe("what a judge is shown about the source", () => {
 
   it("says plainly when the read was cut short, rather than implying a whole repository was checked", async () => {
     const outcome = await reviewFor(
-      reportOf([criterion("technical", 80)], {
-        security: { source_reviewed: true, read_fully: false, findings: [finding("medium", "An install hook runs a shell script.")] },
+      reportOf([criterion("technical", 80), criterion("stellar_use", 40)], {
+        security: {
+          source_reviewed: true,
+          read_fully: false,
+          findings: [finding("medium", "An install hook runs a shell script.")],
+        },
       }),
       rubric,
       "deep",
     );
 
-    if (outcome.status !== "reviewed") throw new Error("expected a review");
+    if (outcome.status !== "reviewed") throw new Error(outcome.why);
     expect(outcome.review.weaknesses.some((line) => line.includes("only part of it"))).toBe(true);
   });
 
   it("adds nothing at all when no source was read", async () => {
-    const outcome = await reviewFor(reportOf([criterion("technical", 80)]));
+    const outcome = await reviewFor(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
 
-    if (outcome.status !== "reviewed") throw new Error("expected a review");
+    if (outcome.status !== "reviewed") throw new Error(outcome.why);
 
     /* A quick review opened no code. An empty security list here would read
        as "checked and clean", which it never was. */
@@ -195,12 +377,40 @@ describe("the rubric SprintOS is asked to read", () => {
        requires four characters, and a rejected request fails the whole
        project rather than one criterion. */
     const sent = sentBody();
+
     expect(sent.criteria[0]?.id).toBe("ux");
     expect(sent.criteria[0]?.text.length).toBeGreaterThanOrEqual(4);
   });
 
   it("asks for a deep review when the run is a deep one", async () => {
-    await reviewFor(reportOf([criterion("technical", 80)]), rubric, "deep");
+    await reviewFor(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]), rubric, "deep");
+
     expect(sentBody().kind).toBe("deep");
+  });
+});
+
+describe("what a judge watching the run is told", () => {
+  it("reports progress after every project, not once per batch", async () => {
+    answerWith(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
+
+    const seen: number[] = [];
+
+    await submit([1, 2, 3, 4, 5, 6, 7].map((team) => requestFor(team)), (completed) => {
+      seen.push(completed);
+    });
+
+    expect(seen).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("finishes the reviews even when recording the progress throws", async () => {
+    answerWith(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
+
+    const batch = await submit([requestFor(7)], () => {
+      throw new Error("the database said no");
+    });
+
+    /* A progress row is a display. Losing it must not throw away a review
+       that has already been paid for. */
+    expect((await outcomes(batch, () => rubric)).get("7")?.status).toBe("reviewed");
   });
 });

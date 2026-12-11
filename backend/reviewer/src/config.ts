@@ -44,11 +44,16 @@ export const settings = {
   */
   model: process.env["REVIEWER_MODEL"] || "claude-opus-5-5",
   /**
-   * SprintOS's public Review API, this service's model backend as of
-   * `sprintos.ts`. Issued directly, not self-serve — see
-   * `docs/REVIEW-API.md` in their repo.
+   * SprintOS's public Review API, this service's review backend. Issued
+   * directly, not self-serve — see `docs/REVIEW-API.md` in their repo.
+   *
+   * Deliberately not `required`. The AI review is one of two ways a panel can
+   * work through the entries and the other one — judges scoring by hand —
+   * needs nothing from here. A deployment that has not arranged a key should
+   * run everything else and say the AI review is unavailable, rather than
+   * refusing to start at all and taking manual judging down with it.
    */
-  sprintosApiKey: required("SPRINTOS_API_KEY"),
+  sprintosApiKey: process.env["SPRINTOS_API_KEY"] ?? "",
   sprintosBaseUrl: process.env["SPRINTOS_API_URL"] || "https://sprintos.xyz",
   /**
    * How long between looks at the queue.
