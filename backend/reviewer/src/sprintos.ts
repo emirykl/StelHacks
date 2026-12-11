@@ -232,20 +232,49 @@ async function reviewOne(request: Request): Promise<Outcome> {
   };
 }
 
-export async function submit(requests: readonly Request[]): Promise<string> {
+/**
+ * How many reviews are in flight at once.
+ *
+ * Five, because that is what SprintOS allows one key: their job lock bounds a
+ * caller to five concurrent reviews and answers a sixth with a 409. Asking for
+ * more would not go faster, it would mark projects failed.
+ */
+const CONCURRENCY = 5;
+
+export async function submit(
+  requests: readonly Request[],
+  /**
+   * Called as each project finishes, with how many are done.
+   *
+   * The Anthropic-backed path hands a whole batch to a provider and learns
+   * nothing until it comes back, so the run's progress could only move a
+   * chunk at a time. This path reviews one project per call and therefore
+   * knows after every one — which is the difference between a judge watching
+   * a count climb and a judge watching a bar that has not moved in ten
+   * minutes wondering whether anything is running at all.
+   */
+  onProgress?: (completed: number) => void | Promise<void>,
+): Promise<string> {
   const batchId = randomUUID();
   const results = new Map<string, Outcome>();
 
-  /* Bounded concurrency — the per-key rate limit SprintOS mints for this
-     integration caps how fast these can actually go; this just avoids
-     firing all of them in the same instant regardless of that ceiling. */
-  const CONCURRENCY = 5;
   let cursor = 0;
+  let completed = 0;
+
   async function worker(): Promise<void> {
     while (cursor < requests.length) {
       const mine = requests[cursor++];
       if (!mine) continue;
+
       results.set(mine.id, await reviewOne(mine));
+      completed += 1;
+
+      try {
+        await onProgress?.(completed);
+      } catch {
+        /* Progress is a display. A database that will not take the count is
+           not a reason to abandon reviews already paid for. */
+      }
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, requests.length) }, worker));

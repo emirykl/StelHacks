@@ -204,3 +204,69 @@ describe("the rubric SprintOS is asked to read", () => {
     expect(sentBody().kind).toBe("deep");
   });
 });
+
+describe("what a judge watching the run is told", () => {
+  /*
+    A slice is twenty five projects. Reporting only when a slice finishes
+    means a run of twenty shows nothing at all until it is over, and a judge
+    cannot tell a slow run from a stuck one. SprintOS reviews one project per
+    call, so it knows after every one.
+  */
+  it("reports progress after every project, not once per batch", async () => {
+    answerWith(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
+
+    const seen: number[] = [];
+    const requests = [1, 2, 3, 4, 5, 6, 7].map((team) => ({
+      id: String(team),
+      stage: "quick" as const,
+      project: { ...project, teamId: team },
+      hackathon: { name: "StelHacks", tagline: null, description: null },
+      criteria: rubric,
+    }));
+
+    await submit(requests, (completed) => {
+      seen.push(completed);
+    });
+
+    expect(seen).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("never reports the same count twice or counts backwards", async () => {
+    answerWith(reportOf([criterion("technical", 80)]));
+
+    const seen: number[] = [];
+    const requests = [1, 2, 3, 4, 5, 6].map((team) => ({
+      id: String(team),
+      stage: "quick" as const,
+      project: { ...project, teamId: team },
+      hackathon: { name: "StelHacks", tagline: null, description: null },
+      criteria: rubric,
+    }));
+
+    await submit(requests, (completed) => {
+      seen.push(completed);
+    });
+
+    /* Six requests run five at a time, so the increments are shared across
+       workers; the count still has to climb by one each time. */
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(new Set(seen).size).toBe(seen.length);
+  });
+
+  it("finishes the reviews even when recording the progress throws", async () => {
+    answerWith(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
+
+    const batch = await submit(
+      [{ id: "7", stage: "quick", project, hackathon: { name: "StelHacks", tagline: null, description: null }, criteria: rubric }],
+      () => {
+        throw new Error("the database said no");
+      },
+    );
+
+    const outcome = (await outcomes(batch, () => rubric)).get("7");
+
+    /* A progress row is a display. Losing it must not throw away a review
+       that has already been paid for. */
+    expect(outcome?.status).toBe("reviewed");
+  });
+});

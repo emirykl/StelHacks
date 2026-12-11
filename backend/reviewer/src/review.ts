@@ -48,8 +48,17 @@ export async function carryOut(run: Run): Promise<void> {
         ),
       );
 
-      const batchId = await submit(prepared.map((one) => one.request));
-      await progressed(run, count, batchId);
+      /* The panel's count moves with every project rather than with every
+         slice. A slice is twenty five projects by default, so without this a
+         judge watching a run of twenty sees nothing move until it is over. */
+      const before = count;
+      const batchId = await submit(prepared.map((one) => one.request), (completed) =>
+        progressed(run, before + completed, null),
+      );
+      /* `done` must not go backwards: every project in this slice is finished
+         by the time submit resolves, so the batch id is recorded against that
+         count rather than against the one the slice started from. */
+      await progressed(run, before + prepared.length, batchId);
       await ended(batchId);
 
       const byId = new Map(prepared.map((one) => [one.request.id, one]));
