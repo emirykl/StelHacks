@@ -29,7 +29,7 @@ export default async function Home() {
               <ParticleText className={styles.stellar}>STELHACKS</ParticleText>
             </h1>
             <p className={styles.subtitle}>
-              Stellar&apos;s Official On Chain Hackathon Platform
+              On Chain Hackathon Platform on Stellar
             </p>
             <div className={styles.heroAction}>
               <CommitButton href="/hackathons" size="lg" prominent className={styles.actionButton}>
