@@ -11,10 +11,9 @@ import {
   write,
   type Run,
 } from "./db.js";
-import { commitAt, factsOf, repositoryOf, unpack } from "./github.js";
-import { ended, outcomes, submit, type Request } from "./sprintos.js";
-import type { Evidence, Hackathon, Project } from "./prompt.js";
-import { readSelected, select, walk } from "./source.js";
+import { commitAt, repositoryOf } from "./github.js";
+import { available, ended, outcomes, submit, type Request } from "./sprintos.js";
+import type { Hackathon, Project } from "./prompt.js";
 
 /**
  * One run, from the queue to the last review written.
@@ -24,6 +23,14 @@ import { readSelected, select, walk } from "./source.js";
  * restart loses at most the one in flight.
  */
 export async function carryOut(run: Run): Promise<void> {
+  /* Said once, before any work, rather than discovered as a wall of 401s
+     against every project. The run is marked failed with the reason a person
+     can act on: the AI review needs a key this deployment was never given. */
+  if (!available()) {
+    await failed(run, "the AI review is not configured: SPRINTOS_API_KEY is not set for this deployment");
+    return;
+  }
+
   try {
     const [rules, hackathon, projects, done] = await Promise.all([
       rulesOf(run.contractId),
@@ -65,14 +72,22 @@ export async function carryOut(run: Run): Promise<void> {
       const results = await outcomes(batchId, (id) => byId.get(id)?.request.criteria ?? []);
 
       for (const one of prepared) {
+        const outcome = results.get(one.request.id) ?? {
+          status: "failed" as const,
+          why: "the batch returned no result",
+        };
+
         await write({
           run,
           teamId: one.project.teamId,
-          outcome: results.get(one.request.id) ?? { status: "failed", why: "the batch returned no result" },
-          inputHash: null,
+          outcome,
+          /* Taken from the review rather than from this service's settings: a
+             row that names a model which did not write it is worse than one
+             that names none, because it reads as a fact. */
+          inputHash: outcome.status === "reviewed" ? (outcome.inputHash ?? null) : null,
           commitSha: one.commitSha,
           unread: one.unread,
-          model: settings.model,
+          model: outcome.status === "reviewed" ? (outcome.model ?? settings.model) : settings.model,
         });
       }
 
@@ -100,19 +115,16 @@ interface Prepared {
 /**
  * One project's request.
  *
- * A repository that cannot be read does not stop the project from being
- * reviewed — `sprintos.ts` reports "no repository or demo link" as a failed
- * outcome for that one project rather than this function throwing, the same
- * posture `evidenceFor` below already has.
+ * The backend fetches the evidence itself from the links it is given, so this
+ * builds no prompt and reads no source. What it still does is pin the commit:
+ * the panel shows which revision was judged, and that has to be the one that
+ * stood when submissions closed rather than whatever the default branch holds
+ * by the time a judge presses the button.
  *
- * CHANGED from the Anthropic-backed version: no system/user prompt is built
- * here anymore — SprintOS's API takes structured input (criteria, evidence
- * links, a free-text note) and does its own evidence fetching and prompt
- * construction internally. `evidenceFor`/`commitAt`/`unpack`/`walk`/`select`
- * below are therefore unused by this path; kept only so `unread`/`commitSha`
- * still get recorded for the panel exactly as before. If source reading is
- * fully handed to SprintOS, this function can drop them and go straight to
- * building the request.
+ * A repository that cannot be read does not stop the project from being
+ * reviewed. It is recorded with no commit, and the backend reports "no
+ * repository or demo link" for that one project rather than this function
+ * throwing and taking the slice with it.
  */
 async function prepare(
   run: Run,
@@ -121,8 +133,6 @@ async function prepare(
   criteria: readonly Criterion[],
   closedAt: Date,
 ): Promise<Prepared> {
-  const evidence = await evidenceFor(run, project, closedAt);
-
   return {
     project,
     request: {
@@ -132,46 +142,25 @@ async function prepare(
       hackathon,
       criteria,
     },
-    commitSha: evidence.kind === "none" ? null : evidence.kind === "facts" ? evidence.facts.commitSha : evidence.commitSha,
-    unread: evidence.kind === "source" ? evidence.unread : [],
+    commitSha: await commitPinnedAt(project, closedAt),
+    /* Nothing is read here to be left unread. When the backend could not read
+       all of a repository it says so in the review itself. */
+    unread: [],
   };
 }
 
-async function evidenceFor(run: Run, project: Project, closedAt: Date): Promise<Evidence> {
+/** The revision that stood when submissions closed, or null if it cannot be resolved. */
+async function commitPinnedAt(project: Project, closedAt: Date): Promise<string | null> {
   const repo = repositoryOf(project.repositoryUrl);
 
-  if (repo === null) {
-    return {
-      kind: "none",
-      why: project.repositoryUrl === null ? "the team gave no repository" : "the repository is not a public GitHub link",
-    };
-  }
+  if (repo === null) return null;
 
   try {
-    const sha = await commitAt(repo, closedAt);
-
-    if (run.stage === "quick") {
-      return { kind: "facts", facts: await factsOf(repo, sha) };
-    }
-
-    const unpacked = await unpack(repo, sha);
-
-    try {
-      const chosen = select(await walk(unpacked.root), settings.deepChars);
-
-      return {
-        kind: "source",
-        commitSha: sha,
-        files: await readSelected(unpacked.root, chosen.read),
-        unread: chosen.unread,
-      };
-    } finally {
-      await unpacked.done();
-    }
-  } catch (thrown) {
-    return {
-      kind: "none",
-      why: `the repository could not be read (${thrown instanceof Error ? thrown.message : String(thrown)})`,
-    };
+    return await commitAt(repo, closedAt);
+  } catch {
+    /* A repository that will not answer is not a reason to skip the project:
+       the backend still has the links, and the review records what it could
+       and could not see. */
+    return null;
   }
 }

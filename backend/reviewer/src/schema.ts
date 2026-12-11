@@ -44,57 +44,6 @@ export interface Review {
  */
 export const UNSUPPORTED_CEILING = MAX_CRITERION_SCORE / 2;
 
-const strings = { type: "array", items: { type: "string" } } as const;
-
-/**
- * JSON Schema for one track's review.
- *
- * Numeric bounds are not in the schema: structured output guarantees the shape,
- * and the range is checked in `validate`, where a violation can say which
- * criterion broke it.
- */
-export function schemaFor(criteria: readonly Criterion[]): Record<string, unknown> {
-  const criterion = {
-    type: "object",
-    properties: {
-      score: { type: "integer" },
-      reason: { type: "string" },
-      evidence: strings,
-      concerns: strings,
-    },
-    required: ["score", "reason", "evidence", "concerns"],
-    additionalProperties: false,
-  };
-
-  return {
-    type: "object",
-    properties: {
-      criteria: {
-        type: "object",
-        properties: Object.fromEntries(criteria.map((one) => [one.id, criterion])),
-        required: criteria.map((one) => one.id),
-        additionalProperties: false,
-      },
-      report: { type: "string" },
-      confidence: { type: "string", enum: [...CONFIDENCES] },
-      recommendation: { type: "string", enum: [...RECOMMENDATIONS] },
-      strengths: strings,
-      weaknesses: strings,
-      missingInformation: strings,
-    },
-    required: [
-      "criteria",
-      "report",
-      "confidence",
-      "recommendation",
-      "strengths",
-      "weaknesses",
-      "missingInformation",
-    ],
-    additionalProperties: false,
-  };
-}
-
 /** A review the model wrote, or the reason it cannot be stored. */
 export function validate(
   raw: unknown,

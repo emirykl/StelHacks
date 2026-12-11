@@ -1,24 +1,28 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import type { Criterion } from "./chain.js";
 import { settings } from "./config.js";
 import type { Outcome } from "./db.js";
 import { titleOf, type Hackathon, type Project, type Stage } from "./prompt.js";
-import { weightedTotal, type Confidence } from "./schema.js";
+import { validate, weightedTotal, type Confidence } from "./schema.js";
 
 /**
  * SprintOS's public Review API as this service's model backend.
  *
- * Same shape `review.ts` already calls `model.ts` with — `submit`, `ended`,
- * `outcomes` — so the whole integration is swapping the import at the top of
- * `review.ts`. Nothing about the queue, the chunking, or the database
- * changes.
+ * Same shape `review.ts` already calls it with — `submit`, `ended`,
+ * `outcomes` — so the whole integration is the import at the top of
+ * `review.ts`. The queue, the chunking and the database are untouched.
  *
- * Trade-off worth naming: SprintOS's API is one project per call, not a
- * batch, so `submit` here fires up to `CONCURRENCY` requests at once rather
- * than handing Anthropic one combined batch job. `ended` is a no-op — by the
- * time `submit` resolves, every result for that batch id is already in
- * `pending`, which `outcomes` reads and clears.
+ * Two differences from a batch provider are worth naming. SprintOS answers one
+ * project per call rather than one batch job, so `submit` runs several at once
+ * and reports progress as each finishes; `ended` is a no-op, because by the
+ * time `submit` resolves every result is already in `pending`.
+ *
+ * What does not differ is what is allowed into the database. A review from
+ * here goes through `schema.ts`'s `validate` exactly as the model-backed path
+ * did: every rubric criterion scored, every score inside the scale, and
+ * nothing above half the scale without evidence quoted for it. A backend that
+ * could skip those checks would be a second, looser way into the ranking.
  */
 
 export interface Request {
@@ -32,7 +36,6 @@ export interface Request {
 interface SprintOSCriterion {
   id: string;
   verdict: "met" | "partially_met" | "not_met" | "cannot_verify";
-  /** Absent only on a report generated before this field existed — never true for a live call. */
   score?: number;
   confidence: Confidence;
   supporting_links: string[];
@@ -49,8 +52,8 @@ interface SprintOSFinding {
 
 /**
  * Present only on a deep review whose repository SprintOS could actually
- * read. Absent, rather than empty, when no code was opened — so a review
- * that read nothing is never mistaken for one that read the source and found
+ * read. Absent, rather than empty, when no code was opened — so a review that
+ * read nothing is never mistaken for one that read the source and found
  * nothing wrong with it.
  */
 interface SprintOSSecurity {
@@ -65,10 +68,35 @@ interface SprintOSReport {
   recommendation: "ReadyForReview" | "RevisionSuggested";
   criteria: SprintOSCriterion[];
   missing_information: string[];
+  /** Which model SprintOS used, so this service can record what produced the review. */
+  model?: string;
   security?: SprintOSSecurity;
 }
 
 const pending = new Map<string, Map<string, Outcome>>();
+
+/**
+ * How many reviews are in flight at once.
+ *
+ * Five, because that is what SprintOS allows one key: their job lock bounds a
+ * caller to five concurrent reviews and answers a sixth with a 409. Asking for
+ * more would not go faster, it would mark projects failed.
+ */
+const CONCURRENCY = 5;
+
+/** Tries per project, counting the first. Only a refusal worth waiting out is retried. */
+const ATTEMPTS = 3;
+
+/**
+ * Whether this deployment can run an AI review at all.
+ *
+ * The key is optional, so the service starts and judges keep scoring by hand
+ * either way. What must not happen is a run that looks like it is working and
+ * quietly turns every project into a 401.
+ */
+export function available(): boolean {
+  return settings.sprintosApiKey.trim().length > 0;
+}
 
 function evidenceLinks(project: Project): Array<{ url: string; type: "repo" | "demo" }> {
   const links: Array<{ url: string; type: "repo" | "demo" }> = [];
@@ -85,8 +113,7 @@ function evidenceLinks(project: Project): Array<{ url: string; type: "repo" | "d
  * else — there is no prose anywhere to send. `titleOf` is the whole of what a
  * judge named it, and SprintOS requires at least four characters, which a
  * two-letter symbol like `ux` does not reach. Naming it a rubric criterion is
- * both true and long enough; truncating or padding with filler would be
- * neither.
+ * both true and long enough.
  */
 function criterionText(id: string): string {
   const title = titleOf(id);
@@ -97,9 +124,9 @@ function criterionText(id: string): string {
 /**
  * Security notes written where a judge already looks.
  *
- * `ai_reviews.weaknesses` is the column the judging panel reads; putting the
- * notes there means a judge sees them without a migration or a new screen.
- * Highest severity first, because the first line is the one that gets read.
+ * `ai_reviews.weaknesses` is the column the judging panel reads, so the notes
+ * arrive without a migration or a new screen. Highest severity first, because
+ * the first line is the one that gets read.
  *
  * These are not scores and must not become scores: the rubric is the judges',
  * and nothing here touches a criterion's score or the weighted total.
@@ -115,19 +142,10 @@ function securityLines(security: SprintOSSecurity | undefined): string[] {
   );
 
   if (lines.length > 0 && !security.read_fully) {
-    /* An empty list is already not a clean bill of health; a partial read
-       makes that plainer rather than quieter. */
     lines.push("Security: the repository was larger than the read budget, so these notes cover only part of it.");
   }
 
   return lines;
-}
-
-/** A verdict alone, for the rare report generated before per-criterion `score` existed. */
-function scoreFromVerdict(verdict: SprintOSCriterion["verdict"]): number {
-  if (verdict === "met") return 90;
-  if (verdict === "partially_met") return 50;
-  return 0;
 }
 
 /**
@@ -154,8 +172,74 @@ function overallConfidence(criteria: readonly SprintOSCriterion[]): Confidence {
   );
 }
 
+/**
+ * SprintOS's report in the shape `validate` reads.
+ *
+ * A translation and nothing more: no score is invented here, and a criterion
+ * SprintOS did not return is simply absent, which `validate` refuses by name
+ * rather than scoring as zero. Counting an unanswered criterion as zero would
+ * turn a review that failed into one that ranks.
+ */
+function asAnswer(report: SprintOSReport): Record<string, unknown> {
+  const criteria: Record<string, unknown> = {};
+
+  for (const criterion of report.criteria) {
+    criteria[criterion.id] = {
+      score: criterion.score,
+      reason: criterion.rationale,
+      evidence: criterion.supporting_links,
+      concerns:
+        criterion.verdict === "cannot_verify"
+          ? ["SprintOS could not verify this criterion from the submitted evidence."]
+          : [],
+    };
+  }
+
+  const security = securityLines(report.security);
+  const high = report.security?.findings.filter((finding) => finding.severity === "high").length ?? 0;
+  const headline = [
+    report.recommendation,
+    security.length > 0
+      ? `${report.security?.findings.length} security note(s)${high > 0 ? `, ${high} high` : ""}`
+      : null,
+    report.missing_information.length > 0 ? `Missing: ${report.missing_information.join("; ")}` : null,
+  ]
+    .filter((part) => part !== null)
+    .join(". ");
+
+  return {
+    report: headline,
+    confidence: overallConfidence(report.criteria),
+    recommendation: recommendationFor(report),
+    strengths: [],
+    /* Security notes first: a judge about to clone this repository wants them
+       before anything else. They change no score. */
+    weaknesses: [...security, ...report.missing_information],
+    missingInformation: report.missing_information,
+    criteria,
+  };
+}
+
+/** Refusals worth waiting out rather than failing the project over. */
+function worthRetrying(status: number): boolean {
+  return status === 429 || status === 409 || status >= 500;
+}
+
+function waitFor(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * One project, start to finish, and never anything else.
+ *
+ * Everything that can throw is caught here, including reading the body and
+ * mapping the report. `submit` runs several of these at once, so an exception
+ * escaping this function would reject the whole group and mark every project
+ * in the slice failed because one answer was malformed.
+ */
 async function reviewOne(request: Request): Promise<Outcome> {
   const links = evidenceLinks(request.project);
+
   if (links.length === 0) {
     return { status: "failed", why: "no repository or demo link to review" };
   }
@@ -169,89 +253,108 @@ async function reviewOne(request: Request): Promise<Outcome> {
     kind: request.stage === "deep" ? "deep" : "standard",
   };
 
-  let res: Response;
-  try {
-    res = await fetch(`${settings.sprintosBaseUrl}/api/v1/review`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${settings.sprintosApiKey}`, "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  } catch (thrown) {
-    return { status: "failed", why: `SprintOS was not reachable (${thrown instanceof Error ? thrown.message : String(thrown)})` };
+  const sent = JSON.stringify(body);
+  /* Over exactly what was sent, so "the reviewer saw something else" is a
+     claim that can be checked rather than an accusation nobody can answer. */
+  const inputHash = createHash("sha256").update(sent).digest();
+
+  let why = "SprintOS did not answer";
+
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
+    let res: Response;
+
+    try {
+      res = await fetch(`${settings.sprintosBaseUrl}/api/v1/review`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${settings.sprintosApiKey}`, "content-type": "application/json" },
+        body: sent,
+      });
+    } catch (thrown) {
+      why = `SprintOS was not reachable (${thrown instanceof Error ? thrown.message : String(thrown)})`;
+      if (attempt < ATTEMPTS) await waitFor(backoffFor(attempt, null));
+      continue;
+    }
+
+    if (!res.ok) {
+      const problem = (await res.json().catch(() => null)) as { error?: string } | null;
+      why = problem?.error ?? `SprintOS returned HTTP ${res.status}`;
+
+      if (worthRetrying(res.status) && attempt < ATTEMPTS) {
+        await waitFor(backoffFor(attempt, res.headers.get("retry-after")));
+        continue;
+      }
+
+      return { status: "failed", why };
+    }
+
+    let report: SprintOSReport;
+
+    try {
+      /* A 200 is not a promise of the body being what it should be: a changed
+         format, a truncated answer or a proxy's own error page all arrive
+         this way. */
+      const answered = (await res.json()) as { report?: SprintOSReport };
+
+      if (!answered || typeof answered.report !== "object" || answered.report === null) {
+        return { status: "failed", why: "SprintOS answered without a report" };
+      }
+
+      report = answered.report;
+
+      if (!Array.isArray(report.criteria)) {
+        return { status: "failed", why: "SprintOS's report carried no criteria" };
+      }
+    } catch (thrown) {
+      return {
+        status: "failed",
+        why: `SprintOS's answer could not be read (${thrown instanceof Error ? thrown.message : String(thrown)})`,
+      };
+    }
+
+    /* The same gate the model-backed path went through. A backend that could
+       skip it would be a looser second way into the ranking. */
+    const checked = validate(asAnswer(report), request.criteria);
+
+    if (!checked.ok) {
+      return { status: "failed", why: `SprintOS's report was refused: ${checked.why}` };
+    }
+
+    return {
+      status: "reviewed",
+      review: checked.review,
+      /* Matched by criterion id, never by position: SprintOS returns the
+         criteria it could judge in its own order, so zipping the two arrays
+         by index would hand one criterion another's weight. */
+      totalScore: weightedTotal(checked.review.criteria, request.criteria),
+      model: report.model ? `sprintos:${report.model}` : "sprintos",
+      inputHash,
+    };
   }
 
-  if (!res.ok) {
-    const problem = (await res.json().catch(() => null)) as { error?: string } | null;
-    return { status: "failed", why: problem?.error ?? `SprintOS returned HTTP ${res.status}` };
-  }
-
-  const { report } = (await res.json()) as { report: SprintOSReport };
-
-  const criteria = report.criteria.map((c) => ({
-    criterion: c.id,
-    score: c.score ?? scoreFromVerdict(c.verdict),
-    reason: c.rationale,
-    evidence: c.supporting_links,
-    concerns: c.verdict === "cannot_verify" ? ["SprintOS could not verify this criterion from the submitted evidence."] : [],
-  }));
-
-  const security = securityLines(report.security);
-  const highest = report.security?.findings.filter((f) => f.severity === "high").length ?? 0;
-  const headline = [
-    report.recommendation,
-    security.length > 0
-      ? `${report.security?.findings.length} security note(s)${highest > 0 ? `, ${highest} high` : ""}`
-      : null,
-    report.missing_information.length > 0 ? `Missing: ${report.missing_information.join("; ")}` : null,
-  ]
-    .filter((part) => part !== null)
-    .join(". ");
-
-  const review = {
-    report: headline,
-    confidence: overallConfidence(report.criteria),
-    recommendation: recommendationFor(report),
-    strengths: [] as string[],
-    /* Security notes first: a judge about to clone this repository wants them
-       before anything else. They change no score. */
-    weaknesses: [...security, ...report.missing_information],
-    missingInformation: report.missing_information,
-    criteria,
-  };
-
-  return {
-    status: "reviewed",
-    review,
-    /* Matched by criterion id, never by position: SprintOS returns the
-       criteria it could judge, in its own order, so zipping the two arrays
-       by index would hand one criterion another's weight the moment a
-       report comes back reordered or short. weightedTotal is the same
-       function the Anthropic-backed path uses through answer.ts, so both
-       backends produce a total the contract can be compared against. */
-    totalScore: weightedTotal(criteria, request.criteria),
-  };
+  return { status: "failed", why };
 }
 
-/**
- * How many reviews are in flight at once.
- *
- * Five, because that is what SprintOS allows one key: their job lock bounds a
- * caller to five concurrent reviews and answers a sixth with a 409. Asking for
- * more would not go faster, it would mark projects failed.
- */
-const CONCURRENCY = 5;
+/** Honour the server's own retry-after when it gives one; otherwise back off. */
+function backoffFor(attempt: number, retryAfter: string | null): number {
+  const asked = Number(retryAfter);
+
+  /* Zero is an answer: a server that says "retry now" is taken at its word
+     rather than overruled with a wait it did not ask for. */
+  if (Number.isFinite(asked) && asked >= 0) return Math.min(asked, 60) * 1_000;
+
+  return Math.min(2 ** attempt, 30) * 1_000;
+}
 
 export async function submit(
   requests: readonly Request[],
   /**
    * Called as each project finishes, with how many are done.
    *
-   * The Anthropic-backed path hands a whole batch to a provider and learns
-   * nothing until it comes back, so the run's progress could only move a
-   * chunk at a time. This path reviews one project per call and therefore
-   * knows after every one — which is the difference between a judge watching
-   * a count climb and a judge watching a bar that has not moved in ten
-   * minutes wondering whether anything is running at all.
+   * A batch provider hands back nothing until the whole batch returns, so a
+   * run's progress could only move a slice at a time. This path reviews one
+   * project per call and therefore knows after every one — the difference
+   * between a judge watching a count climb and one watching a bar that has
+   * not moved in ten minutes.
    */
   onProgress?: (completed: number) => void | Promise<void>,
 ): Promise<string> {
@@ -266,7 +369,21 @@ export async function submit(
       const mine = requests[cursor++];
       if (!mine) continue;
 
-      results.set(mine.id, await reviewOne(mine));
+      /* reviewOne is written not to throw; this is the belt to its braces,
+         because one escaped exception here fails every project in the slice
+         rather than the one it belongs to. */
+      let outcome: Outcome;
+
+      try {
+        outcome = await reviewOne(mine);
+      } catch (thrown) {
+        outcome = {
+          status: "failed",
+          why: `the review could not be completed (${thrown instanceof Error ? thrown.message : String(thrown)})`,
+        };
+      }
+
+      results.set(mine.id, outcome);
       completed += 1;
 
       try {
@@ -277,6 +394,7 @@ export async function submit(
       }
     }
   }
+
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, requests.length) }, worker));
 
   pending.set(batchId, results);
