@@ -24,16 +24,16 @@ A judge or an organizer asks for a run from the panel, which writes a row to
 1. reads the rubric from the frozen constitution and the valid submissions from
    `submissions`;
 2. pins each repository to the commit that was current when submissions closed;
-3. **quick**: reads the README, file tree, languages and metadata over the API;
-   **deep**: downloads the tarball at that commit and reads the source, in a
-   fixed order (contracts, manifests and deployment, application code, tests,
-   the rest), listing whatever did not fit;
-4. sends each slice as one batch, with the shared part of the prompt cached;
-5. validates every answer against the rubric and writes it, with a SHA-256 of
-   exactly what was sent.
+3. sends each project to SprintOS's Review API, five at a time, with the rubric,
+   the repository and demo links and the team's technical overview. **quick**
+   asks for a standard review, **deep** for one that reads the source. SprintOS
+   fetches the evidence and writes the answer itself;
+4. validates every answer against the rubric and writes it, with the model
+   SprintOS named and a SHA-256 of exactly what was sent.
 
-A slice at a time, so the panel's progress moves during a long run and a restart
-loses at most the slice in flight. A run left `running` is picked up again and
+The panel's progress moves with every project, and a restart loses at most the
+slice in flight. Without `SPRINTOS_API_KEY` the service still runs and fails
+each requested run with that reason. A run left `running` is picked up again and
 the projects it already wrote are skipped.
 
 ## What is refused even when the model answers
@@ -43,5 +43,4 @@ the projects it already wrote are skipped.
 - a score above 50 with no evidence quoted, because a well written description
   must not by itself earn a high score.
 
-A refused answer, a refusal by the model, and a repository that could not be
-read are all stored as rows with a reason, never as silence.
+A refused answer, an error from SprintOS, and a project with no link to read are all stored as rows with a reason, never as silence.

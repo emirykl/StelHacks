@@ -37,12 +37,6 @@ export const settings = {
    * run would wait an hour. A token raises the limit to five thousand.
    */
   githubToken: required("GITHUB_TOKEN"),
-  /*
-    The Anthropic key is not read here. The SDK resolves it itself, from
-    `ANTHROPIC_API_KEY` or from a profile, and a copy in this object would be a
-    second place for it to be wrong.
-  */
-  model: process.env["REVIEWER_MODEL"] || "claude-opus-5-5",
   /**
    * SprintOS's public Review API, this service's review backend. Issued
    * directly, not self-serve — see `docs/REVIEW-API.md` in their repo.

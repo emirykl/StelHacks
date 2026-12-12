@@ -12,15 +12,16 @@ import {
   type Run,
 } from "./db.js";
 import { commitAt, repositoryOf } from "./github.js";
-import { available, ended, outcomes, submit, type Request } from "./sprintos.js";
+import { available, BACKEND, ended, outcomes, submit, type Request } from "./sprintos.js";
 import type { Hackathon, Project } from "./prompt.js";
 
 /**
  * One run, from the queue to the last review written.
  *
- * In slices: each slice is read from GitHub, sent as one batch, and written
- * before the next is read. The panel's progress moves with every slice, and a
- * restart loses at most the one in flight.
+ * In slices: each slice has its commits pinned, is reviewed by SprintOS a few
+ * projects at a time, and is written before the next slice starts. The panel's
+ * progress moves with every project, and a restart loses at most the slice in
+ * flight.
  */
 export async function carryOut(run: Run): Promise<void> {
   /* Said once, before any work, rather than discovered as a wall of 401s
@@ -42,7 +43,7 @@ export async function carryOut(run: Run): Promise<void> {
     const waiting = projects.filter((project) => !done.has(project.teamId));
     let count = projects.length - waiting.length;
 
-    await started(run, projects.length, settings.model);
+    await started(run, projects.length, BACKEND);
     console.log(`${run.contractId}: ${run.stage} review of ${waiting.length} of ${projects.length} projects`);
 
     const closedAt = new Date(rules.submissionClosesAt * 1000);
@@ -87,7 +88,7 @@ export async function carryOut(run: Run): Promise<void> {
           inputHash: outcome.status === "reviewed" ? (outcome.inputHash ?? null) : null,
           commitSha: one.commitSha,
           unread: one.unread,
-          model: outcome.status === "reviewed" ? (outcome.model ?? settings.model) : settings.model,
+          model: outcome.status === "reviewed" ? (outcome.model ?? BACKEND) : BACKEND,
         });
       }
 
