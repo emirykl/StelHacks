@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { outOfHundred, ranked, shortlistOf, type AiReview } from "./ai-review";
+import { outOfHundred, ranked, shortlistOf, startedRun, type AiReview, type AiRun } from "./ai-review";
 
 function review(team: number, totalScore: number | null, stage: AiReview["stage"] = "quick"): AiReview {
   return {
@@ -66,5 +66,51 @@ describe("the total, as it is read", () => {
   it("reads a MAX_WEIGHTED_SCORE total out of a hundred to one decimal", () => {
     expect(outOfHundred(1_000_000)).toBe(100);
     expect(outOfHundred(642_500)).toBe(64.3);
+  });
+});
+
+describe("the run a chained flow started", () => {
+  function run(id: string, stage: AiRun["stage"], status: AiRun["status"]): AiRun {
+    return {
+      id,
+      stage,
+      teams: null,
+      status,
+      total: 10,
+      done: status === "finished" ? 10 : 0,
+      error: null,
+      requestedAt: "2026-12-12T10:00:00.000Z",
+      finishedAt: status === "finished" ? "2026-12-12T10:30:00.000Z" : null,
+    };
+  }
+
+  it("is the one that was not there when the button was pressed", () => {
+    const before = [run("older", "quick", "finished")];
+    const after = [run("mine", "quick", "running"), ...before];
+
+    expect(startedRun(after, "quick", before.map((one) => one.id))?.id).toBe("mine");
+  });
+
+  it("is nothing until the panel has reloaded, rather than the run before it", () => {
+    /* The dangerous answer here is "older": a flow that took a previously
+       finished run for its own would report a quick pass complete the
+       instant it was asked for, and hand a deep review a ranking built from
+       last week's scores. */
+    const before = [run("older", "quick", "finished")];
+
+    expect(startedRun(before, "quick", before.map((one) => one.id))).toBe(null);
+  });
+
+  it("does not mistake a run of the other stage for its own", () => {
+    const runs = [run("deep-one", "deep", "running"), run("older", "quick", "finished")];
+
+    expect(startedRun(runs, "quick", ["older"])).toBe(null);
+    expect(startedRun(runs, "deep", ["older"])?.id).toBe("deep-one");
+  });
+
+  it("finds the first run when nothing came before it", () => {
+    const runs = [run("first", "quick", "queued")];
+
+    expect(startedRun(runs, "quick", [])?.id).toBe("first");
   });
 });

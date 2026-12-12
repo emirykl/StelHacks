@@ -21,6 +21,7 @@ import type { Rubric } from "../../../lib/rubric";
 import type { Entry } from "../../../lib/submissions";
 import { titleOf } from "../../../lib/words";
 import { Failure } from "../../components/toast";
+import { SprintOsShortlist } from "./sprintos-shortlist";
 
 /**
  * The AI review, as one of the two ways a judge can work through the entries.
@@ -56,6 +57,10 @@ export function AiReviewPanel({
   const [asking, setAsking] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const [deepAsked, setDeepAsked] = useState<{ teams: number[] | null } | null>(null);
+  /* While the chained flow is walking, it shows the run's progress itself, in
+     more detail than the plain box below could. Two progress displays for one
+     run would be two answers to the same question. */
+  const [chained, setChained] = useState(false);
 
   const load = useCallback(async () => {
     const answer = await fetch(`/api/ai-review?contract=${contractId}`, { cache: "no-store" })
@@ -105,7 +110,8 @@ export function AiReviewPanel({
     };
   }, [inFlight, load]);
 
-  async function start(stage: Stage, teams: number[] | null) {
+  /** Whether the run was actually queued, so a chained flow stops rather than waits for a run nobody started. */
+  async function start(stage: Stage, teams: number[] | null): Promise<boolean> {
     setAsking(true);
     setRefused(null);
 
@@ -120,7 +126,9 @@ export function AiReviewPanel({
       }),
     }).catch(() => null);
 
-    if (answer === null || !answer.ok) {
+    const queued = answer !== null && answer.ok;
+
+    if (!queued) {
       const said = (await answer?.json().catch(() => null)) as { error?: string } | null;
 
       setRefused(said?.error ?? "The review could not be started.");
@@ -128,6 +136,8 @@ export function AiReviewPanel({
 
     setAsking(false);
     await load();
+
+    return queued;
   }
 
   async function keepShortlist(size: number | null) {
@@ -191,9 +201,26 @@ export function AiReviewPanel({
   const quick = ranked(panel.reviews, "quick");
   const deep = panel.reviews.filter((review) => review.stage === "deep");
 
+  const trackOf = (team: number) => entries.find((entry) => entry.team === team)?.track ?? "";
+
   return (
     <div className="space-y-8">
-      {latest !== null && (latest.status === "queued" || latest.status === "running") && (
+      <SprintOsShortlist
+        contractId={contractId}
+        open={open}
+        count={valid.length}
+        shortlistSize={panel.shortlistSize}
+        runs={panel.runs}
+        reviews={panel.reviews}
+        busy={asking || inFlight}
+        trackOf={trackOf}
+        onStart={start}
+        onShortlist={keepShortlist}
+        reload={load}
+        onActive={setChained}
+      />
+
+      {!chained && latest !== null && (latest.status === "queued" || latest.status === "running") && (
         <Progress run={latest} />
       )}
 
