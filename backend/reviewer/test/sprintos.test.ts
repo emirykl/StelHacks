@@ -439,3 +439,90 @@ describe("what a judge watching the run is told", () => {
     expect((await outcomes(batch, () => rubric)).get("7")?.status).toBe("reviewed");
   });
 });
+
+/** Everything SprintOS was sent, for the tests that care about more than the rubric. */
+function sentRequest(): { title: string; outcome?: string; note?: string; evidence_links: Array<{ url: string; type: string }> } {
+  const sent = vi.mocked(fetch).mock.calls[0]?.[1] as { body: string } | undefined;
+
+  if (!sent) throw new Error("SprintOS was never called");
+
+  return JSON.parse(sent.body) as ReturnType<typeof sentRequest>;
+}
+
+async function sendFor(over: Partial<Project>, hackathon = { name: "StelHacks", tagline: null as string | null, description: null as string | null }) {
+  answerWith(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
+  await submit([{ ...requestFor(7), project: { ...project, ...over }, hackathon }]);
+
+  return sentRequest();
+}
+
+describe("what the team wrote reaches the reviewer", () => {
+  /*
+    The note used to be the technical overview or, only without one, the
+    description. A team that wrote both lost its description, and every team
+    lost its title, summary and deployed contract.
+  */
+  it("sends the title, summary, contract, technical overview and description together", async () => {
+    const sent = await sendFor({
+      title: "Lumen Split",
+      summary: "Split a payment between many receivers.",
+      contractAddress: "CABC",
+      technicalOverview: "A Soroban contract that splits payments.",
+      description: "Built for freelancers who share an invoice.",
+    });
+
+    expect(sent.note).toContain("Lumen Split");
+    expect(sent.note).toContain("Split a payment between many receivers.");
+    expect(sent.note).toContain("CABC");
+    expect(sent.note).toContain("A Soroban contract that splits payments.");
+    expect(sent.note).toContain("Built for freelancers who share an invoice.");
+  });
+
+  /** SprintOS refuses a note over 2000 characters, and a refusal fails the whole project. */
+  it("keeps the note inside the API's limit and the technical overview whole when the description is long", async () => {
+    const overview = "o".repeat(1_500);
+    const sent = await sendFor({ title: "Lumen Split", technicalOverview: overview, description: "d".repeat(20_000) });
+
+    expect(sent.note!.length).toBeLessThanOrEqual(2_000);
+    expect(sent.note).toContain(overview);
+  });
+
+  it("still fits when the technical overview alone is as long as the database allows", async () => {
+    const sent = await sendFor({ title: "Lumen Split", summary: "s".repeat(300), technicalOverview: "o".repeat(2_000) });
+
+    expect(sent.note!.length).toBeLessThanOrEqual(2_000);
+    expect(sent.note).toContain("Lumen Split");
+  });
+
+  it("sends both the live site and the demo video, which show different things", async () => {
+    const sent = await sendFor({ liveUrl: "https://lumen.example", demoVideoUrl: "https://video.example/demo" });
+
+    expect(sent.evidence_links).toEqual([
+      { url: REPO, type: "repo" },
+      { url: "https://lumen.example", type: "demo" },
+      { url: "https://video.example/demo", type: "demo" },
+    ]);
+  });
+
+  it("does not send the repository twice when a team gave it as the live site too", async () => {
+    const sent = await sendFor({ liveUrl: REPO });
+
+    expect(sent.evidence_links).toEqual([{ url: REPO, type: "repo" }]);
+  });
+});
+
+describe("what the hackathon is described as", () => {
+  /** SprintOS caps the outcome at 500 characters; a long description with no tagline used to fail every project of the event. */
+  it("cuts a long description down to what the API accepts when there is no tagline", async () => {
+    const sent = await sendFor({}, { name: "StelHacks", tagline: null, description: "x".repeat(20_000) });
+
+    expect(sent.outcome!.length).toBeLessThanOrEqual(500);
+  });
+
+  it("keeps the title inside the API's limit however long the hackathon's name is", async () => {
+    const sent = await sendFor({}, { name: "n".repeat(400), tagline: "Build on Stellar", description: null });
+
+    expect(sent.title.length).toBeLessThanOrEqual(200);
+    expect(sent.outcome).toBe("Build on Stellar");
+  });
+});
