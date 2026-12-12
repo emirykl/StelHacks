@@ -124,7 +124,7 @@ export async function POST(request: Request) {
     technical_overview: bounded(body.technical_overview, 2000),
     logo_url: text(body.logo_url),
     banner_url: text(body.banner_url),
-    pitch_deck_url: text(body.pitch_deck_url),
+    pitch_deck_url: deck(body.pitch_deck_url),
     repository_url: link(body.repository_url),
     live_url: link(body.live_url),
     demo_video_url: link(body.demo_video_url),
@@ -226,6 +226,25 @@ function link(value: unknown): string | null {
   const typed = text(value);
 
   return typed !== null && looksLikeLink(typed) ? typed : null;
+}
+
+/**
+ * A pitch deck, only as a PDF in our own deck bucket.
+ *
+ * The form uploads a PDF and the bucket refuses anything else, but this route
+ * takes a request from anybody, and a link to a slide file somewhere else
+ * would put a PowerPoint in front of judges and the AI review that no upload
+ * ever checked. So the one accepted shape is the address our upload produces.
+ */
+function deck(value: unknown): string | null {
+  const typed = text(value);
+
+  return typed !== null &&
+    url !== undefined &&
+    typed.startsWith(`${url}/storage/v1/object/public/project-decks/`) &&
+    typed.toLowerCase().endsWith(".pdf")
+    ? typed
+    : null;
 }
 
 /** Who the chain says is on a team, or nothing when it says no such team. */
