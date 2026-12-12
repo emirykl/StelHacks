@@ -31,7 +31,7 @@ A judge or an organizer asks for a run from the panel, which writes a row to
 4. validates every answer against the rubric and writes it, with the model
    SprintOS named and a SHA-256 of exactly what was sent.
 
-The panel's progress moves with every slice, and a restart loses at most the
+The panel's progress moves with every project, and a restart loses at most the
 slice in flight. Without `SPRINTOS_API_KEY` the service still runs and fails
 each requested run with that reason. A run left `running` is picked up again and
 the projects it already wrote are skipped.

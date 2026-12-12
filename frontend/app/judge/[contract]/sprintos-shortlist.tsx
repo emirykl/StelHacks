@@ -49,6 +49,8 @@ interface Intent {
   stage: Stage;
   /** Run ids that existed when this stage was asked for, so the new one is identifiable. */
   seen: string[];
+  /** Once the deep read is going, the quick run that fed it, so its count can still be shown. */
+  quickRun?: string;
 }
 
 function storageKey(contractId: string): string {
@@ -187,7 +189,7 @@ export function SprintOsShortlist(props: SprintOsShortlistProps) {
         }
 
         await reload();
-        keep({ stage: "deep", seen: runs.map((one) => one.id) });
+        keep({ stage: "deep", seen: runs.map((one) => one.id), quickRun: run.id });
       } finally {
         setRanking(false);
         advancing.current = false;
@@ -244,10 +246,13 @@ export function SprintOsShortlist(props: SprintOsShortlistProps) {
     );
   }
 
+  const quickRun = intent?.quickRun === undefined ? null : (runs.find((one) => one.id === intent.quickRun) ?? null);
+
   return (
     <LivePanel
       intent={intent}
       run={run}
+      quickRun={quickRun}
       starting={starting}
       ranking={ranking}
       count={count}
@@ -264,6 +269,7 @@ type StepState = "waiting" | "live" | "done";
 function LivePanel({
   intent,
   run,
+  quickRun,
   starting,
   ranking,
   count,
@@ -274,6 +280,7 @@ function LivePanel({
 }: {
   intent: Intent | null;
   run: AiRun | null;
+  quickRun: AiRun | null;
   starting: boolean;
   ranking: boolean;
   count: number;
@@ -296,14 +303,18 @@ function LivePanel({
   const elapsed = useElapsed(run?.requestedAt ?? null);
 
   /* The feed shows the stage that is moving. Newest first, because the one
-     that just landed is the one worth seeing. */
+     that just landed is the one worth seeing. A hackathon reviewed before
+     still holds the rows of that earlier pass until this one overwrites them,
+     so only rows written since this run was asked for belong in it. */
   const feed = useMemo(() => {
     const source = stage === "deep" ? deepReviews : quickReviews;
+    const since = run === null ? null : new Date(run.requestedAt).getTime();
 
-    return [...source]
+    return source
+      .filter((one) => since !== null && new Date(one.reviewedAt).getTime() >= since)
       .sort((a, b) => b.reviewedAt.localeCompare(a.reviewedAt))
       .slice(0, 6);
-  }, [stage, deepReviews, quickReviews]);
+  }, [stage, deepReviews, quickReviews, run]);
 
   return (
     <div className={`${styles.panel} ${styles.live}`} role="status" aria-live="polite">
@@ -317,11 +328,14 @@ function LivePanel({
       </div>
 
       <ol className={styles.steps}>
+        {/* Counts come from the run itself, never from the review rows: those
+            are one per team and stage, so a second pass over the same
+            hackathon would start out looking finished. */}
         <Step
           state={readingState}
           label="Reading every submission against the rubric"
-          done={quickReviews.length}
-          total={stage === "quick" ? (run?.total ?? count) : quickReviews.length}
+          done={stage === "quick" ? (run?.done ?? 0) : (quickRun?.done ?? 0)}
+          total={stage === "quick" ? run?.total || count : quickRun?.total || count}
           pending={stage === "quick" && queued}
           pendingNote="Waiting for the review service to pick this up — it looks about once a minute."
         />
@@ -336,8 +350,8 @@ function LivePanel({
         <Step
           state={deepState}
           label="Reading the shortlisted projects' source code"
-          done={deepReviews.length}
-          total={stage === "deep" ? (run?.total ?? size) : size}
+          done={stage === "deep" ? (run?.done ?? 0) : 0}
+          total={stage === "deep" ? run?.total || size : size}
           pending={stage === "deep" && queued}
           pendingNote="Waiting for the review service to pick this up."
         />
@@ -366,12 +380,19 @@ function LivePanel({
 
       <p className={styles.note}>
         SprintOS is advising, not deciding. Nothing here removes a project, and
-        no number it writes is a score until a judge signs one. You can close
-        this page: the run carries on without it.
+        no number it writes is a score until a judge signs one.{" "}
+        {stage === "quick"
+          ? `You can close this page and the reading carries on, but the deep read of the top ${size} is started from this browser: it begins the next time this page is open here.`
+          : "You can close this page: the run carries on without it."}
       </p>
 
+      {/* Stopping clears this browser's plan, not the run. During the quick
+          stage that also means the deep read is never started, so the button
+          says so instead of implying nothing is lost. */}
       <button type="button" className={styles.stop} onClick={onStop}>
-        Stop watching — the run keeps going
+        {stage === "quick"
+          ? "Stop after this reading — the deep read will not start"
+          : "Stop watching — the run keeps going"}
       </button>
     </div>
   );
