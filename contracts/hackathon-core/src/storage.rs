@@ -5,7 +5,7 @@ use crate::errors::Error;
 use crate::organizers::OrganizingTeam;
 use crate::results::{NoAwardCase, Placement};
 use crate::roster::{Registration, Team};
-use crate::scorecard::{CriterionTally, ScoreTally};
+use crate::scorecard::{CriterionTally, ScoreTally, Scorecard};
 use crate::sponsorship::{SponsorTrack, Sponsorship};
 use crate::state::{CancellationCase, ExtensionUsage, HackathonState};
 use crate::submission::{DisqualificationCase, Submission};
@@ -86,6 +86,11 @@ pub enum DataKey {
     /// How many scorecards a project has had revealed, and their sum, so the
     /// average never needs the whole list loaded.
     ScoreTally(u32),
+    /// The digest sealing the AI review's scorecards, published before the
+    /// judging window closes.
+    AiRoot,
+    /// The AI review's opened scorecard for one project.
+    AiCard(u32),
     /// The digest sealing every community ballot until the reveal.
     BallotRoot,
     /// Whether one wallet's ballot has been counted.
@@ -453,6 +458,32 @@ pub fn load_score_root(env: &Env) -> Result<BytesN<32>, Error> {
 
 pub fn has_score_root(env: &Env) -> bool {
     env.storage().instance().has(&DataKey::ScoreRoot)
+}
+
+pub fn save_ai_root(env: &Env, root: &BytesN<32>) {
+    env.storage().instance().set(&DataKey::AiRoot, root);
+    touch(env);
+}
+
+pub fn load_ai_root(env: &Env) -> Result<BytesN<32>, Error> {
+    env.storage()
+        .instance()
+        .get(&DataKey::AiRoot)
+        .ok_or(Error::RootMissing)
+}
+
+pub fn has_ai_root(env: &Env) -> bool {
+    env.storage().instance().has(&DataKey::AiRoot)
+}
+
+pub fn save_ai_card(env: &Env, card: &Scorecard) {
+    let key = DataKey::AiCard(card.team);
+    env.storage().persistent().set(&key, card);
+    touch_entry(env, &key);
+}
+
+pub fn load_ai_card(env: &Env, team: u32) -> Option<Scorecard> {
+    env.storage().persistent().get(&DataKey::AiCard(team))
 }
 
 pub fn has_score(env: &Env, team: u32, judge: &Address) -> bool {

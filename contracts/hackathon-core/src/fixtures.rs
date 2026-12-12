@@ -107,6 +107,7 @@ pub fn sample_constitution_paying(env: &Env, prize_asset: Address) -> Constituti
         judges,
         judge_quorum: 3,
         judging_mode: JudgingMode::Easy(Address::generate(env)),
+        ai_stands_in: false,
         vote: VotePolicy {
             judge_bps: 8_000,
             community_bps: 2_000,
@@ -204,6 +205,7 @@ pub fn canonical_constitution(env: &Env) -> Constitution {
         judges,
         judge_quorum: 3,
         judging_mode: JudgingMode::Easy(Address::from_str(env, CANONICAL_SEALER)),
+        ai_stands_in: false,
         vote: VotePolicy {
             judge_bps: 8_000,
             community_bps: 2_000,

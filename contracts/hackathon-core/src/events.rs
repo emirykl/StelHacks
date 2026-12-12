@@ -268,6 +268,43 @@ pub struct ScoreRevealed {
     pub weighted: u32,
 }
 
+/// The AI review's scorecards are now sealed behind one digest.
+//
+// Published before the judging window closes, so the scores that may stand in
+// for a missing judge were fixed while nobody yet knew which judges would be
+// missing.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AiRootPublished {
+    pub root: BytesN<32>,
+}
+
+/// The AI review's scorecard for one project was opened.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AiScoreRevealed {
+    #[topic]
+    pub team: u32,
+    /// The weighted total, at full precision.
+    pub weighted: u32,
+}
+
+/// The AI review's scores were counted in the seat of a judge who never scored.
+//
+// An event of its own rather than a `ScoreRevealed` naming the judge, because
+// the judge did not write it. Anybody replaying the log can tell a human
+// verdict from a substituted one, which is the whole of what makes the rule
+// acceptable to the people it ranks.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AiStoodIn {
+    #[topic]
+    pub judge: Address,
+    pub team: u32,
+    /// The weighted total, at full precision.
+    pub weighted: u32,
+}
+
 /// Every community ballot is now sealed behind one digest.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -736,6 +773,23 @@ pub fn score_root_published(env: &Env, root: &BytesN<32>) {
 
 pub fn score_revealed(env: &Env, judge: &Address, team: u32, weighted: u32) {
     ScoreRevealed {
+        judge: judge.clone(),
+        team,
+        weighted,
+    }
+    .publish(env);
+}
+
+pub fn ai_root_published(env: &Env, root: &BytesN<32>) {
+    AiRootPublished { root: root.clone() }.publish(env);
+}
+
+pub fn ai_score_revealed(env: &Env, team: u32, weighted: u32) {
+    AiScoreRevealed { team, weighted }.publish(env);
+}
+
+pub fn ai_stood_in(env: &Env, judge: &Address, team: u32, weighted: u32) {
+    AiStoodIn {
         judge: judge.clone(),
         team,
         weighted,

@@ -17,13 +17,12 @@ use crate::submission::SubmissionRequirements;
 /// The format version of the constitution, so a reader can tell which shape it
 /// is looking at once this structure has changed a few times.
 //
-// Six since the prize table stopped being the whole of the prize. The bump is
-// not decoration: every digest in `fixtures/` moved with it, and a client
-// reading a version five document believes each position pays the amount
-// frozen beside it. That is still where a position starts, but a hackathon
-// that opened its [`Constitution::sponsorship`] door can pay more, and a
-// reader who assumed otherwise would under-report what a winner is owed.
-pub const CONSTITUTION_VERSION: u32 = 6;
+// Seven since criterion scores moved to tenths and the AI review can stand in
+// for a judge who never scored. The bump is not decoration: every digest in
+// `fixtures/` moved with it, and a client reading a version six document
+// believes a criterion score of 235 is impossible, when under these rules it
+// is 23.5 out of 100. A reader has to know which scale it is dividing by.
+pub const CONSTITUTION_VERSION: u32 = 7;
 
 /// A judge and the tracks they are responsible for.
 #[contracttype]
@@ -63,6 +62,15 @@ pub struct Constitution {
     pub judge_quorum: u32,
     /// How scorecards are sealed until the reveal.
     pub judging_mode: JudgingMode,
+    /// Whether the AI review's scores count for a judge who never scored.
+    //
+    // Frozen here rather than decided at the close, because it changes who
+    // decides a result: an event that promised its entrants human judges must
+    // not discover at the deadline that a model filled the empty seats, and
+    // one that promised a full bench must not lose a project to a judge who
+    // went quiet. Either answer is fair if it was announced before anybody
+    // entered, and neither is if it was not.
+    pub ai_stands_in: bool,
     /// How the final score is split between judges and the crowd.
     pub vote: VotePolicy,
     /// Who may read the submitted projects while the event runs.
@@ -184,6 +192,14 @@ impl Constitution {
 
         self.validate_tracks()?;
         self.validate_judges()?;
+
+        /* The AI's scores reach the chain the way a judge's do in the easy
+        mode: sealed by the collection service under a root it publishes.
+        The strict mode has no such service, so there would be nobody to
+        seal them and the promise could not be kept. */
+        if self.ai_stands_in && !self.judging_mode.relies_on_collection_service() {
+            return Err(Error::ConstitutionInvalid);
+        }
 
         self.vote.validate()?;
         self.teams.validate()?;

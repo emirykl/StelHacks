@@ -7,10 +7,16 @@ use crate::errors::Error;
 /// that differs between the contract and a client recomputing it.
 pub const WEIGHT_TOTAL_BPS: u32 = 10_000;
 
-/// The inclusive upper bound of a single criterion score. Judges work on a
-/// plain 0 to 100 scale because anything cleverer stops being readable for the
-/// participant who wants to know why they placed fourth.
-pub const MAX_CRITERION_SCORE: u32 = 100;
+/// The inclusive upper bound of a single criterion score, in tenths of a point.
+//
+// Judges still think in a plain 0 to 100, because anything cleverer stops being
+// readable for the participant who wants to know why they placed fourth. What
+// changed is that 23.5 is now a score: two judges who both meant "a little
+// better than 23" had to round to the same integer, and on a close result that
+// rounding decided a place nobody had decided. One decimal is carried as an
+// integer number of tenths, so the arithmetic stays exact and the interface is
+// the only thing that divides by ten.
+pub const MAX_CRITERION_SCORE: u32 = 1_000;
 
 /// One line of the rubric a judge fills in.
 #[contracttype]

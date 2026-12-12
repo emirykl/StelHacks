@@ -17,8 +17,12 @@ import type { Constitution, Placement, VotePolicy } from "hackathon-core";
  * would want to check.
  */
 
-/** A judge's score on one criterion runs from zero to a hundred. */
-export const MAX_CRITERION_SCORE = 100;
+/**
+ * A judge's score on one criterion, in tenths of a point: 235 is 23.5 out of
+ * a hundred. Constitution version seven moved it from whole points, which is
+ * why every interface divides a stored criterion score by ten.
+ */
+export const MAX_CRITERION_SCORE = 1_000;
 
 /** Criterion weights are basis points and add up to this. */
 export const WEIGHT_TOTAL_BPS = 10_000;

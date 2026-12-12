@@ -199,13 +199,14 @@ mod test {
     fn a_weighted_total_follows_the_rubric() {
         let env = Env::default();
 
-        // 80 at sixty percent plus 60 at forty percent is 72 out of 100.
-        let total = scorecard(&env, 80, 60)
+        // 80 at sixty percent plus 60 at forty percent is 72 out of 100,
+        // carried in tenths.
+        let total = scorecard(&env, 800, 600)
             .weighted_total(&track(&env))
             .unwrap();
 
-        assert_eq!(total, 80 * 6_000 + 60 * 4_000);
-        assert_eq!(total, 720_000);
+        assert_eq!(total, 800 * 6_000 + 600 * 4_000);
+        assert_eq!(total, 7_200_000);
     }
 
     #[test]
@@ -213,7 +214,7 @@ mod test {
         let env = Env::default();
 
         assert_eq!(
-            scorecard(&env, 100, 100)
+            scorecard(&env, 1_000, 1_000)
                 .weighted_total(&track(&env))
                 .unwrap(),
             MAX_WEIGHTED_SCORE
@@ -225,14 +226,14 @@ mod test {
     }
 
     /// Keeping the full precision is the point. Dividing to a percentage here
-    /// would turn these two into the same number.
+    /// would turn these two, a tenth of a point apart, into the same number.
     #[test]
     fn two_scorecards_a_hair_apart_stay_apart() {
         let env = Env::default();
         let track = track(&env);
 
-        let higher = scorecard(&env, 80, 61).weighted_total(&track).unwrap();
-        let lower = scorecard(&env, 80, 60).weighted_total(&track).unwrap();
+        let higher = scorecard(&env, 800, 601).weighted_total(&track).unwrap();
+        let lower = scorecard(&env, 800, 600).weighted_total(&track).unwrap();
 
         assert!(higher > lower);
         assert_eq!(higher - lower, 4_000);
@@ -243,7 +244,9 @@ mod test {
         let env = Env::default();
 
         assert_eq!(
-            scorecard(&env, 101, 50).weighted_total(&track(&env)).err(),
+            scorecard(&env, 1_001, 500)
+                .weighted_total(&track(&env))
+                .err(),
             Some(Error::ScorecardInvalid)
         );
     }

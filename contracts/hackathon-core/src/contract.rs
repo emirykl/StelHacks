@@ -915,6 +915,59 @@ impl HackathonCore {
     // track whose judges were assigned by name would need names the frozen
     // judge list does not contain, which is another way of saying the sponsor
     // would be appointing them.
+    /// Counts the AI review's scores for every judge who owed a project a
+    /// scorecard and never gave one.
+    //
+    // Judge by judge, not project by project. A bench of three where two
+    // scored keeps both of their verdicts and only the empty seat is filled,
+    // so a judge who did the work is never outvoted by the model standing in
+    // for one who did not. A judge who recused owed nothing and is left
+    // empty, because filling their seat would undo the recusal. A project the
+    // AI never scored gains nothing, which leaves it where the rules without
+    // this clause would have left it.
+    //
+    // Run once, at finalization, because that is the first moment the
+    // missing seats are known: before it a judge's card can still be opened.
+    fn seat_the_ai(env: &Env, constitution: &Constitution) {
+        for team_id in 1..=storage::team_count(env) {
+            let submission = match storage::load_submission(env, team_id) {
+                Ok(submission) if submission.is_valid() => submission,
+                _ => continue,
+            };
+
+            let card = match storage::load_ai_card(env, team_id) {
+                Some(card) => card,
+                None => continue,
+            };
+
+            let weighted = match Self::rubric_of(env, constitution, &submission.track)
+                .and_then(|track| card.weighted_total(&track))
+            {
+                Ok(weighted) => weighted,
+                Err(_) => continue,
+            };
+
+            for seat in constitution.judges.iter() {
+                let judge = seat.judge;
+
+                if !Self::may_judge(env, constitution, &judge, &submission.track)
+                    || storage::has_recused(env, &judge, team_id)
+                    || storage::has_score(env, team_id, &judge)
+                {
+                    continue;
+                }
+
+                storage::save_score(env, team_id, &judge, weighted);
+
+                for entry in card.scores.iter() {
+                    storage::bump_criterion_tally(env, team_id, &entry.criterion, entry.score);
+                }
+
+                events::ai_stood_in(env, &judge, team_id, weighted);
+            }
+        }
+    }
+
     fn may_judge(env: &Env, constitution: &Constitution, judge: &Address, id: &Symbol) -> bool {
         constitution.judges_track(judge, &Self::bench_for(env, constitution, id))
     }
@@ -1992,6 +2045,84 @@ impl HackathonCore {
         Ok(weighted)
     }
 
+    /// Seals the AI review's scorecards behind one digest.
+    //
+    // Only for an event whose rules let the AI stand in, only by the sealer
+    // the rules named, only once, and only while judging is still open. The
+    // deadline is the point: published after the close, the scores could be
+    // written knowing which judges had gone missing and what their absence
+    // would decide.
+    pub fn publish_ai_root(env: Env, root: BytesN<32>) -> Result<(), Error> {
+        let constitution = storage::load_constitution(&env)?;
+        if !constitution.ai_stands_in {
+            return Err(Error::WrongJudgingMode);
+        }
+
+        let sealer = constitution
+            .judging_mode
+            .sealer()
+            .ok_or(Error::WrongJudgingMode)?;
+
+        sealer.require_auth();
+
+        let state = storage::load_state(&env)?;
+        if state.phase != Phase::Judging {
+            return Err(Error::WrongPhase);
+        }
+        if env.ledger().timestamp() >= state.schedule.judging_closes_at {
+            return Err(Error::DeadlinePassed);
+        }
+        if storage::has_ai_root(&env) {
+            return Err(Error::RootAlreadyPublished);
+        }
+
+        storage::save_ai_root(&env, &root);
+        events::ai_root_published(&env, &root);
+
+        Ok(())
+    }
+
+    /// Opens the AI review's sealed scorecard for one project.
+    //
+    // Like a judge's, anyone may open it and the proof is the authorization.
+    // It names the sealer as its author, because that is who produced it: a
+    // card claiming to be a judge's would let the AI's verdict pass for a
+    // human one in every place that reads a judge's score.
+    pub fn reveal_ai_score(
+        env: Env,
+        scorecard: Scorecard,
+        proof: Vec<BytesN<32>>,
+    ) -> Result<u32, Error> {
+        if storage::load_state(&env)?.phase != Phase::Reveal {
+            return Err(Error::WrongPhase);
+        }
+
+        let root = storage::load_ai_root(&env)?;
+        let leaf = hashing::ai_scorecard_leaf(&env, &scorecard);
+
+        if !merkle::verify(&env, &root, &leaf, &proof) {
+            return Err(Error::ProofDoesNotMatchRoot);
+        }
+
+        let constitution = storage::load_constitution(&env)?;
+        if constitution.judging_mode.sealer() != Some(scorecard.judge.clone()) {
+            return Err(Error::ScorecardInvalid);
+        }
+
+        if storage::load_ai_card(&env, scorecard.team).is_some() {
+            return Err(Error::ScorecardAlreadyRecorded);
+        }
+
+        let submission = storage::load_submission(&env, scorecard.team)?;
+        let track = Self::rubric_of(&env, &constitution, &submission.track)?;
+        let weighted = scorecard.weighted_total(&track)?;
+
+        storage::save_ai_card(&env, &scorecard);
+        events::ai_score_revealed(&env, scorecard.team, weighted);
+
+        Ok(weighted)
+    }
+
     /// Seals every community ballot behind one digest.
     //
     // The same address that seals the scorecards seals the ballots, and for
@@ -2131,6 +2262,10 @@ impl HackathonCore {
         }
 
         let constitution = storage::load_constitution(&env)?;
+
+        if constitution.ai_stands_in {
+            Self::seat_the_ai(&env, &constitution);
+        }
 
         for track in constitution.tracks.iter() {
             let ranking = Self::rank_track(&env, &constitution, &track.id)?;
@@ -2889,6 +3024,14 @@ impl HackathonCore {
     }
 
     /// The digest sealing the scorecards.
+    pub fn ai_root(env: Env) -> Result<BytesN<32>, Error> {
+        storage::load_ai_root(&env)
+    }
+
+    pub fn ai_score(env: Env, team_id: u32) -> Result<Scorecard, Error> {
+        storage::load_ai_card(&env, team_id).ok_or(Error::NotFound)
+    }
+
     pub fn score_root(env: Env) -> Result<BytesN<32>, Error> {
         storage::load_score_root(&env)
     }

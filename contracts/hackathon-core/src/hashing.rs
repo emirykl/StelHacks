@@ -17,6 +17,7 @@ use crate::submission::SubmissionMetadata;
 const CONSTITUTION_DOMAIN: &[u8] = b"stelhacks.v1.constitution";
 const SUBMISSION_DOMAIN: &[u8] = b"stelhacks.v1.submission";
 const SCORECARD_DOMAIN: &[u8] = b"stelhacks.v1.scorecard";
+const AI_SCORECARD_DOMAIN: &[u8] = b"stelhacks.v1.ai_scorecard";
 const BALLOT_DOMAIN: &[u8] = b"stelhacks.v1.ballot";
 
 /// The digest that locks the rules of a hackathon.
@@ -52,6 +53,18 @@ pub fn scorecard_leaf(env: &Env, scorecard: &Scorecard) -> BytesN<32> {
     merkle::leaf(
         env,
         &tagged(env, SCORECARD_DOMAIN, scorecard.clone().to_xdr(env)),
+    )
+}
+
+/// The leaf an AI review scorecard occupies in its own sealed tree.
+//
+// A domain of its own, so a leaf from the AI tree can never be presented as a
+// judge's scorecard under the judges' root, or the other way round, even
+// though both carry the same shape.
+pub fn ai_scorecard_leaf(env: &Env, scorecard: &Scorecard) -> BytesN<32> {
+    merkle::leaf(
+        env,
+        &tagged(env, AI_SCORECARD_DOMAIN, scorecard.clone().to_xdr(env)),
     )
 }
 

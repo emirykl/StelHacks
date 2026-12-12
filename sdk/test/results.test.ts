@@ -205,7 +205,7 @@ describe("the arithmetic the contract uses", () => {
    */
   it("truncates rather than rounds", () => {
     expect(average({ count: 3, total: 100n })).toBe(33);
-    expect(communityScore(1, 3)).toBe(333_333);
+    expect(communityScore(1, 3)).toBe(3_333_333);
   });
 });
 
