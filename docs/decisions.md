@@ -550,31 +550,6 @@ voter reveal the half that suited them. `reveal_ballot` takes the list,
 `team_id` to `choices`. No ballot already sealed could be carried across: the
 total it was meant to place was never part of what its voter signed.
 
-## 27. Judges alone decide, and the community vote is withdrawn for now
-
-Decided 13 December 2026. Supersedes the form decision 25 describes, not the
-contract behind it.
-
-**Why.** The ballot of decision 25 did not match how organizers asked for a
-crowd vote to work. They wanted every participant to see every project as a
-list, score each one on the event's own criteria, and be refused a vote for
-their own team. The ballot instead spread ten points over at most three
-projects, never showed the criteria, and allowed backing your own entry. Both
-differences are contract rules, not interface choices, so shipping the wanted
-version means a new constitution and a redeploy.
-
-**What changed.** The create form no longer offers a split: every new
-hackathon locks `community_bps` at zero and names at least one judge. The vote
-page, the "Cast your ballot" button, `lib/vote.ts` and the vote docs are gone,
-and the proof page hides the split and the ballot root on an event that has no
-crowd share.
-
-**What stayed.** The contract still accepts a crowd share, and the sealer and
-indexer still handle ballots, so an event locked with one before this change
-keeps working and the vote can return without touching settlement. It returns
-when the contract can score by criterion and refuse a voter's own team; the
-roadmap's deferred table holds it.
-
 ---
 
 ## 26. The AI review is SprintOS's, and held to the same rules
@@ -600,6 +575,33 @@ wrote; the prompt itself is no longer ours to store. Submissions' links and
 technical overviews are now sent to a third party, which reviews them with a
 model of its own choosing. The review is advisory either way: it removes no
 project and moves no prize.
+
+---
+
+## 27. Judges alone decide, and the community vote is withdrawn for now
+
+Decided 13 December 2026. Supersedes the form decision 25 describes, not the
+contract behind it.
+
+**Why.** The ballot of decision 25 did not match how organizers asked for a
+crowd vote to work. They wanted every participant to see every project as a
+list, score each one on the event's own criteria, and be refused a vote for
+their own team. The ballot instead spread ten points over at most three
+projects, never showed the criteria, and allowed backing your own entry. Both
+differences are contract rules, not interface choices, so shipping the wanted
+version means a new constitution and a redeploy.
+
+**What changed.** The create form no longer offers a split: every new
+hackathon locks `community_bps` at zero and names at least one judge. The vote
+page, the "Cast your ballot" button, `lib/vote.ts` and the vote docs are gone,
+and the proof page hides the split and the ballot root on an event that has no
+crowd share.
+
+**What stayed.** The contract still accepts a crowd share, and the sealer and
+indexer still handle ballots, so an event locked with one before this change
+keeps working and the vote can return without touching settlement. It returns
+when the contract can score by criterion and refuse a voter's own team; the
+roadmap's deferred table holds it.
 
 ---
 
