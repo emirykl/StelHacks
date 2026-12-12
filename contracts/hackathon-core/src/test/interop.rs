@@ -25,7 +25,9 @@ use std::string::String as StdString;
 use crate::fixtures::{
     canonical_ballot, canonical_constitution, canonical_scorecard, sample_metadata, CANONICAL_VOTER,
 };
-use crate::hashing::{ballot_leaf, hash_constitution, hash_submission_metadata, scorecard_leaf};
+use crate::hashing::{
+    ai_scorecard_leaf, ballot_leaf, hash_constitution, hash_submission_metadata, scorecard_leaf,
+};
 use crate::merkle;
 
 /// Fixture contents are trimmed, because a file ending in a newline is the
@@ -102,6 +104,19 @@ fn the_canonical_scorecard_reaches_the_leaf_both_languages_expect() {
     assert_eq!(
         hex(&scorecard_leaf(&env, &canonical_scorecard(&env)).to_array()),
         fixture!("scorecard-leaf.sha256")
+    );
+}
+
+/// The same card under the AI tree's domain. If the two languages disagreed
+/// here, the collection service would publish an AI root whose leaves the
+/// contract then refused to open, and every empty seat would stay empty.
+#[test]
+fn the_canonical_scorecard_reaches_the_ai_leaf_both_languages_expect() {
+    let env = Env::default();
+
+    assert_eq!(
+        hex(&ai_scorecard_leaf(&env, &canonical_scorecard(&env)).to_array()),
+        fixture!("ai-scorecard-leaf.sha256")
     );
 }
 

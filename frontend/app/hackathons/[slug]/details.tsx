@@ -1,5 +1,6 @@
 import { Measure } from "../../components/primitives";
 import { windowsOf } from "../../../lib/rules";
+import type { CriterionWords } from "../../../lib/criteria";
 import { WEIGHT_TOTAL_BPS } from "../../../lib/constitution";
 import { prizeLabel, units, worthOf } from "../../../lib/money";
 import { Sponsor } from "./sponsor";
@@ -105,7 +106,7 @@ export async function Details({ hackathon }: { hackathon: HackathonDetail }) {
               )}
 
               <Part id="judging" title="Judging criteria">
-                <Judging rules={rules} />
+                <Judging rules={rules} criteria={hackathon.criteria} />
               </Part>
 
               <Part id="taking-part" title="Taking part">
@@ -188,7 +189,7 @@ function Timeline({ rules }: { rules: Rules }) {
       {windows.map((span, at) => (
         <li
           key={span.label}
-          className={`flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-3 ${
+          className={`flex items-baseline justify-between gap-x-6 gap-y-1 py-3 ${
             at === windows.length - 1 ? "" : "border-b border-rule"
           }`}
         >
@@ -290,7 +291,7 @@ function Prizes({
                 return (
                   <li
                     key={tier.rank}
-                    className={`flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-3 ${
+                    className={`flex items-baseline justify-between gap-x-6 gap-y-1 py-3 ${
                       at === tiers.length - 1 ? "" : "border-b border-rule"
                     }`}
                   >
@@ -355,7 +356,7 @@ async function Amount({ amount, asset }: { amount: bigint; asset: string | null 
  * a team can read this and know exactly what they are being measured against,
  * which is the difference between a rubric and a promise.
  */
-function Judging({ rules }: { rules: Rules }) {
+function Judging({ rules, criteria }: { rules: Rules; criteria: CriterionWords }) {
   return (
     <>
       {rules.tracks.map((track) => (
@@ -371,13 +372,23 @@ function Judging({ rules }: { rules: Rules }) {
             {track.criteria.map((criterion, at) => (
               <li
                 key={criterion.id}
-                className={`flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-3 ${
+                className={`flex items-baseline justify-between gap-x-6 gap-y-1 py-3 ${
                   at === track.criteria.length - 1 ? "" : "border-b border-rule"
                 }`}
               >
-                <span className="text-[1rem] text-ink">{titleOf(criterion.id)}</span>
+                <span className="min-w-0">
+                  <span className="block text-[1rem] text-ink">{titleOf(criterion.id)}</span>
 
-                <span className="text-[1rem] text-ink-soft">
+                  {/* What the organizer froze about it, so a team reads the
+                      same brief the judges and the AI review score against. */}
+                  {criteria[track.id]?.[criterion.id] && (
+                    <span className="mt-1 block max-w-[34rem] text-[0.9375rem] leading-relaxed text-ink-soft">
+                      {criteria[track.id]![criterion.id]}
+                    </span>
+                  )}
+                </span>
+
+                <span className="shrink-0 text-[1rem] text-ink-soft">
                   {percent(criterion.weightBps)}
                 </span>
               </li>
@@ -391,6 +402,16 @@ function Judging({ rules }: { rules: Rules }) {
       {rules.communityBps > 0 && (
         <p className="mt-5 border-t border-rule pt-4 text-[0.9375rem] text-ink-soft">
           Judges decide {percent(rules.judgeBps)}, the crowd {percent(rules.communityBps)}.
+        </p>
+      )}
+
+      {/* Said to every entrant, because it changes who decides: frozen before
+          anybody entered, and fair only because they could read it first. */}
+      {rules.aiStandsIn && (
+        <p className="mt-5 border-t border-rule pt-4 text-[0.9375rem] leading-relaxed text-ink-soft">
+          If a judge has not scored a project when judging closes, the AI
+          review&rsquo;s scores, sealed on chain before the close, count in that
+          judge&rsquo;s place. Judges who scored keep their own.
         </p>
       )}
     </>

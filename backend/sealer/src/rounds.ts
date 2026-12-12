@@ -1,9 +1,21 @@
 import { rpc } from "@stellar/stellar-sdk";
-import { ballotLeaf, scorecardLeaf, spec } from "@stelhacks/sdk";
+import { aiScorecardLeaf, ballotLeaf, scorecardLeaf, spec } from "@stelhacks/sdk";
 
-import { core } from "./core.js";
+import { cardsFrom, timeToSeal } from "./ai.js";
+import { core, sealer } from "./core.js";
+import { aiRules } from "./rules.js";
 import { proofFor, seal } from "./seal.js";
-import { everyHackathon, heldBallots, heldScorecards, leaves } from "./store.js";
+import {
+  everyHackathon,
+  heldAiCards,
+  heldBallots,
+  heldScorecards,
+  ensureReviewRun,
+  keepAiCards,
+  leaves,
+  reviewedCriteria,
+  tracksOf,
+} from "./store.js";
 
 /**
  * Getting the sealed entries onto the chain without anybody asking.
@@ -13,10 +25,12 @@ import { everyHackathon, heldBallots, heldScorecards, leaves } from "./store.js"
  * nothing at all revealed the entries afterwards, so a hackathon judged
  * perfectly well arrived at its ranking with no scores on chain to rank.
  *
- * Three moments, and the contract decides all of them:
+ * Four moments, and the contract decides all of them:
  *
+ *   Judging, its last hour           seal the AI's cards, where the rules let
+ *                                    the AI stand in for a judge
  *   Judging, once the window shuts   publish the root that commits to the set
- *   Reveal                           open every entry under that root
+ *   Reveal                           open every entry under those roots
  *   Reveal, once they are all open   rank, since nothing is left to wait for
  *
  * Nothing here is a decision either. The root is a pure function of the entries
@@ -56,6 +70,7 @@ const EXPECTED = new Set(
     "JudgeRecused",
     "VoterNotEligible",
     "NotFound",
+    "DeadlinePassed",
     "DisqualificationUnresolved",
   ].map((name) => {
     const found = spec.errorCases().find((error) => error.name().toString() === name);
@@ -172,6 +187,14 @@ async function work(
   const said: string[] = [];
 
   if (at === JUDGING) {
+    const rules = await aiRules(contract);
+
+    if (rules.aiStandsIn) {
+      await ensureReviewRun(contract);
+    }
+
+    const aiSealed = rules.aiStandsIn ? await sealAi(client, contract, rules.rubrics, said) : false;
+
     /* Building the roots needs only the signed leaves. The private bodies are
        Sub Rosa tlock ciphertext and deliberately cannot be opened yet. */
     const [scoreLeaves, ballotLeaves] = await Promise.all([
@@ -179,9 +202,22 @@ async function work(
       leaves(contract, "ballots"),
     ]);
 
-    /* Nothing to commit to is not a root of nothing. An empty tree would still
-       be a digest the contract accepted, and it would close the window on a
-       hackathon whose judges had simply not finished. */
+    /*
+      Nothing to commit to is not a root of nothing. An empty tree would still
+      be a digest the contract accepted, and it would close the window on a
+      hackathon whose judges had simply not finished.
+
+      Unless the AI stands in. Then no judge scoring at all is exactly the case
+      the rules provided for, and the event has to reach the reveal for the
+      AI's cards to fill the seats. A root of zeros commits to no card, which
+      is the truth, and the contract only takes it once the window has shut.
+    */
+    if (scoreLeaves.length === 0 && aiSealed) {
+      const failed = await put(await client.publish_score_root({ root: Buffer.alloc(32) }));
+
+      said.push(...report(contract, "the empty score root", failed));
+    }
+
     if (scoreLeaves.length > 0) {
       const failed = await put(
         await client.publish_score_root({
@@ -242,6 +278,35 @@ async function work(
     }
   }
 
+  /* The AI's cards, from the copy taken when their root was published rather
+     than from the reviews, which may have changed since. Opened after the
+     judges' own, though the order decides nothing: the contract fills an
+     empty seat only at the ranking. */
+  const aiCards = await heldAiCards(contract);
+
+  if (aiCards.length > 0) {
+    const sealedAi = seal(aiCards.map((card) => aiScorecardLeaf(card)));
+
+    for (const card of aiCards) {
+      const proof = proofFor(sealedAi, aiScorecardLeaf(card));
+
+      if (proof === null) {
+        said.push(`${contract}: a held AI card is not under its own root`);
+
+        continue;
+      }
+
+      const failed = await put(
+        await client.reveal_ai_score({
+          scorecard: card,
+          proof: proof.map((step) => Buffer.from(step)),
+        }),
+      );
+
+      said.push(...report(contract, `the AI card for team ${card.team}`, failed));
+    }
+  }
+
   if (ballots.length > 0) {
     const cast = seal(await leaves(contract, "ballots"));
 
@@ -287,6 +352,61 @@ async function work(
   }
 
   return said;
+}
+
+/**
+ * Seals the AI's cards in judging's last hour, once.
+ *
+ * Returns whether an AI root is on chain, which is what decides if an event
+ * nobody scored may still publish an empty score root and reach the reveal.
+ */
+async function sealAi(
+  client: ReturnType<typeof core>,
+  contract: string,
+  rubrics: Map<string, string[]>,
+  said: string[],
+): Promise<boolean> {
+  if ((await client.ai_root()).result.isOk()) {
+    return true;
+  }
+
+  const state = (await client.state()).result;
+
+  if (!state.isOk()) {
+    return false;
+  }
+
+  const closesAt = Number(state.unwrap().schedule.judging_closes_at);
+
+  if (!timeToSeal(Math.floor(Date.now() / 1000), closesAt)) {
+    return false;
+  }
+
+  const [reviewed, tracks] = await Promise.all([reviewedCriteria(contract), tracksOf(contract)]);
+  const cards = cardsFrom(sealer.publicKey(), reviewed, (team) => {
+    const track = tracks.get(team);
+
+    return track === undefined ? null : (rubrics.get(track) ?? null);
+  });
+
+  /* No review finished, no root. A root over nothing would promise the empty
+     seats a substitute that does not exist. */
+  if (cards.length === 0) {
+    return false;
+  }
+
+  /* Written down before the root is sent, so the copy the reveal reads is
+     always the one the root was built from, even if the send then fails and
+     the next round rebuilds both. */
+  await keepAiCards(contract, cards);
+
+  const failed = await put(
+    await client.publish_ai_root({ root: Buffer.from(seal(cards.map((card) => aiScorecardLeaf(card))).root) }),
+  );
+
+  said.push(...report(contract, "the AI root", failed));
+
+  return failed === null && (await client.ai_root()).result.isOk();
 }
 
 function report(contract: string, what: string, failed: string | null): string[] {

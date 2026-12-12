@@ -62,8 +62,8 @@ export type AiPanel =
       reviews: AiReview[];
     };
 
-/** The contract's scale for a whole card: a hundred times ten thousand. */
-const MAX_WEIGHTED_SCORE = 100 * 10_000;
+/** The contract's scale for a whole card: a thousand tenths times ten thousand. */
+const MAX_WEIGHTED_SCORE = 1_000 * 10_000;
 
 /**
  * A weighted total out of a hundred, for reading only.

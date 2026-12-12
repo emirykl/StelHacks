@@ -79,7 +79,12 @@ function requestFor(team: number, stage: "quick" | "deep" = "quick", criteria: C
     id: String(team),
     stage,
     project: { ...project, teamId: team },
-    hackathon: { name: "StelHacks", tagline: null, description: null },
+    hackathon: {
+      name: "StelHacks",
+      tagline: null,
+      description: null,
+      criteria: {} as Record<string, Record<string, string>>,
+    },
     criteria,
   };
 }
@@ -122,12 +127,12 @@ describe("the weighted total the SprintOS backend records", () => {
     const asAsked = await totalFor(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
     const reordered = await totalFor(reportOf([criterion("stellar_use", 40), criterion("technical", 80)]));
 
-    expect(asAsked).toBe(640_000);
-    expect(reordered).toBe(640_000);
+    expect(asAsked).toBe(6_400_000);
+    expect(reordered).toBe(6_400_000);
   });
 
   it("is kept at the contract's own scale, comparable to a judge's card", async () => {
-    expect(await totalFor(reportOf([criterion("technical", 100), criterion("stellar_use", 100)]))).toBe(1_000_000);
+    expect(await totalFor(reportOf([criterion("technical", 100), criterion("stellar_use", 100)]))).toBe(10_000_000);
   });
 });
 
@@ -158,7 +163,7 @@ describe("what is allowed into the ranking", () => {
   });
 
   it("accepts a low score with nothing quoted, which is the honest answer to thin material", async () => {
-    expect(await totalFor(reportOf([criterion("technical", 50, []), criterion("stellar_use", 40)]))).toBe(460_000);
+    expect(await totalFor(reportOf([criterion("technical", 50, []), criterion("stellar_use", 40)]))).toBe(4_600_000);
   });
 
   it("refuses a score outside the contract's scale", async () => {
@@ -392,6 +397,31 @@ describe("the rubric SprintOS is asked to read", () => {
     expect(sent.criteria[0]?.text.length).toBeGreaterThanOrEqual(4);
   });
 
+  /* The name alone is all the constitution holds, and "Impact" means reach at
+     one event and revenue at another. Without the organizer's words the AI is
+     the one reader that cannot ask. */
+  it("sends what the organizer wrote about a criterion beside its name", async () => {
+    answerWith(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
+    const request = requestFor(7);
+    request.hackathon.criteria = { payments: { technical: "A contract that runs on testnet" } };
+    await outcomes(await submit([request]), () => rubric);
+
+    const sent = sentBody();
+
+    expect(sent.criteria[0]?.text).toBe("Technical: A contract that runs on testnet");
+    expect(sent.criteria[1]?.text).toBe("Stellar use");
+  });
+
+  /* The contract keeps tenths. A 23.5 rounded to 23 here would be the
+     interface deciding a fraction the reviewer gave. */
+  it("carries SprintOS's half points into the contract's tenths", async () => {
+    const total = await totalFor(
+      reportOf([criterion("technical", 23.5), criterion("stellar_use", 10)]),
+    );
+
+    expect(total).toBe(235 * 6_000 + 100 * 4_000);
+  });
+
   it("asks for a deep review when the run is a deep one", async () => {
     await reviewFor(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]), rubric, "deep");
 
@@ -449,7 +479,7 @@ function sentRequest(): { title: string; outcome?: string; note?: string; eviden
   return JSON.parse(sent.body) as ReturnType<typeof sentRequest>;
 }
 
-async function sendFor(over: Partial<Project>, hackathon = { name: "StelHacks", tagline: null as string | null, description: null as string | null }) {
+async function sendFor(over: Partial<Project>, hackathon = { name: "StelHacks", tagline: null as string | null, description: null as string | null, criteria: {} as Record<string, Record<string, string>> }) {
   answerWith(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
   await submit([{ ...requestFor(7), project: { ...project, ...over }, hackathon }]);
 
@@ -514,13 +544,13 @@ describe("what the team wrote reaches the reviewer", () => {
 describe("what the hackathon is described as", () => {
   /** SprintOS caps the outcome at 500 characters; a long description with no tagline used to fail every project of the event. */
   it("cuts a long description down to what the API accepts when there is no tagline", async () => {
-    const sent = await sendFor({}, { name: "StelHacks", tagline: null, description: "x".repeat(20_000) });
+    const sent = await sendFor({}, { name: "StelHacks", tagline: null, description: "x".repeat(20_000), criteria: {} });
 
     expect(sent.outcome!.length).toBeLessThanOrEqual(500);
   });
 
   it("keeps the title inside the API's limit however long the hackathon's name is", async () => {
-    const sent = await sendFor({}, { name: "n".repeat(400), tagline: "Build on Stellar", description: null });
+    const sent = await sendFor({}, { name: "n".repeat(400), tagline: "Build on Stellar", description: null, criteria: {} });
 
     expect(sent.title.length).toBeLessThanOrEqual(200);
     expect(sent.outcome).toBe("Build on Stellar");

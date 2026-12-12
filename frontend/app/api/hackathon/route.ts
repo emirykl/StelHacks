@@ -1,6 +1,8 @@
 import { after, NextResponse } from "next/server";
 
 import { rulesFor } from "../../../lib/rules";
+import { asCriterionWords, criteriaDigest } from "../../../lib/criteria";
+import { toHex } from "../../../lib/hex";
 import { tellJudges } from "../../../lib/judge-notice";
 
 import { currentUser } from "../../../lib/supabase/server";
@@ -51,6 +53,8 @@ interface Body {
   tagline?: string;
   description?: string;
   slug?: string;
+  /** What each criterion means, by track and criterion symbol. */
+  criteria?: unknown;
 }
 
 /**
@@ -196,6 +200,35 @@ export async function POST(request: Request) {
     patch["tags"] = body.tags.filter((tag) => typeof tag === "string").slice(0, 8);
   }
 
+  /*
+    Taken only when they hash to what the rules froze.
+
+    The descriptions are what judges and the AI review score against, and the
+    point of freezing their digest is that nobody rewords a criterion after the
+    lock. Checking here is what makes that true of this row and not only of
+    the chain: words that do not match are refused instead of stored, so the
+    page never shows a brief the contract would disown. Rules that cannot be
+    read yet are a slow node; the words wait for the next save.
+  */
+  if (body.criteria !== undefined) {
+    const words = asCriterionWords(body.criteria);
+
+    if (words === null) {
+      return NextResponse.json({ error: "criterion descriptions are unreadable" }, { status: 400 });
+    }
+
+    if (frozen !== null && toHex(await criteriaDigest(words)) !== frozen.metadataHash) {
+      return NextResponse.json(
+        { error: "these criterion descriptions are not the ones the rules froze" },
+        { status: 409 },
+      );
+    }
+
+    if (frozen !== null) {
+      patch["criteria"] = words;
+    }
+  }
+
   if (Object.keys(patch).length === 0) {
     return NextResponse.json({ error: "nothing to write" }, { status: 400 });
   }
@@ -324,6 +357,20 @@ async function metadataOf(contract: string): Promise<Record<string, unknown> | n
   }
 
   const rows = (await answer.json()) as Record<string, unknown>[];
+  const row = rows[0] ?? null;
 
-  return rows[0] ?? null;
+  if (row === null) {
+    return null;
+  }
+
+  /* Asked for on its own, so a database that has not had the column added yet
+     loses only the descriptions rather than the whole row. */
+  const criteria = await fetch(
+    `${url}/rest/v1/hackathons?contract_id=eq.${encodeURIComponent(contract)}&select=criteria`,
+    { headers: { apikey: anon, Authorization: `Bearer ${anon}` } },
+  )
+    .then((reply) => (reply.ok ? (reply.json() as Promise<{ criteria?: unknown }[]>) : []))
+    .catch(() => []);
+
+  return { ...row, criteria: criteria[0]?.criteria ?? null };
 }

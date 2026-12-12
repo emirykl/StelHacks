@@ -56,3 +56,44 @@ export function fits(choices: readonly VoteChoice[], rules: BallotRules): boolea
 
   return spent === rules.power;
 }
+
+/**
+ * Whether the AI stands in at this hackathon, and the rubric of each track.
+ *
+ * Frozen like the ballot's size, so cached the same way. The rubric is what
+ * orders an AI card's scores, and the same order is what the contract hashes.
+ */
+export interface AiRules {
+  aiStandsIn: boolean;
+  rubrics: Map<string, string[]>;
+}
+
+const aiKnown = new Map<string, AiRules>();
+
+export async function aiRules(contract: string): Promise<AiRules> {
+  const held = aiKnown.get(contract);
+  if (held !== undefined) {
+    return held;
+  }
+
+  const read = (await core(contract).constitution()).result;
+
+  if (!read.isOk()) {
+    throw new Error(`${contract} has no readable constitution yet`);
+  }
+
+  const constitution = read.unwrap();
+  const rules: AiRules = {
+    aiStandsIn: constitution.ai_stands_in === true,
+    rubrics: new Map(
+      constitution.tracks.map((track) => [
+        String(track.id),
+        track.criteria.map((criterion) => String(criterion.id)),
+      ]),
+    ),
+  };
+
+  aiKnown.set(contract, rules);
+
+  return rules;
+}

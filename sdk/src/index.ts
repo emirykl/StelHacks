@@ -17,6 +17,7 @@ export {
   hashConstitution,
   hashSubmissionMetadata,
   scorecardLeaf,
+  aiScorecardLeaf,
   ballotLeaf,
 } from "./hashing.js";
 export {

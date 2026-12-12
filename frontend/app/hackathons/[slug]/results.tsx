@@ -512,7 +512,7 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
  * percentage twice drops a fraction that decides close results. This is the one
  * place that rounds, and it rounds for reading rather than for arithmetic.
  */
-const MAX_WEIGHTED_SCORE = 100 * 10_000;
+const MAX_WEIGHTED_SCORE = 1_000 * 10_000;
 
 function percent(score: number): string {
   return `${((score / MAX_WEIGHTED_SCORE) * 100).toFixed(1)}%`;

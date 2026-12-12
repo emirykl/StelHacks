@@ -18,6 +18,7 @@
  */
 
 import type { FieldRule, SubmissionFields } from "./constitution";
+import { toHex } from "./hex";
 
 /** The eight announced moments, seconds since the epoch. */
 export interface Schedule {
@@ -62,15 +63,16 @@ export const VISIBILITY = ["Public", "Participants", "Restricted"] as const;
 /**
  * The constitution shape this build understands.
  *
- * It is six because the prize table stopped being the whole of the prize: a
- * hackathon created before that has no sponsorship door, and a build that
- * offered one would be offering a call its contract refuses. The number is
+ * It is seven because criterion scores moved to tenths of a point and the AI
+ * review may stand in for a judge who never scored: a version six event stores
+ * whole points, and a build dividing every criterion score by ten would show
+ * its judges' 80 as 8. The number is
  * here rather than imported from the contract because
  * nothing on this side can import Rust; it has to match `CONSTITUTION_VERSION`
  * in `contracts/hackathon-core/src/constitution/document.rs`, and the fixtures
  * both languages read are what catch it when it does not.
  */
-export const CONSTITUTION_VERSION = 6;
+export const CONSTITUTION_VERSION = 7;
 
 export interface Rules {
   /**
@@ -81,6 +83,13 @@ export interface Rules {
    * contracts have no upgrade path, so an old event stays old forever.
    */
   version: number;
+  /**
+   * The frozen digest of the criterion descriptions, as hex.
+   *
+   * What the descriptions stored beside the event have to hash to, which is
+   * how a reader tells the words the organizer locked from words changed later.
+   */
+  metadataHash: string;
   prizeAsset: string | null;
   /** Every tier added up, which is what a reader means by "the prize". */
   total: bigint;
@@ -106,6 +115,8 @@ export interface Rules {
    * event in judging for good.
    */
   sealer: string | null;
+  /** Whether the AI review's scores count for a judge who never scored. */
+  aiStandsIn: boolean;
   maxTeamSize: number;
   multiTeamAllowed: boolean;
   /**
@@ -280,6 +291,7 @@ function shape(raw: Record<string, unknown>): Rules {
 
   return {
     version: Number(raw["version"] ?? 0),
+    metadataHash: raw["metadata_hash"] instanceof Uint8Array ? toHex(raw["metadata_hash"]) : "",
     prizeAsset: typeof raw["prize_asset"] === "string" ? raw["prize_asset"] : null,
     total: tiers.reduce((sum, tier) => sum + tier.amount, BigInt(0)),
     tiers,
@@ -311,6 +323,7 @@ function shape(raw: Record<string, unknown>): Rules {
       .filter((address): address is string => typeof address === "string"),
     judgeQuorum: Number(raw["judge_quorum"] ?? 0),
     sealer: sealerIn(raw["judging_mode"]),
+    aiStandsIn: raw["ai_stands_in"] === true,
     maxTeamSize: Number(teams["max_size"] ?? 0),
     multiTeamAllowed: teams["multi_team_allowed"] === true,
     /* Reviewed unless the document plainly says otherwise, which is the safe

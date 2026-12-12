@@ -9,6 +9,7 @@ import {
   hashConstitution,
   hashSubmissionMetadata,
   scorecardLeaf,
+  aiScorecardLeaf,
 } from "../src/hashing.js";
 import { node } from "../src/merkle.js";
 import {
@@ -119,6 +120,12 @@ describe("sealed leaves", () => {
    */
   it("puts a scorecard where the contract puts it", () => {
     expect(toHex(scorecardLeaf(canonicalScorecard()))).toBe(fixture("scorecard-leaf.sha256"));
+  });
+
+  /* The collection service builds the AI root here and the contract opens it
+     there. If they disagreed, every empty seat would stay empty. */
+  it("puts the canonical scorecard at the AI leaf the contract expects", () => {
+    expect(toHex(aiScorecardLeaf(canonicalScorecard()))).toBe(fixture("ai-scorecard-leaf.sha256"));
   });
 
   it("puts a ballot where the contract puts it", () => {

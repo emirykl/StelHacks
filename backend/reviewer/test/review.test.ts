@@ -12,8 +12,8 @@ const rubric: Criterion[] = [
 function answer(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     criteria: {
-      technical: { score: 80, reason: "a real contract", evidence: ["src/lib.rs defines pay()"], concerns: [] },
-      stellar_use: { score: 40, reason: "thin", evidence: [], concerns: ["no deployment"] },
+      technical: { score: 800, reason: "a real contract", evidence: ["src/lib.rs defines pay()"], concerns: [] },
+      stellar_use: { score: 400, reason: "thin", evidence: [], concerns: ["no deployment"] },
     },
     report: "A payments contract with a thin frontend.",
     confidence: "medium",
@@ -30,7 +30,7 @@ describe("the rubric the model answers against", () => {
    * or quietly skip one, and the stored total would still look plausible. */
   it("refuses a review that invents a criterion", () => {
     const invented = answer({
-      criteria: { ...(answer()["criteria"] as object), vibes: { score: 100, reason: "", evidence: ["x"], concerns: [] } },
+      criteria: { ...(answer()["criteria"] as object), vibes: { score: 1000, reason: "", evidence: ["x"], concerns: [] } },
     });
 
     expect(validate(invented, rubric)).toMatchObject({ ok: false });
@@ -44,7 +44,7 @@ describe("the rubric the model answers against", () => {
 
   it("refuses a score outside the contract's scale", () => {
     const over = answer();
-    (over["criteria"] as Record<string, Record<string, unknown>>)["technical"]!["score"] = 101;
+    (over["criteria"] as Record<string, Record<string, unknown>>)["technical"]!["score"] = 1_001;
 
     expect(validate(over, rubric)).toMatchObject({ ok: false });
   });
@@ -53,11 +53,11 @@ describe("the rubric the model answers against", () => {
    * failure that would make the whole review worse than no review. */
   it("refuses a high score with nothing quoted to support it", () => {
     const unsupported = answer();
-    (unsupported["criteria"] as Record<string, Record<string, unknown>>)["stellar_use"]!["score"] = 90;
+    (unsupported["criteria"] as Record<string, Record<string, unknown>>)["stellar_use"]!["score"] = 900;
 
     expect(validate(unsupported, rubric)).toEqual({
       ok: false,
-      why: "stellar_use scored 90 with no evidence quoted",
+      why: "stellar_use scored 900 with no evidence quoted",
     });
   });
 
@@ -73,9 +73,9 @@ describe("the total", () => {
     const checked = validate(answer(), rubric);
     if (!checked.ok) throw new Error(checked.why);
 
-    expect(weightedTotal(checked.review.criteria, rubric)).toBe(80 * 6_000 + 40 * 4_000);
+    expect(weightedTotal(checked.review.criteria, rubric)).toBe(800 * 6_000 + 400 * 4_000);
 
-    const perfect = rubric.map((one) => ({ criterion: one.id, score: 100, reason: "", evidence: [], concerns: [] }));
+    const perfect = rubric.map((one) => ({ criterion: one.id, score: 1_000, reason: "", evidence: [], concerns: [] }));
     expect(weightedTotal(perfect, rubric)).toBe(MAX_WEIGHTED_SCORE);
   });
 });

@@ -3,6 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import { cachedPhaseOf, cachedRulesFor } from "./cached-chain";
 import { runningOf } from "./running";
 import { CONSTITUTION_VERSION, type Rules } from "./rules";
+import { asCriterionWords, criteriaDigest, type CriterionWords } from "./criteria";
+import { toHex } from "./hex";
 
 /**
  * Reading a hackathon, the way an observer reads one.
@@ -82,6 +84,12 @@ export interface HackathonDetail extends HackathonSummary {
    * have to come from the same read or they could disagree.
    */
   rules: Rules | null;
+  /**
+   * What the organizer wrote about each criterion, by track and criterion
+   * symbol. Empty unless the words hash to the digest the rules froze, so a
+   * page never shows a brief the contract would disown.
+   */
+  criteria: CriterionWords;
 }
 
 /**
@@ -566,9 +574,26 @@ export async function findHackathon(slug: string): Promise<HackathonDetail | nul
 
   const merged = merge(written as Record<string, unknown>, chain ?? {});
 
+  /* Asked for on its own, like the dressed columns above, so a database that
+     has not had the column added yet costs only the descriptions. */
+  const words = await db
+    .from("hackathons")
+    .select("criteria")
+    .eq("contract_id", contractId)
+    .maybeSingle()
+    .then((answer) => (answer.error === null ? asCriterionWords(answer.data?.criteria) : null));
+
+  const criteria =
+    words !== null &&
+    rules !== null &&
+    toHex(await criteriaDigest(words)) === rules.metadataHash
+      ? words
+      : {};
+
   return {
     ...merged,
     rules,
+    criteria,
     /* Filled from the contract rather than left null, so the hackathon page and
        the card in the listing quote the same figure from the same source. */
     prize: rules?.total ?? null,
@@ -612,6 +637,7 @@ function merge(
     prize_asset: (chain["prize_asset"] as string | null) ?? null,
     vault_id: (chain["vault_id"] as string | null) ?? null,
     rules: null,
+    criteria: {},
   };
 }
 

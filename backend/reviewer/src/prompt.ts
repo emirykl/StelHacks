@@ -13,6 +13,12 @@ export interface Hackathon {
   name: string;
   tagline: string | null;
   description: string | null;
+  /**
+   * What the organizer wrote about each criterion, by track and criterion
+   * symbol, frozen at the lock. Empty for an event created before the form
+   * asked, which then falls back to the criterion's name.
+   */
+  criteria: Record<string, Record<string, string>>;
 }
 
 export interface Project {

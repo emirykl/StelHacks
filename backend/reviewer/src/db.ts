@@ -92,10 +92,23 @@ export async function hackathonOf(contract: string): Promise<Hackathon> {
     throw new Error(error.message);
   }
 
+  /* Asked for on its own, so a database that has not had the column added
+     yet costs only the descriptions and the review falls back to names. */
+  const written = await db
+    .from("hackathons")
+    .select("criteria")
+    .eq("contract_id", contract)
+    .maybeSingle();
+  const criteria = written.error === null ? written.data?.criteria : null;
+
   return {
     name: String(data.name),
     tagline: (data.tagline as string | null) ?? null,
     description: (data.description as string | null) ?? null,
+    criteria:
+      typeof criteria === "object" && criteria !== null && !Array.isArray(criteria)
+        ? (criteria as Record<string, Record<string, string>>)
+        : {},
   };
 }
 

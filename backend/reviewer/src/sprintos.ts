@@ -190,10 +190,16 @@ export function noteFor(project: Project): string | undefined {
  * two-letter symbol like `ux` does not reach. Naming it a rubric criterion is
  * both true and long enough.
  */
-function criterionText(id: string): string {
+function criterionText(id: string, described: string | undefined): string {
   const title = titleOf(id);
+  const named = title.length >= 4 ? title : `${title} (rubric criterion)`;
 
-  return title.length >= 4 ? title : `${title} (rubric criterion)`;
+  /* The organizer's own words when there are any. A name alone reads
+     differently to every reader, and the AI is the one reader that cannot ask
+     what "Impact" was meant to cover at this event. */
+  const words = described?.trim() ?? "";
+
+  return words.length > 0 ? `${named}: ${words}` : named;
 }
 
 /**
@@ -260,7 +266,9 @@ function asAnswer(report: SprintOSReport): Record<string, unknown> {
 
   for (const criterion of report.criteria) {
     criteria[criterion.id] = {
-      score: criterion.score,
+      /* SprintOS scores out of a hundred; the contract keeps tenths. Scaled
+         here, at the boundary, so everything after it reads one scale. */
+      score: typeof criterion.score === "number" ? Math.round(criterion.score * 10) : criterion.score,
       reason: criterion.rationale,
       evidence: criterion.supporting_links,
       concerns:
@@ -329,7 +337,10 @@ async function reviewOne(request: Request): Promise<Outcome> {
   const body = {
     title: clip(`${request.hackathon.name} — ${request.project.track}`, LIMITS.title),
     outcome: outcomeOf(request.hackathon),
-    criteria: request.criteria.map((c) => ({ id: c.id, text: criterionText(c.id) })),
+    criteria: request.criteria.map((c) => ({
+      id: c.id,
+      text: criterionText(c.id, request.hackathon.criteria[request.project.track]?.[c.id]),
+    })),
     evidence_links: links,
     note: noteFor(request.project),
     kind: request.stage === "deep" ? "deep" : "standard",

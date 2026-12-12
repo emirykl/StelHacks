@@ -603,6 +603,39 @@ keeps working and the vote can return without touching settlement. It returns
 when the contract can score by criterion and refuse a voter's own team; the
 roadmap's deferred table holds it.
 
+## 28. Scores in tenths, criteria explained, and the AI in an empty seat
+
+Decided 12 and 13 December 2026, shipped as constitution version seven.
+
+**Tenths.** A criterion score is held as an integer number of tenths, up to a
+thousand. Two judges who both meant "a little better than 23" had to give the
+same integer, and on a close result that rounding decided a place nobody had
+decided. One decimal is what people actually type; the contract stays in
+integers and only the interface divides by ten.
+
+**Criteria explained.** Each criterion carries a description written at
+creation. The words live in `hackathons.criteria`, and their digest is the
+constitution's `metadata_hash`, which was always frozen at the lock and until
+now was written as zeros. Judges read the description beside the score box,
+SprintOS is sent it as the criterion's text, and a page shows it only when it
+still hashes to what the chain holds.
+
+**The AI in an empty seat.** The organizer chooses at creation, on by default,
+whether the AI review stands in for a judge who never scored. It is frozen as
+`ai_stands_in` and shown to every entrant. When it is on, the collection
+service seals the AI's cards under their own root in judging's last hour,
+before anybody knows which seats will be empty, and opens them at the reveal.
+At finalization the contract fills each seat that owed a project a card and
+has none, judge by judge: a judge who scored keeps their own verdict, a judge
+who recused stays empty, and an `AiStoodIn` event records every substitution
+so a human verdict can always be told from a model's.
+
+**What it trusts.** The same collection service the easy mode already names.
+It chooses which reviews become cards (deep over quick, complete ones only)
+and could seal different numbers from the ones the panel showed. What it
+cannot do is change them after the root, or seal them after the close, and the
+contract refuses a card that claims to be a judge's.
+
 ---
 
 ## Still open

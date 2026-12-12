@@ -56,6 +56,13 @@ const MAX_CHOICES = 3;
 export interface Criterion {
   id: string;
   weightBps: number;
+  /**
+   * What the criterion means at this event, as the organizer wrote it.
+   *
+   * Never sent to the contract, which counts symbols and weights. Its digest
+   * is, as the constitution's `metadata_hash`; see `lib/criteria.ts`.
+   */
+  description?: string;
 }
 
 export interface Prize {
@@ -117,11 +124,20 @@ export interface Judge {
 }
 
 export interface Draft {
+  /**
+   * The digest of what the organizer wrote about each criterion.
+   *
+   * Frozen at the lock with everything else, so the description a judge and
+   * the AI review score against is the one participants read before entering,
+   * and an organizer cannot reword "Innovation" once they see who is winning.
+   */
   metadataHash: Uint8Array;
   prizeAsset: string;
   tracks: Track[];
   judges: Judge[];
   judgeQuorum: number;
+  /** Whether the AI review's scores count for a judge who never scored. */
+  aiStandsIn: boolean;
   /**
    * Who may read the project write-ups stored by StelHacks.
    *
@@ -362,6 +378,8 @@ export async function createArgs(organizer: string, draft: Draft) {
       fallback rather than the same trap with a different owner.
     */
     judging_mode: { tag: "Easy", values: [sealerAddress() ?? organizer] },
+
+    ai_stands_in: draft.aiStandsIn,
 
     /* The split the organizer chose. Zero for the crowd is the standard event
        and what the form opens on: a weighting nobody asked for should never

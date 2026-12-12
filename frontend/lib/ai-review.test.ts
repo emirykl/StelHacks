@@ -64,8 +64,8 @@ describe("the total, as it is read", () => {
   /** The stored total keeps full precision; this is the only place it is
    * divided, and it keeps one decimal so close projects do not look equal. */
   it("reads a MAX_WEIGHTED_SCORE total out of a hundred to one decimal", () => {
-    expect(outOfHundred(1_000_000)).toBe(100);
-    expect(outOfHundred(642_500)).toBe(64.3);
+    expect(outOfHundred(10_000_000)).toBe(100);
+    expect(outOfHundred(6_425_000)).toBe(64.3);
   });
 });
 

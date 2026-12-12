@@ -107,6 +107,7 @@ const args = await createArgs(organizer.publicKey(), {
   ],
   judges: judges.map((judge) => ({ address: judge.publicKey(), tracks: [] })),
   judgeQuorum: 1,
+  aiStandsIn: false,
   /* A blend, so the vote page, the sealed ballots and the combined ranking all
      have something to do. */
   communityBps: 3_000,

@@ -32,12 +32,17 @@ friendbot. Test network, test lumens, no real money.
 
 | Contract | Wasm hash | Upload transaction |
 |---|---|---|
-| `hackathon-core` | `4e09ed2f0d33d6b96e155c77e3e184cbe5c0cf3128d20632b63901ccec78f3cc` | [`86645a6d…`](https://stellar.expert/explorer/testnet/tx/86645a6d5e209a6727a80ea8d6301f0a98183db48d5c053daf36a8470e2a9bec) |
+| `hackathon-core` | `b565f6c5296df3ec7677cab2bedee7ac44b0ba4616ef96dd515c8a5c4d43b98f` | [`0ef106fc…`](https://stellar.expert/explorer/testnet/tx/0ef106fca9f41a15513b9c4586baa708eab1c96033184ed740ac3d1b66b24e6a) |
 | `prize-vault` | `afc98888d9321be76160951ce072b52f08c7f3a6a0e29ee1ac9e3c0aa4783ffb` | [`c5d45d80…`](https://stellar.expert/explorer/testnet/tx/c5d45d80f312c0879190f8b13031f763254321043507adfd5b2cf318ae68f252) |
 
-The core moved when sponsorship arrived: the constitution gained a policy
-saying whether outside money may join the pool, so the document is at version
-six and a version five contract would refuse it. `prize-vault` is untouched and
+The core moved again on 13 December 2026, to constitution version seven:
+criterion scores are held in tenths so a judge can give 23.5, and the rules can
+let the AI review's sealed scores stand in for a judge who never scored. A
+version six contract would refuse the new document, and the site no longer
+lists events on the old one. The wasm is 124.7 KB, close to the network's
+ceiling described below, so the next feature should look at the spec size
+first. Before that, `4e09ed2f…` was the core: it moved when sponsorship
+arrived and the document went to version six. `prize-vault` is untouched and
 its hash is the one it has always had — the vault already took deposits from
 anyone, and what was missing was a destination for them, which lives in the
 core.

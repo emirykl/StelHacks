@@ -16,6 +16,7 @@ import { spec } from "./spec.js";
 const CONSTITUTION_DOMAIN = "stelhacks.v1.constitution";
 const SUBMISSION_DOMAIN = "stelhacks.v1.submission";
 const SCORECARD_DOMAIN = "stelhacks.v1.scorecard";
+const AI_SCORECARD_DOMAIN = "stelhacks.v1.ai_scorecard";
 const BALLOT_DOMAIN = "stelhacks.v1.ballot";
 
 /**
@@ -62,6 +63,16 @@ export function hashSubmissionMetadata(metadata: SubmissionMetadata): Digest {
  */
 export function scorecardLeaf(scorecard: Scorecard): Digest {
   return leaf(tagged(SCORECARD_DOMAIN, encode(scorecard, "Scorecard")));
+}
+
+/**
+ * The leaf an AI review scorecard occupies in the AI tree.
+ *
+ * Its own domain, so a leaf from one tree can never open under the other's
+ * root even though both carry a `Scorecard`.
+ */
+export function aiScorecardLeaf(scorecard: Scorecard): Digest {
+  return leaf(tagged(AI_SCORECARD_DOMAIN, encode(scorecard, "Scorecard")));
 }
 
 /**

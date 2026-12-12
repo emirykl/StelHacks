@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import {
+  aiScorecardLeaf,
   ballotLeaf,
   fromHex,
   scorecardLeaf,
@@ -7,8 +8,11 @@ import {
   verifyBallot,
   verifyScorecard,
   type Digest,
+  type Scorecard,
   type VoteChoice,
 } from "@stelhacks/sdk";
+
+import type { ReviewedCriterion } from "./ai.js";
 
 import { settings } from "./config.js";
 import { ballotRules, fits } from "./rules.js";
@@ -294,4 +298,113 @@ export async function phaseOf(contract: string): Promise<number | null> {
     .maybeSingle();
 
   return data === null ? null : Number(data.phase);
+}
+
+/**
+ * Every criterion the AI review scored at one hackathon, from finished reviews.
+ *
+ * Only reviews that came back `reviewed`: a declined or failed review has no
+ * scores worth standing in with, and its criteria rows do not exist anyway.
+ */
+export async function reviewedCriteria(contract: string): Promise<ReviewedCriterion[]> {
+  const [reviews, criteria] = await Promise.all([
+    db.from("ai_reviews").select("team_id, stage").eq("contract_id", contract).eq("status", "reviewed"),
+    db.from("ai_review_criteria").select("team_id, stage, criterion, score").eq("contract_id", contract),
+  ]);
+
+  if (reviews.error !== null || criteria.error !== null) {
+    throw new Error(`could not read the AI reviews: ${(reviews.error ?? criteria.error)!.message}`);
+  }
+
+  const finished = new Set(reviews.data.map((row) => `${row.team_id}:${row.stage}`));
+
+  return criteria.data
+    .filter((row) => finished.has(`${row.team_id}:${row.stage}`))
+    .map((row) => ({
+      team: Number(row.team_id),
+      stage: row.stage === "deep" ? "deep" : "quick",
+      criterion: String(row.criterion),
+      score: Number(row.score),
+    }));
+}
+
+/** Which track each team entered, as the indexer recorded it. */
+export async function tracksOf(contract: string): Promise<Map<number, string>> {
+  const { data, error } = await db.from("submissions").select("team_id, track").eq("contract_id", contract);
+
+  if (error !== null) {
+    throw new Error(`could not read the submissions: ${error.message}`);
+  }
+
+  return new Map(data.map((row) => [Number(row.team_id), String(row.track)]));
+}
+
+/**
+ * The AI cards a root is about to be built from, written down first.
+ *
+ * Replaced whole, because a root commits to one exact set: a row left over
+ * from an earlier attempt would be a card the chain never sealed.
+ */
+export async function keepAiCards(contract: string, cards: readonly Scorecard[]): Promise<void> {
+  const cleared = await db.from("ai_cards").delete().eq("contract_id", contract);
+
+  if (cleared.error !== null) {
+    throw new Error(`could not clear the AI cards: ${cleared.error.message}`);
+  }
+
+  if (cards.length === 0) {
+    return;
+  }
+
+  const { error } = await db.from("ai_cards").insert(
+    cards.map((card) => ({
+      contract_id: contract,
+      team_id: card.team,
+      scorecard: card,
+      leaf: `\\x${toHex(aiScorecardLeaf(card))}`,
+    })),
+  );
+
+  if (error !== null) {
+    throw new Error(`could not keep the AI cards: ${error.message}`);
+  }
+}
+
+/** The AI cards sealed under the AI root, for the pass that opens them. */
+export async function heldAiCards(contract: string): Promise<Scorecard[]> {
+  const { data, error } = await db.from("ai_cards").select("scorecard").eq("contract_id", contract);
+
+  /* A database that has not had the table added yet holds no AI cards. Read
+     as none, so every older hackathon in its reveal keeps ranking rather than
+     failing on a table it never needed. */
+  if (error !== null && /ai_cards/.test(error.message) && /(does not exist|schema cache)/.test(error.message)) {
+    return [];
+  }
+
+  if (error !== null) {
+    throw new Error(`could not read the AI cards: ${error.message}`);
+  }
+
+  return data.map((row) => row.scorecard as Scorecard);
+}
+
+/**
+ * Queues a quick AI review of every project, unless one was ever asked for.
+ *
+ * An event that promised the AI would stand in has to have the AI's scores by
+ * the close, whether or not a judge ever pressed the button. Asked once: a
+ * run that already happened, or one a judge started, is left alone, and the
+ * one in flight index refuses a second if two rounds race.
+ */
+export async function ensureReviewRun(contract: string): Promise<void> {
+  const { count, error } = await db
+    .from("ai_review_runs")
+    .select("id", { count: "exact", head: true })
+    .eq("contract_id", contract);
+
+  if (error !== null || (count ?? 0) > 0) {
+    return;
+  }
+
+  await db.from("ai_review_runs").insert({ contract_id: contract, stage: "quick" });
 }

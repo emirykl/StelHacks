@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({ core: vi.fn(), held: vi.fn(), contracts: vi.fn() }));
-vi.mock("../src/core.js", () => ({ core: mocked.core }));
+vi.mock("../src/core.js", () => ({ core: mocked.core, sealer: { publicKey: () => "GSEALER" } }));
 vi.mock("../src/store.js", () => ({
   everyHackathon: mocked.contracts, heldBallots: mocked.held,
-  heldScorecards: mocked.held, leaves: vi.fn(),
+  heldScorecards: mocked.held, heldAiCards: mocked.held, leaves: vi.fn(),
+  ensureReviewRun: vi.fn(), keepAiCards: vi.fn(), reviewedCriteria: vi.fn(), tracksOf: vi.fn(),
 }));
+vi.mock("../src/rules.js", () => ({ aiRules: vi.fn(async () => ({ aiStandsIn: false, rubrics: new Map() })) }));
 // Import the real contract spec: startup must catch removed/renamed error cases.
 import { round } from "../src/rounds.js";
 

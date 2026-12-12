@@ -11,6 +11,7 @@ import { phaseOf } from "../../../lib/running";
 import { phaseName } from "../../../lib/phase";
 import { rulesFor, type Rules } from "../../../lib/rules";
 import { rubricOf, type Rubric } from "../../../lib/rubric";
+import { asCriterionWords, type CriterionWords } from "../../../lib/criteria";
 import { titleOf } from "../../../lib/words";
 import type { Card } from "../../../lib/project";
 import {
@@ -54,6 +55,10 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
      mark a number. The name, the mark and the line under them are written on
      our side and come from the same place the public gallery draws them. */
   const [cards, setCards] = useState<Record<number, Card>>({});
+  /* What the organizer wrote about each criterion, frozen with the rules. A
+     name alone reads differently to every judge, and this is the text the AI
+     review was asked to score against too. */
+  const [words, setWords] = useState<CriterionWords>({});
   const [held, setHeld] = useState<Record<number, SealedCard>>({});
   const [busy, setBusy] = useState<number | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -81,6 +86,13 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
            and the deadline all still arrived. */
         .catch(() => ({}) as Record<number, Card>),
     ]);
+
+    /* After the rest, and without holding it up: the descriptions help a judge
+       read a criterion, and a page without them still scores. */
+    void fetch(`/api/hackathon?contract=${contractId}`)
+      .then((answer) => (answer.ok ? (answer.json() as Promise<{ criteria?: unknown }>) : null))
+      .then((said) => setWords(asCriterionWords(said?.criteria) ?? {}))
+      .catch(() => undefined);
 
     setEntries(found);
     setRubric(tracks);
@@ -209,6 +221,7 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
                 entry={entry}
                 card={cards[entry.team]}
                 criteria={rubric.find((track) => track.track === entry.track)?.criteria ?? []}
+                described={words[entry.track] ?? {}}
                 judge={address}
                 ready={known && rules !== null}
                 contractId={contractId}
@@ -433,6 +446,7 @@ function Scoresheet({
   entry,
   card,
   criteria,
+  described,
   judge,
   ready,
   contractId,
@@ -447,6 +461,8 @@ function Scoresheet({
   /** How the project presents itself, absent when nobody wrote anything. */
   card: Card | undefined;
   criteria: { id: string; weightBps: number }[];
+  /** What each criterion means at this event, by criterion symbol. */
+  described: Record<string, string>;
   judge: string | null;
   ready: boolean;
   contractId: string;
@@ -644,6 +660,12 @@ function Scoresheet({
                         <span className="block text-[1rem] leading-tight text-ink">
                           {titleOf(criterion.id)}
                         </span>
+
+                        {described[criterion.id] && (
+                          <span className="mt-1 block max-w-[30rem] text-[0.875rem] leading-relaxed text-ink-soft">
+                            {described[criterion.id]}
+                          </span>
+                        )}
 
                         {/* The weight said as points rather than as a
                             percentage, because points is what is being typed
@@ -888,19 +910,19 @@ function worthOf(criterion: { weightBps: number }): number {
 /**
  * A mark out of the criterion's weight, as the contract wants it.
  *
- * Every criterion is nought to a hundred on chain and the weight is applied
- * there, so a thirty seven out of forty is a ninety two and a half out of a
- * hundred. The contract takes whole numbers, which puts the finest mark this
- * form can express at a hundredth of the criterion's weight — four tenths of a
- * point on a forty point criterion. Rounding here is the interface rounding,
- * which is the only place in this product allowed to.
+ * Every criterion is nought to a hundred on chain, held in tenths, and the
+ * weight is applied there, so a thirty seven out of forty is 925, a ninety two
+ * and a half out of a hundred. Tenths put the finest mark this form can
+ * express at a thousandth of the criterion's weight, which is finer than
+ * anybody types. Rounding here is the interface rounding, which is the only
+ * place in this product allowed to.
  */
 function rawOf(points: number, worth: number): number {
   if (worth <= 0) {
     return 0;
   }
 
-  return Math.max(0, Math.min(100, Math.round((points / worth) * 100)));
+  return Math.max(0, Math.min(1_000, Math.round((points / worth) * 1_000)));
 }
 
 /**

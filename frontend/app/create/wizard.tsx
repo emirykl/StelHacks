@@ -16,6 +16,12 @@ import { isAccountAddress } from "../../lib/address";
 import { rulesFor } from "../../lib/rules";
 import { symbolOf, titleOf } from "../../lib/words";
 import {
+  asCriterionWords,
+  criteriaDigest,
+  DESCRIPTION_LIMIT,
+  type CriterionWords,
+} from "../../lib/criteria";
+import {
   OPEN_TO_SPONSORS,
   WEIGHT_TOTAL_BPS,
   configureArgs,
@@ -66,7 +72,7 @@ import { Failure } from "../components/toast";
   is the failure worth having: it names the missing step instead of appearing
   three calls later as a rejected document.
 */
-const CORE_WASM = "4e09ed2f0d33d6b96e155c77e3e184cbe5c0cf3128d20632b63901ccec78f3cc";
+const CORE_WASM = "b565f6c5296df3ec7677cab2bedee7ac44b0ba4616ef96dd515c8a5c4d43b98f";
 
 export function Wizard({
   userId,
@@ -98,6 +104,11 @@ export function Wizard({
   /* Public is the discoverable default. The organizer must deliberately close
      the gallery, and the choice is then frozen into the constitution. */
   const [visibility, setVisibility] = useState<0 | 1 | 2>(0);
+  /* On unless the organizer turns it off. A judge who never scores otherwise
+     costs a project its place for something the team did not do, and the
+     organizer who wants a human verdict and nothing else can say so here, in
+     the rules every entrant reads. */
+  const [aiStandsIn, setAiStandsIn] = useState(true);
   const [dates, setDates] = useState(defaultDates);
   const [settlementDelay, setSettlementDelay] = useState(86_400);
   /* A week across two moves. Enough for the thing that actually happens — a
@@ -326,6 +337,7 @@ export function Wizard({
         setRequires(rules.requires);
         setOpenRegistration(rules.openRegistration);
         setVisibility(asVisibility(rules.visibility));
+        setAiStandsIn(rules.aiStandsIn);
 
         setTracks(
           rules.tracks.map((track) => ({
@@ -339,6 +351,7 @@ export function Wizard({
                  shows "Clean Code" rather than the symbol it was frozen as. */
               id: titleOf(criterion.id),
               weightBps: criterion.weightBps,
+              description: asCriterionWords(written?.criteria)?.[track.id]?.[criterion.id] ?? "",
             })),
             /* Ranked, because the contract stores the tiers as a flat list
                across every track and the order it returns them in is its own
@@ -473,6 +486,10 @@ export function Wizard({
       setOpenRegistration(was.openRegistration);
     }
 
+    if (typeof was.aiStandsIn === "boolean") {
+      setAiStandsIn(was.aiStandsIn);
+    }
+
     if (typeof was.visibility === "number") {
       setVisibility(asVisibility(was.visibility));
     }
@@ -511,6 +528,7 @@ export function Wizard({
           allowance,
           requires,
           openRegistration,
+          aiStandsIn,
           visibility,
           name,
           tagline,
@@ -537,6 +555,7 @@ export function Wizard({
     settlementDelay,
     requires,
     openRegistration,
+    aiStandsIn,
     visibility,
     name,
     tagline,
@@ -592,13 +611,14 @@ export function Wizard({
     const opensAt = secondsAt(dates.opens);
 
     const draft: Draft = {
-      metadataHash: new Uint8Array(32),
+      metadataHash: await criteriaDigest(wordsOf(priced)),
       prizeAsset: asset,
       /* The converted table, never the typed one. The contract has no notion of
          a dollar and would read 3000 as three thousand lumens. */
       tracks: priced,
       judges: judges.filter(isAccountAddress).map((address) => ({ address, tracks: [] })),
       judgeQuorum: 1,
+      aiStandsIn,
       /* Judges alone decide. The contract can still give the crowd a share,
          but the ballot behind it is withdrawn until it lets a voter score
          every project on the criteria and refuses a vote for their own team;
@@ -788,6 +808,7 @@ export function Wizard({
           location: location.trim(),
           logo_url: logo.trim(),
           banner_url: banner.trim(),
+          criteria: wordsOf(priced),
           /* The field writes them with a hash because that is how everyone
              writes a tag, so the hash has to come off here. Stored with it, the
              same tag typed both ways would be two tags and the filter list on
@@ -1048,6 +1069,29 @@ export function Wizard({
           <span aria-hidden className="text-[1.0625rem] leading-none">+</span>
           Add a judge
         </button>
+
+        {/* Frozen with the rules and shown to every entrant, because it
+            changes who decides: a model in an empty seat is fine if the event
+            said so before anybody entered, and not otherwise. */}
+        <label className="mt-8 flex max-w-[42rem] cursor-pointer items-start gap-3">
+          <input
+            type="checkbox"
+            checked={aiStandsIn}
+            onChange={(event) => setAiStandsIn(event.target.checked)}
+            className="mt-1 h-4 w-4 accent-ink"
+          />
+
+          <span className="grid gap-1">
+            <span className="text-[1rem] font-semibold text-ink">
+              If a judge does not score, the AI review stands in
+            </span>
+            <span className="text-[0.9375rem] leading-relaxed text-ink-soft">
+              A judge who has not scored a project by the end of judging is
+              replaced by the AI review&rsquo;s scores for that project. Judges
+              who scored keep their own. Powered by SprintOS.
+            </span>
+          </span>
+        </label>
 
         {/* The scorecards are what gets sealed, which is why the seal closes
             the judges rather than the schedule. */}
@@ -1527,7 +1571,8 @@ function TrackForm({
 
           <div className="mt-3 space-y-2">
             {track.criteria.map((criterion, at) => (
-              <div key={at} className="flex items-center gap-3">
+              <div key={at} className="grid gap-2 border-b border-rule/60 pb-4 last:border-b-0">
+              <div className="flex items-center gap-3">
                 {/* Taken as written. The field used to rewrite every keystroke
                     into the contract's shape, so somebody typing "Clean Code"
                     watched it become `clean_code` under their hands. The
@@ -1575,13 +1620,38 @@ function TrackForm({
                   />
                 )}
               </div>
+
+              {/* What a judge and the AI review are actually scoring. A name
+                  alone reads differently to every judge: "Impact" is reach to
+                  one and revenue to another, and the AI is handed nothing but
+                  this text to tell them apart. Frozen with the rules. */}
+              <textarea
+                value={criterion.description ?? ""}
+                onChange={(event) =>
+                  onChange({
+                    ...track,
+                    criteria: track.criteria.map((c, i) =>
+                      i === at
+                        ? { ...c, description: event.target.value.slice(0, DESCRIPTION_LIMIT) }
+                        : c,
+                    ),
+                  })
+                }
+                rows={2}
+                placeholder="What judges look for. For example: how many people this reaches, and how clearly the team showed it."
+                className="rounded-[0.625rem] w-full resize-y bg-paper px-3 py-2 text-[0.9375rem] leading-relaxed text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle placeholder:text-ink-faint focus:ring-ink"
+              />
+              </div>
             ))}
           </div>
 
           <button
             type="button"
             onClick={() =>
-              onChange({ ...track, criteria: [...track.criteria, { id: "", weightBps: 0 }] })
+              onChange({
+                ...track,
+                criteria: [...track.criteria, { id: "", weightBps: 0, description: "" }],
+              })
             }
             className="label mt-3 text-ink-soft transition-colors duration-150 ease-settle hover:text-ink"
           >
@@ -2016,6 +2086,7 @@ interface Kept {
   allowance: number;
   requires: SubmissionFields;
   openRegistration: boolean;
+  aiStandsIn: boolean;
   /** A `ProjectVisibility` discriminant: public, participants or restricted. */
   visibility: 0 | 1 | 2;
   name: string;
@@ -2135,10 +2206,22 @@ function dollarsOf(units: bigint, price: number): string {
   });
 }
 
+/** The descriptions as the digest and the stored row both key them: by symbol. */
+function wordsOf(tracks: Track[]): CriterionWords {
+  return Object.fromEntries(
+    tracks.map((track) => [
+      track.id,
+      Object.fromEntries(
+        track.criteria.map((criterion) => [criterion.id, (criterion.description ?? "").trim()]),
+      ),
+    ]),
+  );
+}
+
 function blankTrack(): Track {
   return {
     id: "",
-    criteria: [{ id: "", weightBps: 0 }],
+    criteria: [{ id: "", weightBps: 0, description: "" }],
     prizes: [{ rank: 1, amount: "" }],
     noAwardAllowed: false,
   };
@@ -2152,6 +2235,10 @@ function complete(track: Track): boolean {
     symbolOf(track.id).length > 0 &&
     track.prizes.every((prize) => toSmallestUnit(prize.amount) > BigInt(0)) &&
     track.criteria.every((criterion) => symbolOf(criterion.id).length > 0) &&
+    /* Every criterion explained. A symbol and a weight are enough to count a
+       score and not enough to give one, and the AI review is handed nothing
+       else to read. */
+    track.criteria.every((criterion) => (criterion.description ?? "").trim().length > 0) &&
     track.criteria.reduce((sum, c) => sum + c.weightBps, 0) === WEIGHT_TOTAL_BPS
   );
 }
