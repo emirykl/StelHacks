@@ -108,3 +108,22 @@ export function shortlistOf(reviews: readonly AiReview[], size: number | null): 
       .map((review) => review.team),
   );
 }
+
+/**
+ * The run a chained flow just asked for, told apart from the ones before it.
+ *
+ * A hackathon is reviewed more than once — a quick pass, a correction, a
+ * second deep read — so "the newest run of this stage" is not the same
+ * question as "the run I started". The caller records which run ids existed
+ * at the moment it pressed the button; the new one is the newest that was not
+ * among them. Before the panel has reloaded, that is nothing at all, which is
+ * the honest answer and not an error: a flow that mistook last week's
+ * finished run for its own would report a run complete that had not begun.
+ */
+export function startedRun(
+  runs: readonly AiRun[],
+  stage: Stage,
+  seen: readonly string[],
+): AiRun | null {
+  return runs.find((run) => run.stage === stage && !seen.includes(run.id)) ?? null;
+}

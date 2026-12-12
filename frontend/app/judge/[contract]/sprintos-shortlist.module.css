@@ -1,0 +1,270 @@
+/*
+  SprintOS's own colours, kept in this file and nowhere else.
+
+  The accent token on this platform means one thing — the chain speaking — and
+  an advisory read by somebody else's model is not the chain. Rather than
+  stretch that token to cover a second meaning, the partner's mark arrives in
+  the partner's colours, which is also how a reader tells at a glance that this
+  panel is not the platform's own voice.
+*/
+.panel {
+  --sprintos-orange: #ff5a12;
+  --sprintos-orange-lo: #ff7a1e;
+  --sprintos-ink: #1a2026;
+  --sprintos-ink-raised: #232b33;
+  --sprintos-ink-rule: #333d47;
+  --sprintos-paper: #f3f5f7;
+  --sprintos-paper-soft: #9aa6b2;
+}
+
+/* ---------------------------------------------------------------- the button */
+
+.start {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.8125rem 1.25rem;
+  border: 0;
+  border-radius: var(--radius-sm, 0.625rem);
+  background: var(--sprintos-ink);
+  color: var(--sprintos-paper);
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 160ms var(--ease-settle, ease),
+    transform 160ms var(--ease-settle, ease);
+}
+
+.start:hover:not(:disabled) {
+  background: var(--sprintos-ink-raised);
+}
+
+.start:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.start:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.start:focus-visible {
+  outline: 2px solid var(--sprintos-orange);
+  outline-offset: 2px;
+}
+
+/* The one orange detail on the resting button: a hairline under the mark, so
+   the brand reads without the whole control shouting. */
+.startRule {
+  width: 1px;
+  height: 1.125rem;
+  background: var(--sprintos-ink-rule);
+}
+
+.startNote {
+  margin-top: 0.75rem;
+  max-width: 46rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--color-ink-faint, #8d8d87);
+}
+
+/* ------------------------------------------------------------- the live panel */
+
+.live {
+  border-radius: 1.25rem;
+  background: var(--sprintos-ink);
+  color: var(--sprintos-paper);
+  padding: 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .live {
+    padding: 2rem;
+  }
+}
+
+.liveHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+}
+
+.liveTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.elapsed {
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sprintos-paper-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.steps {
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 1rem;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 1.25rem 1fr auto;
+  align-items: baseline;
+  gap: 0.75rem;
+  font-size: 0.9375rem;
+}
+
+.stepWaiting {
+  color: #6b7681;
+}
+
+.stepDone {
+  color: var(--sprintos-paper-soft);
+}
+
+.stepLive {
+  color: var(--sprintos-paper);
+}
+
+.bullet {
+  justify-self: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.bulletLive {
+  color: var(--sprintos-orange-lo);
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+  color: var(--sprintos-paper-soft);
+}
+
+.bar {
+  grid-column: 2 / -1;
+  height: 3px;
+  margin-top: 0.5rem;
+  border-radius: 999px;
+  background: var(--sprintos-ink-rule);
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--sprintos-orange), var(--sprintos-orange-lo));
+  transition: width 600ms var(--ease-settle, ease);
+}
+
+/* An indeterminate bar for the one stretch with no number to show: the wait
+   for the review service to pick the run off the queue. */
+.barPending {
+  width: 35%;
+  animation: sprintos-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes sprintos-sweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(340%); }
+}
+
+/* ------------------------------------------------------------------ the feed */
+
+.feed {
+  margin: 1.5rem 0 0;
+  padding: 1rem 0 0;
+  border-top: 1px solid var(--sprintos-ink-rule);
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.feedRow {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1rem;
+  align-items: baseline;
+  color: var(--sprintos-paper-soft);
+  animation: sprintos-arrive 400ms var(--ease-settle, ease) both;
+}
+
+.feedRow:first-child {
+  color: var(--sprintos-paper);
+}
+
+.feedScore {
+  font-variant-numeric: tabular-nums;
+}
+
+.feedFlag {
+  color: var(--sprintos-orange-lo);
+}
+
+@keyframes sprintos-arrive {
+  from { opacity: 0; transform: translateY(-0.25rem); }
+  to { opacity: 1; transform: none; }
+}
+
+.note {
+  margin: 1.5rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--sprintos-ink-rule);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--sprintos-paper-soft);
+}
+
+.stop {
+  margin-top: 1rem;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--sprintos-paper-soft);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.stop:hover {
+  color: var(--sprintos-paper);
+}
+
+/* The mark turns while a stage is live, slowly — a fox pacing, not a spinner
+   pretending the wait is shorter than it is. */
+:global(.sprintos-fox-live) {
+  animation: sprintos-pace 2.6s var(--ease-settle, ease) infinite;
+}
+
+@keyframes sprintos-pace {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-2px) rotate(4deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(.sprintos-fox-live),
+  .barPending,
+  .feedRow {
+    animation: none;
+  }
+
+  .barFill {
+    transition: none;
+  }
+}
