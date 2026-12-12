@@ -93,14 +93,19 @@ if (set("CLOCK_SECRET_KEY")) {
 /*
   The reviewer is optional in the same way.
 
-  It needs a model key and a GitHub token, and an event that never asks for an
+  It needs a GitHub token to pin commits, and an event that never asks for an
   AI review loses nothing without it. A run somebody requests while it is not
   running waits in the queue and starts when it does.
+
+  The SprintOS key is deliberately not part of this check. Without it the
+  reviewer still starts and fails each requested run with the reason, which a
+  judge can see in the panel; a reviewer that never started would leave the
+  run queued with no explanation at all.
 */
-if (set("GITHUB_TOKEN") && (set("ANTHROPIC_API_KEY") || set("ANTHROPIC_AUTH_TOKEN"))) {
+if (set("GITHUB_TOKEN")) {
   services.push({ name: "reviewer", args: ["start", "--prefix", "reviewer"] });
 } else {
-  console.log("reviewer: not started, GITHUB_TOKEN or ANTHROPIC_API_KEY is not set. Requested reviews wait in the queue.");
+  console.log("reviewer: not started, GITHUB_TOKEN is not set. Requested reviews wait in the queue.");
 }
 
 const running = services.map(({ name, args }) => {

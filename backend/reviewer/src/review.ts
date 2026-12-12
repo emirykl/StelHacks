@@ -11,19 +11,27 @@ import {
   write,
   type Run,
 } from "./db.js";
-import { commitAt, factsOf, repositoryOf, unpack } from "./github.js";
-import { ended, outcomes, submit, type Request } from "./model.js";
-import { inputHash, projectFor, systemFor, type Evidence, type Hackathon, type Project } from "./prompt.js";
-import { readSelected, select, walk } from "./source.js";
+import { commitAt, repositoryOf } from "./github.js";
+import { available, BACKEND, ended, outcomes, submit, type Request } from "./sprintos.js";
+import type { Hackathon, Project } from "./prompt.js";
 
 /**
  * One run, from the queue to the last review written.
  *
- * In slices: each slice is read from GitHub, sent as one batch, and written
- * before the next is read. The panel's progress moves with every slice, and a
- * restart loses at most the one in flight.
+ * In slices: each slice has its commits pinned, is reviewed by SprintOS a few
+ * projects at a time, and is written before the next slice starts. The panel's
+ * progress moves with every slice, and a restart loses at most the slice in
+ * flight.
  */
 export async function carryOut(run: Run): Promise<void> {
+  /* Said once, before any work, rather than discovered as a wall of 401s
+     against every project. The run is marked failed with the reason a person
+     can act on: the AI review needs a key this deployment was never given. */
+  if (!available()) {
+    await failed(run, "the AI review is not configured: SPRINTOS_API_KEY is not set for this deployment");
+    return;
+  }
+
   try {
     const [rules, hackathon, projects, done] = await Promise.all([
       rulesOf(run.contractId),
@@ -35,7 +43,7 @@ export async function carryOut(run: Run): Promise<void> {
     const waiting = projects.filter((project) => !done.has(project.teamId));
     let count = projects.length - waiting.length;
 
-    await started(run, projects.length, settings.model);
+    await started(run, projects.length, BACKEND);
     console.log(`${run.contractId}: ${run.stage} review of ${waiting.length} of ${projects.length} projects`);
 
     const closedAt = new Date(rules.submissionClosesAt * 1000);
@@ -56,14 +64,22 @@ export async function carryOut(run: Run): Promise<void> {
       const results = await outcomes(batchId, (id) => byId.get(id)?.request.criteria ?? []);
 
       for (const one of prepared) {
+        const outcome = results.get(one.request.id) ?? {
+          status: "failed" as const,
+          why: "the batch returned no result",
+        };
+
         await write({
           run,
           teamId: one.project.teamId,
-          outcome: results.get(one.request.id) ?? { status: "failed", why: "the batch returned no result" },
-          inputHash: inputHash(one.request.system, one.request.user),
+          outcome,
+          /* Taken from the review rather than from this service's settings: a
+             row that names a model which did not write it is worse than one
+             that names none, because it reads as a fact. */
+          inputHash: outcome.status === "reviewed" ? (outcome.inputHash ?? null) : null,
           commitSha: one.commitSha,
           unread: one.unread,
-          model: settings.model,
+          model: outcome.status === "reviewed" ? (outcome.model ?? BACKEND) : BACKEND,
         });
       }
 
@@ -91,9 +107,16 @@ interface Prepared {
 /**
  * One project's request.
  *
+ * The backend fetches the evidence itself from the links it is given, so this
+ * builds no prompt and reads no source. What it still does is pin the commit:
+ * the panel shows which revision was judged, and that has to be the one that
+ * stood when submissions closed rather than whatever the default branch holds
+ * by the time a judge presses the button.
+ *
  * A repository that cannot be read does not stop the project from being
- * reviewed. The model is told why it has no repository, and a missing one is
- * exactly what should lower its confidence.
+ * reviewed. It is recorded with no commit, and the backend reports "no
+ * repository or demo link" for that one project rather than this function
+ * throwing and taking the slice with it.
  */
 async function prepare(
   run: Run,
@@ -102,58 +125,34 @@ async function prepare(
   criteria: readonly Criterion[],
   closedAt: Date,
 ): Promise<Prepared> {
-  const evidence = await evidenceFor(run, project, closedAt);
-  const system = systemFor(run.stage, hackathon, project.track, criteria);
-
   return {
     project,
     request: {
       id: String(project.teamId),
       stage: run.stage,
-      system,
-      user: projectFor(project, evidence),
+      project,
+      hackathon,
       criteria,
     },
-    commitSha: evidence.kind === "none" ? null : evidence.kind === "facts" ? evidence.facts.commitSha : evidence.commitSha,
-    unread: evidence.kind === "source" ? evidence.unread : [],
+    commitSha: await commitPinnedAt(project, closedAt),
+    /* Nothing is read here to be left unread. When the backend could not read
+       all of a repository it says so in the review itself. */
+    unread: [],
   };
 }
 
-async function evidenceFor(run: Run, project: Project, closedAt: Date): Promise<Evidence> {
+/** The revision that stood when submissions closed, or null if it cannot be resolved. */
+async function commitPinnedAt(project: Project, closedAt: Date): Promise<string | null> {
   const repo = repositoryOf(project.repositoryUrl);
 
-  if (repo === null) {
-    return {
-      kind: "none",
-      why: project.repositoryUrl === null ? "the team gave no repository" : "the repository is not a public GitHub link",
-    };
-  }
+  if (repo === null) return null;
 
   try {
-    const sha = await commitAt(repo, closedAt);
-
-    if (run.stage === "quick") {
-      return { kind: "facts", facts: await factsOf(repo, sha) };
-    }
-
-    const unpacked = await unpack(repo, sha);
-
-    try {
-      const chosen = select(await walk(unpacked.root), settings.deepChars);
-
-      return {
-        kind: "source",
-        commitSha: sha,
-        files: await readSelected(unpacked.root, chosen.read),
-        unread: chosen.unread,
-      };
-    } finally {
-      await unpacked.done();
-    }
-  } catch (thrown) {
-    return {
-      kind: "none",
-      why: `the repository could not be read (${thrown instanceof Error ? thrown.message : String(thrown)})`,
-    };
+    return await commitAt(repo, closedAt);
+  } catch {
+    /* A repository that will not answer is not a reason to skip the project:
+       the backend still has the links, and the review records what it could
+       and could not see. */
+    return null;
   }
 }
