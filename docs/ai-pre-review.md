@@ -232,6 +232,12 @@ is listed in the review, so a judge knows what the model did not see.
 
 ## The model call
 
+> Superseded on 12 December 2026: the reviewer no longer calls a model itself.
+> Every review goes through SprintOS's Review API, which fetches the evidence
+> and writes the answer; see decision 26 in `docs/decisions.md`. The section
+> below is kept as the record of the design it replaced. The validation rules
+> and the input hash it describes still apply, now to SprintOS's answer.
+
 `claude-opus-5-5`, structured output, batched.
 
 ```ts

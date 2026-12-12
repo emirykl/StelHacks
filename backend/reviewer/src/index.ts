@@ -27,7 +27,7 @@ async function drain(): Promise<void> {
 if (process.argv.includes("--once")) {
   await drain();
 } else {
-  console.log(`watching the review queue every ${settings.everyMs / 1000}s, model ${settings.model}`);
+  console.log(`watching the review queue every ${settings.everyMs / 1000}s, reviewing through ${settings.sprintosBaseUrl}`);
 
   for (;;) {
     try {

@@ -552,6 +552,32 @@ total it was meant to place was never part of what its voter signed.
 
 ---
 
+## 26. The AI review is SprintOS's, and held to the same rules
+
+**The design said** the reviewer builds its own prompt, sends it to
+`claude-opus-5-5` through the Batches API, and validates the structured answer
+(`docs/ai-pre-review.md`).
+
+**We decided** every AI review goes through SprintOS's Review API instead, and
+the model path is removed rather than kept beside it. Judges still score by
+hand in the manual mode, which needs nothing from this service.
+
+**Why.** Fetching the evidence, building the prompt and parsing the answer is a
+problem SprintOS already maintains, and carrying a second copy of it here was
+work with no product behind it. What is not handed over is the gate: the answer
+still passes the same `validate` the model's answer did, so an unscored
+criterion fails the review instead of counting as zero, and no score above half
+the scale stands without evidence.
+
+**What it cost.** A row records `sprintos` and the model SprintOS named, with a
+hash over the exact request body, instead of a hash over a prompt this service
+wrote; the prompt itself is no longer ours to store. Submissions' links and
+technical overviews are now sent to a third party, which reviews them with a
+model of its own choosing. The review is advisory either way: it removes no
+project and moves no prize.
+
+---
+
 ## Still open
 
 - Team structure: maximum size, who sets the in team prize shares, whether one

@@ -1,0 +1,63 @@
+name: Reviewer
+
+# The AI review, without a machine that has to stay up for it.
+#
+# A judge's request only writes a row to `ai_review_runs`; something has to
+# pick it up. Nothing did in production, so a request from the live panel would
+# have waited forever. Every five minutes, like the indexer, this drains the
+# queue and exits. With nothing queued it finishes in seconds.
+#
+# GitHub's own per run token is enough for pinning commits: it raises the API
+# limit without anybody minting or rotating a personal one. The SprintOS key is
+# the only secret this adds.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+# Two drains at once could both claim the same queued run.
+concurrency:
+  group: reviewer
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  drain:
+    name: Drain the review queue
+    runs-on: ubuntu-latest
+    # A deep run over many projects can take hours. A run cut off by the limit
+    # is picked up again on the next schedule, and the projects it already
+    # wrote are skipped.
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            sdk/package-lock.json
+            backend/reviewer/package-lock.json
+
+      - name: Build the SDK
+        run: npm ci && npm run build
+        working-directory: sdk
+
+      - name: Install
+        run: npm ci
+        working-directory: backend/reviewer
+
+      - name: Drain
+        run: npx tsx src/index.ts --once
+        working-directory: backend/reviewer
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          STELLAR_RPC_URL: ${{ secrets.STELLAR_RPC_URL }}
+          STELLAR_NETWORK_PASSPHRASE: ${{ secrets.STELLAR_NETWORK_PASSPHRASE }}
+          GITHUB_TOKEN: ${{ github.token }}
+          SPRINTOS_API_KEY: ${{ secrets.SPRINTOS_API_KEY }}

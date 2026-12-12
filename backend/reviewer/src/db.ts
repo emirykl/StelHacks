@@ -177,7 +177,20 @@ export async function alreadyReviewed(run: Run): Promise<Set<number>> {
 }
 
 export type Outcome =
-  | { status: "reviewed"; review: Review; totalScore: number }
+  | {
+      status: "reviewed";
+      review: Review;
+      totalScore: number;
+      /**
+       * What actually produced this review, and a hash of exactly what it was
+       * sent. A backend writes both; the caller records them rather than
+       * stamping every row with whatever the service was configured with,
+       * which is how a review once ended up attributed to a model that had
+       * not seen it.
+       */
+      model?: string;
+      inputHash?: Buffer;
+    }
   | { status: "declined" | "failed"; why: string };
 
 export interface Written {
