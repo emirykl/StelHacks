@@ -117,14 +117,10 @@ export function Faq() {
         written into the rules.
       </Question>
 
-      <H2 id="judging">Judging and voting</H2>
+      <H2 id="judging">Judging</H2>
 
       <Question q="Can judges see each other's scores?">
         No. Every scorecard is sealed until the reveal, and they all open together.
-      </Question>
-
-      <Question q="Can I vote for my own project?">
-        Yes. You spread ten points across one to three projects, and yours may be one of them.
       </Question>
 
       <Question q="Does the AI decide who wins?">

@@ -36,13 +36,12 @@ const features = [
   },
   {
     label: "Judging",
-    title: "THREE WAYS.",
-    accent: "YOU DECIDE.",
-    description: "Full jury. Weighted jury and community vote. Full community vote. All onchain.",
+    title: "SEALED JURY.",
+    accent: "OPEN RESULT.",
+    description: "Judges score on the published criteria. The ranking is computed onchain.",
     art: "/landing/judge.jpeg",
-    /* The one panel that credits somebody else. Whichever of the three is
-       chosen, what is cast stays shut until the deadline, and that is Sub
-       Rosa's time lock rather than ours. */
+    /* The one panel that credits somebody else. A scorecard stays shut until
+       the deadline, and that is Sub Rosa's time lock rather than ours. */
     sealed: true,
   },
   {

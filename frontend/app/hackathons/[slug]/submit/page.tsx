@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { SubmitForm } from "./form";
 import { currentUser } from "../../../../lib/supabase/server";
 import { findHackathon } from "../../../../lib/chain";
+import { draftOf } from "../../../../lib/own-project";
 import type { SubmissionFields } from "../../../../lib/constitution";
 
 /**
@@ -42,6 +43,12 @@ export default async function Submit({ params }: { params: Promise<{ slug: strin
     notFound();
   }
 
+  /* A team that already handed something in comes back to edit it, so the
+     form opens holding what they sent. Opening it empty made an edit look like
+     a fresh entry, and pressing submit on it would have replaced their project
+     with blanks. */
+  const draft = user === null ? null : await draftOf(hackathon.contract_id, user.id);
+
   return (
     <main className="flex-1">
       <SubmitForm
@@ -50,6 +57,7 @@ export default async function Submit({ params }: { params: Promise<{ slug: strin
         tracks={hackathon.rules?.tracks ?? []}
         requires={hackathon.rules?.requires ?? UNREADABLE}
         userId={user?.id ?? null}
+        draft={draft}
       />
     </main>
   );

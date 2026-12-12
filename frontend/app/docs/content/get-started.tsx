@@ -27,7 +27,7 @@ export function Introduction() {
       <ul>
         <li>The rules are frozen into a document whose digest anyone can compare.</li>
         <li>The prize must be fully deposited before registration can open.</li>
-        <li>Judge scores and community votes stay sealed until every one of them opens at once.</li>
+        <li>Judge scores stay sealed until every one of them opens at once.</li>
         <li>The ranking is computed on chain, and the vault pays each winner directly.</li>
       </ul>
 
@@ -44,8 +44,8 @@ export function Introduction() {
             text: "Registration stays closed until the whole prize table is in the vault.",
           },
           {
-            title: "Sealed scores and votes",
-            text: "Nobody sees a score or a ballot before the reveal, so nobody votes tactically.",
+            title: "Sealed scores",
+            text: "Nobody sees a score before the reveal, so no judge scores tactically.",
           },
           {
             title: "Payouts to every member",
@@ -176,7 +176,7 @@ export function HowItWorks() {
           { title: "Funding", text: "The rules are locked and the full prize goes into the vault." },
           { title: "Open", text: "People apply, teams form and projects come in." },
           { title: "Screening", text: "Spam and rule breaches are cleared before any score exists." },
-          { title: "Judging", text: "Judges score and the community votes, both under seal." },
+          { title: "Judging", text: "Judges score every project, under seal." },
           { title: "Reveal", text: "Every scorecard and ballot opens at once." },
           { title: "Finalization", text: "The contract computes the ranking from the locked formula." },
           { title: "Settlement", text: "The vault pays each winner directly." },

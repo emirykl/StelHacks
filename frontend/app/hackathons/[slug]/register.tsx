@@ -512,8 +512,27 @@ function Next({
     return <CommitButton onClick={onSubmit}>Submit your project</CommitButton>;
   }
 
+  /* Submitted is the state for the whole team, whoever pressed it, because the
+     contract keeps one entry per team. Until submissions close any member may
+     revise it, so the way back in sits beside the state rather than behind a
+     second "submit" that reads like a new project. */
+  if (standing.phase === OPEN) {
+    return (
+      <div className="flex flex-wrap items-center gap-4">
+        <Waiting done>Submitted</Waiting>
+
+        <Button intent="quiet" onClick={onSubmit}>
+          Edit your project
+        </Button>
+      </div>
+    );
+  }
+
   return <Waiting done>Submitted</Waiting>;
 }
+
+/** The contract's Open phase, the only one in which an entry can change. */
+const OPEN = 2;
 
 /**
  * A state rather than a control, in the colour of what it is.

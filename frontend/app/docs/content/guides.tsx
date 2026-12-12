@@ -33,11 +33,11 @@ export function Organizers() {
           },
           {
             title: "Publish and review applications",
-            text: "Approve or reject applicants from the Management Panel. Only people approved before the registration deadline can vote.",
+            text: "Approve or reject applicants from the Management Panel.",
           },
           {
             title: "Screen, then judge",
-            text: "Clear spam and rule breaches in Screening, before any score exists. Then judges score and the community votes, under seal.",
+            text: "Clear spam and rule breaches in Screening, before any score exists. Then judges score, under seal.",
           },
           {
             title: "Reveal, finalize and pay",
@@ -160,10 +160,6 @@ export function Builders() {
             title: "Submit",
             text: "Submit before the deadline with your repository, demo and description. A link and a hash of what you handed in go on chain, so nobody can swap it later.",
           },
-          {
-            title: "Vote",
-            text: "If you were approved before the registration deadline, you get ten points to spread across up to three projects. You may back your own.",
-          },
         ]}
       />
 
@@ -181,7 +177,7 @@ export function Builders() {
         </p>
       </Callout>
 
-      <Cards slugs={["teams", "community-vote"]} />
+      <Cards slugs={["teams", "ranking"]} />
     </>
   );
 }

@@ -181,7 +181,6 @@ export async function Masthead({ hackathon }: { hackathon: HackathonDetail }) {
                 slug={hackathon.slug}
                 registrationOpensAt={hackathon.rules?.schedule.registrationOpens ?? null}
                 registrationClosesAt={hackathon.rules?.schedule.registrationCloses ?? null}
-                communityVote={(hackathon.rules?.communityBps ?? 0) > 0}
                 judges={hackathon.rules?.judgeAddresses ?? []}
               />
             </Panel>
@@ -425,8 +424,7 @@ function stamp(at: number, zone: string | null): string {
  * both.
  *
  * During judging that one step depends on who is reading, and only the wallet
- * can say: a judge gets the console, everybody else gets the ballot or the
- * ordinary way in. So the whole thing is handed to `Scoring`, which swaps it
+ * can say: a judge gets the console, everybody else gets the ordinary way in. So the whole thing is handed to `Scoring`, which swaps it
  * for scoring when the connected key turns out to be named in the rules.
  */
 function Action({
@@ -436,7 +434,6 @@ function Action({
   slug,
   registrationOpensAt,
   registrationClosesAt,
-  communityVote,
   judges,
 }: {
   phase: number | null;
@@ -448,8 +445,6 @@ function Action({
   registrationOpensAt: number | null;
   /** When applying stops being possible, from the frozen rules. */
   registrationClosesAt: number | null;
-  /** Whether the rules give the crowd a share of the score at all. */
-  communityVote: boolean;
   /** Every address the frozen rules name as a judge. */
   judges: string[];
 }) {
@@ -463,7 +458,6 @@ function Action({
     slug,
     registrationOpensAt,
     registrationClosesAt,
-    communityVote,
   });
 
   const scoring =
@@ -477,7 +471,7 @@ function Action({
 
   /* Outside the phase check the judge's door sits in, because there is no phase
      at which the organizer is an entrant. Whatever this offers everybody else —
-     "not open yet", a ballot, the projects — the person running the event wants
+     "not open yet", the projects — the person running the event wants
      the controls. */
   return (
     <Organizing contractId={contractId} organizer={organizer}>
@@ -493,26 +487,13 @@ function everybodyElse({
   slug,
   registrationOpensAt,
   registrationClosesAt,
-  communityVote,
 }: {
   phase: number;
   contractId: string;
   slug: string | null;
   registrationOpensAt: number | null;
   registrationClosesAt: number | null;
-  communityVote: boolean;
 }) {
-  /* Judging, and the crowd has a say in it. This outranks the rest because it
-     is the only step with a deadline the reader cannot come back to: applying
-     is over by now, and the projects will still be there afterwards. */
-  if (phase === 4 && communityVote && slug !== null) {
-    return (
-      <ButtonLink href={`/hackathons/${slug}/vote`} className="shrink-0">
-        Cast your ballot
-      </ButtonLink>
-    );
-  }
-
   if (phase < 2) {
     return (
       <ButtonLink href="?tab=take-part" intent="quiet" className="shrink-0">

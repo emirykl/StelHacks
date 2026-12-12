@@ -17,7 +17,6 @@ export function Constitution() {
           ["Tracks", "Each prize category and the prize for every place in it."],
           ["Prize asset", "The token the prize is paid in. New hackathons use USDC."],
           ["Rubric", "The criteria judges score against and the weight of each one."],
-          ["Split", "How much of the result comes from judges and how much from the community vote, anywhere from 0 to 100 percent."],
           ["Schedule", "Every deadline, from registration to the end of judging."],
           ["Judges", "The addresses allowed to score, and how many signatures heavier decisions need."],
           ["Discretion", "How far deadlines may be extended, and the disqualification and cancellation policies."],
@@ -57,7 +56,7 @@ export function Lifecycle() {
     ["Funding", "The rules are locked. The prize goes into the vault, and registration cannot open until the whole prize table is there."],
     ["Open", "The event runs. People apply, teams form and projects come in."],
     ["Screening", "The organizer clears spam and rule breaches before a single score exists to sway the decision."],
-    ["Judging", "Judges score and eligible wallets vote, both under seal."],
+    ["Judging", "Judges score every project, under seal."],
     ["Reveal", "Every scorecard and every ballot opens at once."],
     ["Finalization", "The contract computes the ranking from the locked formula. It accepts no ranking from anywhere else."],
     ["Settlement", "The vault pays the winners, one place at a time."],
@@ -189,47 +188,7 @@ export function SealedJudging() {
         ]}
       />
 
-      <Cards slugs={["community-vote", "judges"]} />
-    </>
-  );
-}
-
-export function CommunityVote() {
-  return (
-    <>
-      <H2 id="ballot">The ballot</H2>
-
-      <p>
-        Every eligible wallet gets a number of points, <strong>ten by default</strong>, and spreads
-        them across one to three projects. A voter spends all of their points or none of them.
-        Backing your own project is allowed.
-      </p>
-
-      <H2 id="who-votes">Who can vote</H2>
-
-      <p>
-        Everybody approved before the registration deadline. Taking part is always by
-        application, so the voters are admitted one approval at a time, and that approval is the
-        defence against fake accounts. Somebody approved late can still take part but cannot vote,
-        so nobody can admit voters after seeing how the vote would go.
-      </p>
-
-      <H2 id="when">When it runs</H2>
-
-      <p>
-        The vote is a window inside the judging stage, usually opened right after presentations.
-        Ballots are sealed the same way scorecards are, and both open together at the reveal. The
-        crowd never votes with the judges&apos; table in front of it.
-      </p>
-
-      <H2 id="recount">Anyone can recount</H2>
-
-      <p>
-        Ballots are signed off chain and committed as a Merkle root when the window closes. At the
-        reveal every ballot is published, so anybody can recount the tally from the ballots alone.
-      </p>
-
-      <Cards slugs={["ranking", "sealed-judging"]} />
+      <Cards slugs={["ranking", "judges"]} />
     </>
   );
 }
@@ -240,8 +199,8 @@ export function Ranking() {
       <H2 id="formula">The formula</H2>
 
       <p>
-        Each project&apos;s score combines its weighted judge score and its share of community points,
-        using the split in the constitution. The contract computes it in full precision and only
+        Each project&apos;s score is its judges&apos; scores, weighted by the rubric in the
+        constitution. The contract computes it in full precision and only
         the interface rounds, because a fraction dropped twice is enough to decide a close result.
       </p>
 
@@ -249,7 +208,7 @@ export function Ranking() {
 
       <p>
         Ties are broken by a chain of rules declared before the lock: the higher judge score, the
-        higher score on a named criterion, or the higher community score, in whatever order the
+        higher score on a named criterion, in whatever order the
         organizer chose. Every chain ends with submission order, which always separates two
         projects, so a tie is settled by a rule everybody could read in advance. The proof page
         names the step that decided it.

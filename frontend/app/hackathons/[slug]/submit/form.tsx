@@ -16,6 +16,7 @@ import { challengeFor } from "../../../../lib/organizer";
 import { metadataHash, standingOf, type Standing } from "../../../../lib/participate";
 import { proveAddressHex } from "../../../../lib/wallet";
 import type { Track } from "../../../../lib/rules";
+import type { Draft } from "../../../../lib/own-project";
 import type { FieldRule, SubmissionFields } from "../../../../lib/constitution";
 import { titleOf } from "../../../../lib/words";
 import { SITE } from "../../../../lib/site";
@@ -49,6 +50,7 @@ export function SubmitForm({
   tracks,
   requires,
   userId,
+  draft,
 }: {
   contractId: string;
   slug: string;
@@ -68,6 +70,8 @@ export function SubmitForm({
   requires: SubmissionFields;
   /** Whose folder artwork lands in. Absent when nobody is signed in. */
   userId: string | null;
+  /** What this person's team last handed in, when it has. */
+  draft: Draft | null;
 }) {
   const { wallet, known } = useWallet();
   const router = useRouter();
@@ -80,18 +84,20 @@ export function SubmitForm({
   /* Chosen for the team only when there is nothing to choose. With several
      tracks the first one was preselected, and a team that never looked at the
      row was filed into a competition it had not picked, on chain. */
-  const [track, setTrack] = useState(tracks.length === 1 ? tracks[0].id : "");
-  const [title, setTitle] = useState("");
-  const [summary, setSummary] = useState("");
-  const [deployed, setDeployed] = useState("");
-  const [about, setAbout] = useState("");
-  const [overview, setOverview] = useState("");
-  const [logo, setLogo] = useState("");
-  const [banner, setBanner] = useState("");
-  const [deck, setDeck] = useState("");
-  const [repo, setRepo] = useState("");
-  const [live, setLive] = useState("");
-  const [video, setVideo] = useState("");
+  const [track, setTrack] = useState(
+    draft?.track ?? (tracks.length === 1 ? tracks[0].id : ""),
+  );
+  const [title, setTitle] = useState(draft?.title ?? "");
+  const [summary, setSummary] = useState(draft?.summary ?? "");
+  const [deployed, setDeployed] = useState(draft?.contractAddress ?? "");
+  const [about, setAbout] = useState(draft?.description ?? "");
+  const [overview, setOverview] = useState(draft?.technicalOverview ?? "");
+  const [logo, setLogo] = useState(draft?.logoUrl ?? "");
+  const [banner, setBanner] = useState(draft?.bannerUrl ?? "");
+  const [deck, setDeck] = useState(draft?.pitchDeckUrl ?? "");
+  const [repo, setRepo] = useState(draft?.repositoryUrl ?? "");
+  const [live, setLive] = useState(draft?.liveUrl ?? "");
+  const [video, setVideo] = useState(draft?.demoVideoUrl ?? "");
 
   const address = wallet?.address ?? null;
 
@@ -293,6 +299,23 @@ export function SubmitForm({
     );
   }
 
+  /* The contract stops taking revisions when the phase leaves Open, and the
+     details route stops at the same moment. Showing a form that both would
+     refuse invites somebody to fill it in for nothing. */
+  if (standing.phase !== null && standing.phase > OPEN) {
+    return (
+      <Note>
+        Submissions have closed. The version your team last handed in is the
+        one the judges read.
+      </Note>
+    );
+  }
+
+  /* A revision, not a second entry. The contract keeps one submission per
+     team and a later one replaces it, so this says so rather than letting a
+     teammate believe they are entering a project of their own. */
+  const editing = standing.submitted;
+
   return (
     /* Centred, because a form is a column and this one had nothing beside it.
        Left aligned in a wide measure it sat against one edge of an empty page
@@ -300,7 +323,15 @@ export function SubmitForm({
        layout that lost its other half. */
     <Measure wide className="py-12">
       <div className="mx-auto max-w-[46rem]">
-        <SpecHeading large>What you built</SpecHeading>
+        <SpecHeading large>{editing ? "Edit your project" : "What you built"}</SpecHeading>
+
+        {editing && (
+          <p className="mt-4 max-w-[38rem] text-[1rem] leading-relaxed text-ink-soft">
+            Your team has already submitted. Anyone on the team can change it
+            until submissions close, and the last version saved is the one
+            the judges read.
+          </p>
+        )}
 
         <div className="mt-12 grid gap-6">
           <Part number={1} title="Introduction">
@@ -502,7 +533,9 @@ export function SubmitForm({
                 : "Signing"
               : chainAccepted
                 ? "Retry saving project details"
-                : "Submit the project"}
+                : editing
+                  ? "Save changes"
+                  : "Submit the project"}
           </CommitButton>
         </div>
 
@@ -667,6 +700,9 @@ function Globe() {
 }
 
 /** Why the form is not here, in the column the form would have been in. */
+/** The contract's Open phase, the only one in which an entry can change. */
+const OPEN = 2;
+
 function Note({ children }: { children: React.ReactNode }) {
   return (
     <Measure wide className="py-16">

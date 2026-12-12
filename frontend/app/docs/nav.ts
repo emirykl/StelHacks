@@ -72,12 +72,6 @@ export const GROUPS: DocGroup[] = [
         keywords: "judges scores merkle seal reveal receipt",
       },
       {
-        slug: "community-vote",
-        title: "Community vote",
-        summary: "Ten points per wallet, cast under seal inside the judging window.",
-        keywords: "ballot voting crowd points",
-      },
-      {
         slug: "ranking",
         title: "Ranking and payouts",
         summary: "How the contract computes the winners and pays every team member.",

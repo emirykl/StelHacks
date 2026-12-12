@@ -95,7 +95,6 @@ export function Wizard({
      other two exist because a hackathon whose crowd was let in one approval at
      a time can be decided by that crowd without it being a popularity contest
      between strangers. */
-  const [communityBps, setCommunityBps] = useState(0);
   /* Public is the discoverable default. The organizer must deliberately close
      the gallery, and the choice is then frozen into the constitution. */
   const [visibility, setVisibility] = useState<0 | 1 | 2>(0);
@@ -326,7 +325,6 @@ export function Wizard({
         setAllowance(closestAllowance(rules.extensions));
         setRequires(rules.requires);
         setOpenRegistration(rules.openRegistration);
-        setCommunityBps(rules.communityBps);
         setVisibility(asVisibility(rules.visibility));
 
         setTracks(
@@ -475,10 +473,6 @@ export function Wizard({
       setOpenRegistration(was.openRegistration);
     }
 
-    if (typeof was.communityBps === "number") {
-      setCommunityBps(was.communityBps);
-    }
-
     if (typeof was.visibility === "number") {
       setVisibility(asVisibility(was.visibility));
     }
@@ -517,7 +511,6 @@ export function Wizard({
           allowance,
           requires,
           openRegistration,
-          communityBps,
           visibility,
           name,
           tagline,
@@ -544,7 +537,6 @@ export function Wizard({
     settlementDelay,
     requires,
     openRegistration,
-    communityBps,
     visibility,
     name,
     tagline,
@@ -565,7 +557,6 @@ export function Wizard({
      position twice. Caught here rather than at the lock, where the refusal
      arrives after a deployment and a signature. */
   const collides = new Set(priced.map((track) => track.id)).size !== priced.length;
-  const visibilityConflictsWithVote = visibility === 2 && communityBps > 0;
 
   const ready =
     platformFee !== null &&
@@ -581,11 +572,8 @@ export function Wizard({
     wrongNetwork === null &&
     outOfOrder === null &&
     !collides &&
-    !visibilityConflictsWithVote &&
     priced.every(complete) &&
-    /* A crowd decided event asks for no judges, so there is nothing here to
-       wait for: the organizer's own address stands in below. */
-    (communityBps === WEIGHT_TOTAL_BPS || judges.some(isAccountAddress));
+    judges.some(isAccountAddress);
 
   async function create() {
     /* The fee is checked here as well as in `ready`, because this is the guard
@@ -609,19 +597,13 @@ export function Wizard({
       /* The converted table, never the typed one. The contract has no notion of
          a dollar and would read 3000 as three thousand lumens. */
       tracks: priced,
-      /* The organizer stands in when the crowd decides, because the contract
-         will not take a hackathon with nobody able to sign a disqualification
-         and the form stopped asking for one. Anything typed before the switch
-         is still honoured, so changing your mind twice loses nothing. */
-      judges: (() => {
-        const named = judges
-          .filter(isAccountAddress)
-          .map((address) => ({ address, tracks: [] }));
-
-        return named.length > 0 ? named : [{ address: wallet.address, tracks: [] }];
-      })(),
+      judges: judges.filter(isAccountAddress).map((address) => ({ address, tracks: [] })),
       judgeQuorum: 1,
-      communityBps,
+      /* Judges alone decide. The contract can still give the crowd a share,
+         but the ballot behind it is withdrawn until it lets a voter score
+         every project on the criteria and refuses a vote for their own team;
+         see the roadmap's deferred table. */
+      communityBps: 0,
       visibility,
       schedule: {
         registrationOpensAt: opensAt,
@@ -1037,91 +1019,7 @@ export function Wizard({
       </Section>
 
       <Section index={4} title="Judges">
-        {/*
-          Who decides, before who the judges are.
-
-          Every hackathon here admits its participants by application, so the
-          crowd casting ballots is a list somebody vetted rather than whoever
-          found the page. That is why the crowd's share has no ceiling: it can
-          be none of the result, all of it, or anything between.
-
-          Judges are named either way. Even in a crowd decided event they score
-          for the written feedback and they hold the say over a
-          disqualification; what changes is whether their scorecards move the
-          ranking.
-        */}
-        <div className="border-b border-rule pb-7">
-          <p className="label text-[0.875rem] font-semibold text-ink">Who decides the ranking</p>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            {VOTING.map((choice) => (
-              <button
-                key={choice.label}
-                type="button"
-                onClick={() => setCommunityBps(choice.bps)}
-                aria-pressed={choice.holds(communityBps)}
-                className={`rounded-full px-4 py-2.5 text-[0.9375rem] transition-colors duration-150 ease-settle ${
-                  choice.holds(communityBps)
-                    ? "bg-ink text-paper"
-                    : "text-ink-soft ring-1 ring-inset ring-rule hover:text-ink hover:ring-ink"
-                }`}
-              >
-                {choice.label}
-              </button>
-            ))}
-          </div>
-
-          {communityBps > 0 && communityBps < WEIGHT_TOTAL_BPS && (
-            <label className="mt-5 flex flex-wrap items-center gap-4">
-              <span className="text-[0.9375rem] text-ink-soft">The crowd decides</span>
-
-              <span className="flex items-center gap-2">
-                <input
-                  value={String(communityBps / 100)}
-                  onChange={(event) =>
-                    setCommunityBps(
-                      Math.min(
-                        9_900,
-                        Math.max(
-                          100,
-                          Math.round(
-                            Number(event.target.value.replace(/[^0-9]/g, "") || 0) * 100,
-                          ),
-                        ),
-                      ),
-                    )
-                  }
-                  inputMode="numeric"
-                  className="tabular h-11 w-20 rounded-[0.625rem] bg-paper px-3 text-center text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
-                />
-
-                <span className="text-[0.9375rem] text-ink-soft">
-                  %, the judges the other {100 - communityBps / 100}%
-                </span>
-              </span>
-            </label>
-          )}
-        </div>
-
-        {/*
-          Nobody is asked for a judge when the judges decide nothing.
-
-          The contract still wants one name, and that is not a formality: judges
-          hold the say over a disqualification whatever the ranking is built
-          from. So the organizer's own address stands in, the way it stands in
-          for the fee collector on a free event, and the form says so rather
-          than asking for an address whose purpose it has just finished
-          explaining away.
-        */}
-        {communityBps === WEIGHT_TOTAL_BPS ? (
-          <p className="mt-7 max-w-[42rem] text-[1rem] leading-relaxed text-ink-soft">
-            The crowd decides the ranking, so no scorecard moves it. The
-            contract still needs one judge for disqualifications, and your own
-            wallet is used for that. Switch to a split above to name judges.
-          </p>
-        ) : (
-          <>
-        <div className="mt-7 space-y-4">
+        <div className="space-y-4">
           {judges.map((judge, index) => (
             <div key={index} className="flex items-end gap-3">
               <div className="flex-1">
@@ -1150,11 +1048,9 @@ export function Wizard({
           <span aria-hidden className="text-[1.0625rem] leading-none">+</span>
           Add a judge
         </button>
-        </>
-        )}
 
-        {/* Both branches end here, because both of them seal something: the
-            scorecards when judges decide, the ballots when the crowd does. */}
+        {/* The scorecards are what gets sealed, which is why the seal closes
+            the judges rather than the schedule. */}
         <div className="mt-10 flex justify-end border-t border-rule pt-5">
           <SubRosaSeal />
         </div>
@@ -1270,13 +1166,6 @@ export function Wizard({
               onChoose={() => setVisibility(2)}
             />
           </Choices>
-
-          {visibilityConflictsWithVote && (
-            <p className="rounded-[0.75rem] bg-broken/10 px-4 py-3 text-[0.9375rem] leading-relaxed text-broken">
-              A community vote needs participants to see the projects. Choose
-              Public or Participants, or let the judges decide alone.
-            </p>
-          )}
 
           <Choices title="Sponsorship">
             <Option
@@ -1457,13 +1346,11 @@ export function Wizard({
             reading it; the count went out of date the first time the contract
             changed, and the reassurance was answering a question nobody at this
             point is still asking. */}
-        {(wrongNetwork !== null || collides || visibilityConflictsWithVote) && (
+        {(wrongNetwork !== null || collides) && (
           <p className="max-w-[32rem] text-[0.9375rem] leading-relaxed text-ink-soft">
             {wrongNetwork !== null
               ? "Your wallet is on another network, so nothing here can be signed until you switch it."
-              : collides
-                ? "Two of your tracks come down to the same name on chain. Capitals and spaces are not part of it, so \"Smart Contracts\" and \"smart contracts\" are one track. Give them different names."
-                : "Restricted projects cannot be used with a community vote, because participants would be asked to vote on work they cannot read."}
+              : "Two of your tracks come down to the same name on chain. Capitals and spaces are not part of it, so \"Smart Contracts\" and \"smart contracts\" are one track. Give them different names."}
           </p>
         )}
 
@@ -2129,7 +2016,6 @@ interface Kept {
   allowance: number;
   requires: SubmissionFields;
   openRegistration: boolean;
-  communityBps: number;
   /** A `ProjectVisibility` discriminant: public, participants or restricted. */
   visibility: 0 | 1 | 2;
   name: string;
@@ -2303,27 +2189,6 @@ function format(amount: bigint): string {
  * puts beside the field. "Offered" was written from the organizer's side and
  * described the same state in a word no team ever reads.
  */
-/**
- * The three ways a result can be decided, as somebody would name them.
- *
- * A mixed split is one choice rather than ninety nine, and the percentage
- * beside it is the detail. A slider from nought to a hundred would make the two
- * ends look like settings rather than like the two ordinary answers they are.
- */
-const VOTING: { label: string; bps: number; holds: (at: number) => boolean }[] = [
-  { label: "Judges only", bps: 0, holds: (at) => at === 0 },
-  {
-    label: "Judges and the crowd",
-    bps: 3_000,
-    holds: (at) => at > 0 && at < WEIGHT_TOTAL_BPS,
-  },
-  {
-    label: "The crowd only",
-    bps: WEIGHT_TOTAL_BPS,
-    holds: (at) => at === WEIGHT_TOTAL_BPS,
-  },
-];
-
 const RULES: { rule: FieldRule; label: string; chosen: string }[] = [
   { rule: "unasked", label: "Not asked", chosen: "bg-broken text-paper" },
   { rule: "optional", label: "Optional", chosen: "bg-signal text-signal-ink" },

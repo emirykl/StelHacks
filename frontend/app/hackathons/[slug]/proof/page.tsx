@@ -87,17 +87,22 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
             {rules !== null && (
               <>
                 <Line label="Document version" value={String(rules.version)} plain />
-                <Line
-                  label="Score split"
-                  value={`${rules.judgeBps / 100}% judges, ${rules.communityBps / 100}% community`}
-                  plain
-                />
+                {/* Only on the events locked while the crowd could still be given a
+                    share. On every other one the split is all judges, and a line
+                    saying so describes a vote nobody can hold. */}
                 {rules.communityBps > 0 && (
-                  <Line
-                    label="One ballot"
-                    value={`${rules.votePower} points across at most ${rules.maxChoices} projects`}
-                    plain
-                  />
+                  <>
+                    <Line
+                      label="Score split"
+                      value={`${rules.judgeBps / 100}% judges, ${rules.communityBps / 100}% community`}
+                      plain
+                    />
+                    <Line
+                      label="One ballot"
+                      value={`${rules.votePower} points across at most ${rules.maxChoices} projects`}
+                      plain
+                    />
+                  </>
                 )}
                 <Line label="Judges" value={String(rules.judges)} plain />
                 <Line label="Scorecards a project needs" value={String(rules.judgeQuorum)} plain />
@@ -171,16 +176,14 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
               value={roots.scores}
               waiting="The judging window has not closed yet."
             />
-            <Line
-              label="Ballot root"
-              said="The same for the community vote."
-              value={roots.ballots}
-              waiting={
-                rules !== null && rules.communityBps === 0
-                  ? "This hackathon is decided by its judges, so there is no community vote."
-                  : "The vote has not closed yet."
-              }
-            />
+            {rules !== null && rules.communityBps > 0 && (
+              <Line
+                label="Ballot root"
+                said="The same for the community vote."
+                value={roots.ballots}
+                waiting="The vote has not closed yet."
+              />
+            )}
           </Section>
 
           <Section title="The result">
