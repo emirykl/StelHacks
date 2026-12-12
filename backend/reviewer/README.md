@@ -16,6 +16,14 @@ not move money and never removes a project. It holds no Stellar key at all: the
 constitution is read by simulation, and the only writes are to the review tables
 and to the run it is carrying out.
 
+## Where it runs
+
+In production, `.github/workflows/reviewer.yml` drains the queue every five
+minutes with `--once` and exits, the same way the indexer sweeps. It takes
+`SPRINTOS_API_KEY` from the repository's Actions secrets and uses the token
+GitHub issues to every workflow run, so nobody has to mint a personal one.
+Locally, `npm run dev` from `backend/` starts it alongside the other services.
+
 ## The shape of a run
 
 A judge or an organizer asks for a run from the panel, which writes a row to
