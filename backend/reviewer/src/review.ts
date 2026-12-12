@@ -20,7 +20,7 @@ import type { Hackathon, Project } from "./prompt.js";
  *
  * In slices: each slice has its commits pinned, is reviewed by SprintOS a few
  * projects at a time, and is written before the next slice starts. The panel's
- * progress moves with every project, and a restart loses at most the slice in
+ * progress moves with every slice, and a restart loses at most the slice in
  * flight.
  */
 export async function carryOut(run: Run): Promise<void> {
