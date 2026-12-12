@@ -107,12 +107,78 @@ export function available(): boolean {
   return settings.sprintosApiKey.trim().length > 0;
 }
 
+/**
+ * The longest each free text field may be, as SprintOS's API enforces it.
+ *
+ * Measured against the live API rather than taken on trust: anything longer is
+ * refused with a 400 for the whole project. A hackathon description can run to
+ * twenty thousand characters, so sending it unclipped would fail every project
+ * of an event that set no tagline.
+ */
+export const LIMITS = { title: 200, outcome: 500, note: 2000 } as const;
+
+/** Cut to a length, marking the cut so a reader knows the text went on. */
+function clip(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+}
+
+/**
+ * Every link the team gave, each one a piece of evidence.
+ *
+ * A live site and a demo video show different things, the product running and
+ * the team walking through it, so both are sent rather than one in place of
+ * the other.
+ */
 function evidenceLinks(project: Project): Array<{ url: string; type: "repo" | "demo" }> {
   const links: Array<{ url: string; type: "repo" | "demo" }> = [];
   if (project.repositoryUrl) links.push({ url: project.repositoryUrl, type: "repo" });
-  if (project.liveUrl) links.push({ url: project.liveUrl, type: "demo" });
-  else if (project.demoVideoUrl) links.push({ url: project.demoVideoUrl, type: "demo" });
+  if (project.liveUrl && project.liveUrl !== project.repositoryUrl) links.push({ url: project.liveUrl, type: "demo" });
+  if (project.demoVideoUrl) links.push({ url: project.demoVideoUrl, type: "demo" });
   return links;
+}
+
+/**
+ * Everything the team wrote about their project, in the one field SprintOS
+ * reads prose from.
+ *
+ * It used to be the technical overview or, failing that, the description, so a
+ * team that filled in both lost the description, and every team lost its
+ * title, summary and deployed contract. Now each goes in, labelled, in the
+ * order a reviewer needs them: what the project is and where it is deployed
+ * first, because those are short and decisive; then the technical overview,
+ * which is the substance the rubric is read against; then the description
+ * with whatever room is left. The note is capped by the API, so the last part
+ * that does not fit is cut rather than the request refused.
+ */
+export function noteFor(project: Project): string | undefined {
+  const parts = [
+    project.title === null ? null : `Project: ${project.title}`,
+    project.summary === null ? null : `Summary: ${project.summary}`,
+    project.contractAddress === null ? null : `Deployed contract: ${project.contractAddress}`,
+    project.technicalOverview === null ? null : `Technical overview:\n${project.technicalOverview}`,
+    project.description === null ? null : `Description:\n${project.description}`,
+  ].filter((part): part is string => part !== null);
+
+  let note = "";
+
+  for (const part of parts) {
+    const joined = note.length === 0 ? part : `${note}\n\n${part}`;
+
+    if (joined.length <= LIMITS.note) {
+      note = joined;
+      continue;
+    }
+
+    /* Room for the label and a few words is worth taking; less than that is a
+       fragment that tells a reviewer nothing. */
+    const room = LIMITS.note - (note.length === 0 ? 0 : note.length + 2);
+
+    if (room >= 40) note = note.length === 0 ? clip(part, room) : `${note}\n\n${clip(part, room)}`;
+
+    break;
+  }
+
+  return note.length === 0 ? undefined : note;
 }
 
 /**
@@ -229,6 +295,13 @@ function asAnswer(report: SprintOSReport): Record<string, unknown> {
   };
 }
 
+/** What the hackathon is for, in the space SprintOS gives it: the tagline when there is one, else the description cut down. */
+function outcomeOf(hackathon: Hackathon): string | undefined {
+  const text = hackathon.tagline ?? hackathon.description;
+
+  return text === null ? undefined : clip(text, LIMITS.outcome);
+}
+
 /** Refusals worth waiting out rather than failing the project over. */
 function worthRetrying(status: number): boolean {
   return status === 429 || status === 409 || status >= 500;
@@ -254,11 +327,11 @@ async function reviewOne(request: Request): Promise<Outcome> {
   }
 
   const body = {
-    title: `${request.hackathon.name} — ${request.project.track}`,
-    outcome: request.hackathon.tagline ?? request.hackathon.description ?? undefined,
+    title: clip(`${request.hackathon.name} — ${request.project.track}`, LIMITS.title),
+    outcome: outcomeOf(request.hackathon),
     criteria: request.criteria.map((c) => ({ id: c.id, text: criterionText(c.id) })),
     evidence_links: links,
-    note: request.project.technicalOverview ?? request.project.description ?? undefined,
+    note: noteFor(request.project),
     kind: request.stage === "deep" ? "deep" : "standard",
   };
 
