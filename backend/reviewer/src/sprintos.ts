@@ -73,6 +73,15 @@ interface SprintOSReport {
   security?: SprintOSSecurity;
 }
 
+/**
+ * What the run and its rows record as having produced the reviews.
+ *
+ * The concrete model is added per review when SprintOS names it. A run is
+ * marked with the backend alone, because it is started before any answer has
+ * said which model SprintOS chose.
+ */
+export const BACKEND = "sprintos";
+
 const pending = new Map<string, Map<string, Outcome>>();
 
 /**
@@ -304,6 +313,16 @@ async function reviewOne(request: Request): Promise<Outcome> {
       if (!Array.isArray(report.criteria)) {
         return { status: "failed", why: "SprintOS's report carried no criteria" };
       }
+
+      /* Keyed by id further down, so a second entry for one criterion would
+         silently replace the first. Which of two scores was meant is not a
+         question this service can answer, so the report is refused. */
+      const ids = report.criteria.map((criterion) => criterion.id);
+      const repeated = ids.filter((id, at) => ids.indexOf(id) !== at);
+
+      if (repeated.length > 0) {
+        return { status: "failed", why: `SprintOS scored ${[...new Set(repeated)].join(", ")} more than once` };
+      }
     } catch (thrown) {
       return {
         status: "failed",
@@ -326,7 +345,7 @@ async function reviewOne(request: Request): Promise<Outcome> {
          criteria it could judge in its own order, so zipping the two arrays
          by index would hand one criterion another's weight. */
       totalScore: weightedTotal(checked.review.criteria, request.criteria),
-      model: report.model ? `sprintos:${report.model}` : "sprintos",
+      model: report.model ? `${BACKEND}:${report.model}` : BACKEND,
       inputHash,
     };
   }
@@ -363,6 +382,10 @@ export async function submit(
 
   let cursor = 0;
   let completed = 0;
+  /* Five workers finish in any order, and each count is a separate write. Sent
+     one after another, the counts land in the order they were reached, so the
+     panel's number never steps back because an earlier write arrived late. */
+  let reported: Promise<void> = Promise.resolve();
 
   async function worker(): Promise<void> {
     while (cursor < requests.length) {
@@ -386,16 +409,21 @@ export async function submit(
       results.set(mine.id, outcome);
       completed += 1;
 
-      try {
-        await onProgress?.(completed);
-      } catch {
-        /* Progress is a display. A database that will not take the count is
-           not a reason to abandon reviews already paid for. */
-      }
+      const reached = completed;
+
+      reported = reported.then(async () => {
+        try {
+          await onProgress?.(reached);
+        } catch {
+          /* Progress is a display. A database that will not take the count is
+             not a reason to abandon reviews already paid for. */
+        }
+      });
     }
   }
 
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, requests.length) }, worker));
+  await reported;
 
   pending.set(batchId, results);
   return batchId;

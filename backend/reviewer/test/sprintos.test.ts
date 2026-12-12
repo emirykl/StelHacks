@@ -175,6 +175,16 @@ describe("what is allowed into the ranking", () => {
     expect(outcome.status).toBe("failed");
     if (outcome.status === "failed") expect(outcome.why).toContain("invented");
   });
+
+  /** Keyed by id, a second entry would silently overwrite the first, and nobody could say which score was meant. */
+  it("refuses a report that scores one criterion twice", async () => {
+    const outcome = await reviewFor(
+      reportOf([criterion("technical", 20), criterion("stellar_use", 40), criterion("technical", 90)]),
+    );
+
+    expect(outcome.status).toBe("failed");
+    if (outcome.status === "failed") expect(outcome.why).toContain("technical");
+  });
 });
 
 describe("what the record says produced the review", () => {
@@ -400,6 +410,21 @@ describe("what a judge watching the run is told", () => {
     });
 
     expect(seen).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  /** Each count is its own database write; one that lands late would move the panel's number backwards. */
+  it("records the counts in the order they were reached, even when a write is slow", async () => {
+    answerWith(reportOf([criterion("technical", 80), criterion("stellar_use", 40)]));
+
+    const recorded: number[] = [];
+
+    await submit([1, 2, 3, 4, 5].map((team) => requestFor(team)), async (completed) => {
+      /* The first write is the slowest, so without ordering it would land last. */
+      await new Promise((resolve) => setTimeout(resolve, completed === 1 ? 30 : 0));
+      recorded.push(completed);
+    });
+
+    expect(recorded).toEqual([1, 2, 3, 4, 5]);
   });
 
   it("finishes the reviews even when recording the progress throws", async () => {

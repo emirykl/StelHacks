@@ -28,7 +28,6 @@ export interface Project {
   contractAddress: string | null;
 }
 
-/** What was read from the repository, or why nothing was. */
 /** A criterion id as a person reads it: `stellar_use` is "Stellar use". */
 export function titleOf(id: string): string {
   const spaced = id.replace(/_/g, " ");
