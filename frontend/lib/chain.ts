@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { cachedPhaseOf, cachedRulesFor } from "./cached-chain";
 import { runningOf } from "./running";
 import { CONSTITUTION_VERSION, type Rules } from "./rules";
+import { topTopics } from "./topics";
 import { asCriterionWords, criteriaDigest, type CriterionWords } from "./criteria";
 import { toHex } from "./hex";
 
@@ -251,7 +252,14 @@ export async function listHackathons(filter: Filter = {}): Promise<HackathonSumm
         being an event this build cannot fully read, quote a fee for, or settle
         one.
       */
-      if (document !== null && document.version < CONSTITUTION_VERSION) {
+      /* Except for their own organizer. An event on old code is still theirs to
+         run to the end, approvals and settlement included, and the panel is
+         the one way back into it. */
+      if (
+        document !== null &&
+        document.version < CONSTITUTION_VERSION &&
+        filter.organizer === undefined
+      ) {
         return;
       }
 
@@ -415,19 +423,19 @@ export async function tagsInUse(): Promise<string[]> {
      twice with the hackathons using it split between the two chips. The
      lowercase form is what goes in the URL; the filter row capitalises it for
      display and the match ignores case at both ends. */
-  const seen = new Set<string>();
+  const used = new Map<string, number>();
 
   for (const [index, row] of tagged.entries()) {
     if (!shown[index]) {
       continue;
     }
 
-    for (const tag of (row.tags as string[] | null) ?? []) {
-      seen.add(tag.toLowerCase());
+    for (const tag of new Set(((row.tags as string[] | null) ?? []).map((one) => one.toLowerCase()))) {
+      used.set(tag, (used.get(tag) ?? 0) + 1);
     }
   }
 
-  return [...seen].sort();
+  return topTopics(used);
 }
 
 /**

@@ -120,7 +120,12 @@ export function Filters({
             All topics
           </Chip>
 
-          {tags.map((tag) => (
+          {/* A topic reached by a link keeps its chip even when it is not
+              among the most used, so the one in force can be seen and cleared. */}
+          {(applied.tag !== undefined && applied.tag !== "" && !tags.includes(applied.tag)
+            ? [...tags, applied.tag]
+            : tags
+          ).map((tag) => (
             <Chip key={tag} href={linkTo({ ...applied, tag })} chosen={applied.tag === tag}>
               {titled(tag)}
             </Chip>

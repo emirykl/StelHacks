@@ -104,24 +104,38 @@ export function Mine({
       {children}
 
       {drafts.length > 0 && (
-        <ul className="border-t border-rule">
-          {drafts.map((entry) => (
-            <li key={entry.contractId}>
-              <Link
-                href={`/manage/${entry.contractId}`}
-                className="flex items-center gap-4 border-b border-rule py-4 transition-colors duration-150 ease-settle hover:bg-paper-sunk"
-              >
-                <span aria-hidden className="size-9 shrink-0 rounded-[0.35rem] bg-paper-sunk ring-1 ring-rule" />
+        <section>
+          <h2 className="label text-ink-faint">Not described yet</h2>
 
-                <span className="min-w-0 flex-1 truncate tabular text-[0.9375rem] text-ink-soft">
-                  {entry.name ?? entry.contractId}
-                </span>
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {drafts.map((entry) => (
+              <li key={entry.contractId}>
+                <Link
+                  href={`/manage/${entry.contractId}`}
+                  className="flex items-center gap-4 rounded-[1.25rem] bg-paper p-4 ring-1 ring-rule transition-shadow duration-150 ease-settle hover:ring-rule-strong"
+                >
+                  {entry.logoUrl === null ? (
+                    <span aria-hidden className="size-12 shrink-0 rounded-[0.75rem] bg-paper-sunk ring-1 ring-rule" />
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={entry.logoUrl}
+                      alt=""
+                      className="size-12 shrink-0 rounded-[0.75rem] object-cover ring-1 ring-rule"
+                    />
+                  )}
 
-                <span className="label shrink-0 text-ink-faint">{phaseName(entry.phase)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[1rem] font-semibold text-ink">
+                      {entry.name ?? "Untitled hackathon"}
+                    </span>
+                    <span className="label mt-1 block text-ink-faint">{phaseName(entry.phase)}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );
