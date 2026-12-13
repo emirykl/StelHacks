@@ -638,6 +638,31 @@ contract refuses a card that claims to be a judge's.
 
 ---
 
+## 29. A judge's winners must agree with their own scores
+
+**Decision.** The AI review ends in a winners step: per track, as many projects
+as the prize table pays, in the AI's order and with the AI's marks, both
+editable. "Select winners" stays disabled while any project placed higher has
+a lower total, and while any mark is outside its criterion's weight. Selecting
+signs nothing; it opens those scoresheets filled in, and each card is still
+sealed by the judge's wallet.
+
+**Why.** The contract ranks by score and nothing else. An order the scores
+contradict (99 above 100) would be quietly overruled at the reveal, and by
+then the card is sealed and cannot be replaced. Checking before signing is the
+only point where the judge can still fix it. A tie is allowed either way,
+because the frozen tie break chain settles it.
+
+**Around it.** A judge named in a hackathon's rules gets a badge on their
+profile, linked to the event, read from `hackathon_state.judges` through their
+proven wallets. During judging the hackathon page offers them a glowing "Go
+judging" button instead of what everybody else sees. Judges with unscored
+projects on their tracks are reminded an hour, half an hour and five minutes
+before judging closes, by the collection service's rounds; each heading is
+sent once per person, and a late round sends only the closest reminder.
+
+---
+
 ## Still open
 
 - Team structure: maximum size, who sets the in team prize shares, whether one

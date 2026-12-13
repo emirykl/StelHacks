@@ -66,6 +66,8 @@ export function fits(choices: readonly VoteChoice[], rules: BallotRules): boolea
 export interface AiRules {
   aiStandsIn: boolean;
   rubrics: Map<string, string[]>;
+  /** Every judge and the tracks they score, for the closing reminders. */
+  judges: { judge: string; tracks: string[] }[];
 }
 
 const aiKnown = new Map<string, AiRules>();
@@ -91,6 +93,10 @@ export async function aiRules(contract: string): Promise<AiRules> {
         track.criteria.map((criterion) => String(criterion.id)),
       ]),
     ),
+    judges: constitution.judges.map((one) => ({
+      judge: String(one.judge),
+      tracks: one.tracks.map(String),
+    })),
   };
 
   aiKnown.set(contract, rules);

@@ -22,6 +22,8 @@ import type { Entry } from "../../../lib/submissions";
 import { titleOf } from "../../../lib/words";
 import { Failure } from "../../components/toast";
 import { SprintOsShortlist } from "./sprintos-shortlist";
+import { Winners, type Picked } from "./winners";
+import type { Tier } from "../../../lib/rules";
 
 /**
  * The AI review, as one of the two ways a judge can work through the entries.
@@ -43,15 +45,21 @@ export function AiReviewPanel({
   entries,
   cards,
   rubric,
+  tiers,
   onScore,
+  onSelect,
 }: {
   contractId: string;
   phase: number | null;
   entries: Entry[];
   cards: Record<number, Card>;
   rubric: Rubric[];
+  /** The frozen prize table, which says how many winners each track has. */
+  tiers: Tier[];
   /** Hands a set of projects to the manual scoresheets. */
   onScore: (teams: Set<number>) => void;
+  /** Hands the chosen winners to their scoresheets, filled in. */
+  onSelect: (picked: Picked) => void;
 }) {
   const [panel, setPanel] = useState<AiPanel | null>(null);
   const [asking, setAsking] = useState(false);
@@ -255,6 +263,17 @@ export function AiReviewPanel({
           onDeep={(teams) => setDeepAsked({ teams })}
           onQuick={() => void start("quick", null)}
           onScore={onScore}
+        />
+      )}
+
+      {open && (
+        <Winners
+          reviews={panel.reviews}
+          tiers={tiers}
+          rubric={rubric}
+          cards={cards}
+          trackOf={trackOf}
+          onSelect={onSelect}
         />
       )}
 
@@ -481,12 +500,14 @@ function Results({
   onQuick: () => void;
   onScore: (teams: Set<number>) => void;
 }) {
-  const [typed, setTyped] = useState(shortlistSize === null ? "" : String(shortlistSize));
+  /* Ten until the judge says otherwise: enough to compare, few enough that a
+     deep read of all of them is affordable. */
+  const [typed, setTyped] = useState(shortlistSize === null ? "10" : String(shortlistSize));
   const [order, setOrder] = useState<Order>("total");
   const [picked, setPicked] = useState<Set<number>>(new Set());
 
   useEffect(() => {
-    setTyped(shortlistSize === null ? "" : String(shortlistSize));
+    setTyped(shortlistSize === null ? "10" : String(shortlistSize));
   }, [shortlistSize]);
 
   const shortlist = useMemo(() => shortlistOf(reviews, shortlistSize), [reviews, shortlistSize]);
@@ -548,7 +569,7 @@ function Results({
               value={typed}
               onChange={(event) => setTyped(event.target.value.replace(/[^0-9]/g, "").slice(0, 4))}
               inputMode="numeric"
-              placeholder="20"
+              placeholder="10"
               aria-label="How many projects pass the first stage"
               className="tabular h-11 w-24 rounded-[0.625rem] bg-paper-sunk px-3 text-right text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
             />

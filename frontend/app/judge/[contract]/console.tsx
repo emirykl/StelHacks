@@ -12,6 +12,8 @@ import { phaseName } from "../../../lib/phase";
 import { rulesFor, type Rules } from "../../../lib/rules";
 import { rubricOf, type Rubric } from "../../../lib/rubric";
 import { asCriterionWords, type CriterionWords } from "../../../lib/criteria";
+import { SprintOsFox } from "../../components/sprintos-fox";
+import type { Picked } from "./winners";
 import { titleOf } from "../../../lib/words";
 import type { Card } from "../../../lib/project";
 import {
@@ -68,6 +70,8 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
   const [mode, setMode] = useState<"manual" | "ai">("manual");
   /* The projects the AI review sent here to be scored, or every one. */
   const [focus, setFocus] = useState<Set<number> | null>(null);
+  /* Marks the winners step chose, waiting in the scoresheets to be signed. */
+  const [prefill, setPrefill] = useState<Picked>({});
 
   const load = useCallback(async () => {
     const [found, tracks, at, frozen, drawn] = await Promise.all([
@@ -227,6 +231,7 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
                 contractId={contractId}
                 revealAt={rules?.schedule.judgingCloses ?? null}
                 held={held[entry.team]}
+                prefill={prefill[entry.team]}
                 busy={busy === entry.team}
                 onBusy={(going) => setBusy(going ? entry.team : null)}
                 onHeld={(next) => setHeld({ ...held, [entry.team]: next })}
@@ -260,8 +265,15 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
           entries={entries}
           cards={cards}
           rubric={rubric}
+          tiers={rules?.tiers ?? []}
           onScore={(teams) => {
             setFocus(teams);
+            setMode("manual");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+          onSelect={(picked) => {
+            setPrefill(picked);
+            setFocus(new Set(Object.keys(picked).map(Number)));
             setMode("manual");
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
@@ -333,6 +345,15 @@ function Ways({
             <span className="mt-2 block text-[0.9375rem] leading-relaxed text-ink-soft">
               {way.body}
             </span>
+
+            {/* Credited where the work is chosen. The review is SprintOS's, and a
+                judge deciding whether to lean on it should know whose it is. */}
+            {way.key === "ai" && (
+              <span className="label mt-4 flex items-center gap-2 text-[0.75rem] text-ink-faint">
+                <SprintOsFox size={16} />
+                Powered by SprintOS
+              </span>
+            )}
           </button>
         );
       })}
@@ -452,6 +473,7 @@ function Scoresheet({
   contractId,
   revealAt,
   held,
+  prefill,
   busy,
   onBusy,
   onHeld,
@@ -468,12 +490,22 @@ function Scoresheet({
   contractId: string;
   revealAt: number | null;
   held: SealedCard | undefined;
+  /** Marks chosen at the winners step, to be checked and signed here. */
+  prefill: Record<string, number> | undefined;
   busy: boolean;
   onBusy: (going: boolean) => void;
   onHeld: (next: SealedCard) => void;
   onRefused: (why: string | null) => void;
 }) {
   const [scores, setScores] = useState<Record<string, string>>({});
+
+  /* Filled from the winners step when the judge selected this project there.
+     Still only a form: nothing is sealed until they press the button below. */
+  useEffect(() => {
+    if (prefill !== undefined && held === undefined) {
+      setScores(Object.fromEntries(Object.entries(prefill).map(([id, mark]) => [id, String(mark)])));
+    }
+  }, [prefill, held]);
 
   const filled =
     criteria.length > 0 &&

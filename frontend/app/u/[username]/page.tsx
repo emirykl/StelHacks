@@ -8,6 +8,7 @@ import { currentUser } from "../../../lib/supabase/server";
 import { nameOf, profileNamed, type Profile } from "../../../lib/profile";
 import { flagOf, placeOf } from "../../../lib/countries";
 import { recordOf, type Entered, type Placing } from "../../../lib/record";
+import { judgeBadgesOf, type JudgeBadge } from "../../../lib/judge-badges";
 import { codeOf } from "../../../lib/money";
 import { amountOf } from "../../../lib/prizes";
 import { titleOf } from "../../../lib/words";
@@ -57,7 +58,7 @@ export default async function PublicProfile({
   const me = await currentUser();
   const mine = me !== null && me.id === profile.id;
 
-  const record = await recordOf(profile.id);
+  const [record, badges] = await Promise.all([recordOf(profile.id), judgeBadgesOf(profile.id)]);
 
   /* Joined and organized are two different records and read as two lists. A
      link rather than a client toggle, so either one can be sent to somebody.
@@ -117,6 +118,8 @@ export default async function PublicProfile({
                 )}
 
                 <Elsewhere profile={profile} />
+
+                <Badges badges={badges} />
               </div>
             </div>
 
@@ -227,6 +230,43 @@ export default async function PublicProfile({
  * One hackathon somebody entered, as a small card: the banner, the logo over
  * its edge, the name, and when it ran.
  */
+/**
+ * The hackathons this person was named to judge, one badge each.
+ *
+ * Earned rather than chosen: the organizer named the wallet in rules frozen
+ * before anybody entered, so the badge is the chain's record, not a line
+ * somebody typed into their bio.
+ */
+function Badges({ badges }: { badges: JudgeBadge[] }) {
+  if (badges.length === 0) {
+    return null;
+  }
+
+  return (
+    <ul className="mt-5 flex flex-wrap gap-2">
+      {badges.map((badge) => (
+        <li key={badge.contractId}>
+          <Link
+            href={`/hackathons/${badge.slug}`}
+            className="inline-flex items-center gap-2 rounded-full bg-signal/15 px-3.5 py-1.5 text-[0.875rem] font-semibold text-signal-deep ring-1 ring-inset ring-signal/40 transition-colors duration-150 ease-settle hover:bg-signal/25 dark:text-signal"
+          >
+            <Gavel />
+            {badge.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Gavel() {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.6">
+      <path d="M9.5 2.5l4 4M7.5 4.5l4 4M8.5 3.5l-4 4 2 2 4-4M5.5 9.5L2 13" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function EnteredCard({ entry }: { entry: Entered }) {
   return (
     <Link

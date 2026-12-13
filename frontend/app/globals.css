@@ -347,6 +347,30 @@
     animation: rise 0.45s var(--ease-settle) forwards;
   }
 
+  /*
+    A button breathing, for the one reader the result is waiting on.
+
+    Only the judge's "Go judging" uses it, and only while judging is open. A
+    page full of pulsing controls trains people to ignore all of them; one,
+    shown to the one person who has to act, is the difference between a judge
+    noticing their turn and a judge finding out at the deadline. Reduced motion
+    leaves the ring and drops the pulse.
+  */
+  @keyframes glow {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-signal) 55%, transparent);
+    }
+    50% {
+      box-shadow: 0 0 0 0.5rem color-mix(in oklab, var(--color-signal) 0%, transparent),
+        0 0 1.5rem 0.25rem color-mix(in oklab, var(--color-signal) 45%, transparent);
+    }
+  }
+
+  .glow {
+    animation: glow 2.2s ease-in-out infinite;
+  }
+
   /* The grain that makes a flat surface read as printed. Kept separate from
      the halftone so a surface can carry one without the other. */
   .grain {

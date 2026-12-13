@@ -408,3 +408,53 @@ export async function ensureReviewRun(contract: string): Promise<void> {
 
   await db.from("ai_review_runs").insert({ contract_id: contract, stage: "quick" });
 }
+
+/** The projects still in the running and who has handed in a card for which. */
+export async function judgingProgress(contract: string): Promise<{
+  projects: { team: number; track: string }[];
+  cards: { judge: string; team: number }[];
+}> {
+  const [projects, cards] = await Promise.all([
+    db.from("submissions").select("team_id, track").eq("contract_id", contract).eq("status", 0),
+    db.from("scorecards").select("team_id, judge").eq("contract_id", contract),
+  ]);
+
+  if (projects.error !== null || cards.error !== null) {
+    throw new Error(`could not read judging progress: ${(projects.error ?? cards.error)!.message}`);
+  }
+
+  return {
+    projects: projects.data.map((row) => ({ team: Number(row.team_id), track: String(row.track) })),
+    cards: cards.data.map((row) => ({ judge: String(row.judge), team: Number(row.team_id) })),
+  };
+}
+
+/**
+ * One reminder to the people behind these judge wallets.
+ *
+ * The database sends each heading once per person and hackathon, so a round
+ * that runs twice inside the same stretch does not remind anybody twice. A
+ * database that does not have the function yet is not a reason to stop the
+ * round: the roots matter more than the nudge.
+ */
+export async function remindJudges(
+  addresses: readonly string[],
+  heading: string,
+  detail: string,
+  link: string,
+): Promise<void> {
+  if (addresses.length === 0) {
+    return;
+  }
+
+  const { error } = await db.rpc("remind_judges", {
+    addrs: [...addresses],
+    heading,
+    detail,
+    link,
+  });
+
+  if (error !== null && !/remind_judges|function/i.test(error.message)) {
+    throw new Error(`could not remind the judges: ${error.message}`);
+  }
+}

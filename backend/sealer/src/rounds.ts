@@ -4,6 +4,7 @@ import { aiScorecardLeaf, ballotLeaf, scorecardLeaf, spec } from "@stelhacks/sdk
 import { cardsFrom, timeToSeal } from "./ai.js";
 import { core, sealer } from "./core.js";
 import { aiRules } from "./rules.js";
+import { judgesBehind, reminderDue, reminderText } from "./reminders.js";
 import { proofFor, seal } from "./seal.js";
 import {
   everyHackathon,
@@ -11,6 +12,8 @@ import {
   heldBallots,
   heldScorecards,
   ensureReviewRun,
+  judgingProgress,
+  remindJudges,
   keepAiCards,
   leaves,
   reviewedCriteria,
@@ -192,6 +195,12 @@ async function work(
     if (rules.aiStandsIn) {
       await ensureReviewRun(contract);
     }
+
+    /* A reminder that cannot be sent is reported, never allowed to stand in
+       front of the roots: those are what the deadline cannot wait for. */
+    await remind(client, contract, rules.judges).catch((thrown: unknown) => {
+      said.push(`${contract}: the reminders ${thrown instanceof Error ? thrown.message : String(thrown)}`);
+    });
 
     const aiSealed = rules.aiStandsIn ? await sealAi(client, contract, rules.rubrics, said) : false;
 
@@ -407,6 +416,43 @@ async function sealAi(
   said.push(...report(contract, "the AI root", failed));
 
   return failed === null && (await client.ai_root()).result.isOk();
+}
+
+/**
+ * The closing reminders, to judges with projects still unscored.
+ *
+ * Grouped by how many each judge has left, because the count is in the text
+ * and the database sends one text to a list of wallets.
+ */
+async function remind(
+  client: ReturnType<typeof core>,
+  contract: string,
+  judges: { judge: string; tracks: string[] }[],
+): Promise<void> {
+  const state = (await client.state()).result;
+
+  if (!state.isOk()) {
+    return;
+  }
+
+  const mark = reminderDue(Math.floor(Date.now() / 1000), Number(state.unwrap().schedule.judging_closes_at));
+
+  if (mark === null) {
+    return;
+  }
+
+  const { projects, cards } = await judgingProgress(contract);
+  const byCount = new Map<number, string[]>();
+
+  for (const { judge, left } of judgesBehind(judges, projects, cards)) {
+    byCount.set(left, [...(byCount.get(left) ?? []), judge]);
+  }
+
+  for (const [left, wallets] of byCount) {
+    const { heading, detail } = reminderText(mark, left);
+
+    await remindJudges(wallets, heading, detail, `/judge/${contract}`);
+  }
 }
 
 function report(contract: string, what: string, failed: string | null): string[] {

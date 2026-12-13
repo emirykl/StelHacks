@@ -34,9 +34,12 @@ export function Scoring({
     return <>{children}</>;
   }
 
+  /* Glowing, because during judging this is the one control on the page the
+     result waits on, and it is only ever drawn for the person who has to
+     press it. */
   return (
-    <ButtonLink href={`/judge/${contractId}`} className="shrink-0">
-      Score the projects
+    <ButtonLink href={`/judge/${contractId}`} className="glow shrink-0">
+      Go judging
     </ButtonLink>
   );
 }
