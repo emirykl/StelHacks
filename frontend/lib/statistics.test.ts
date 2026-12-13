@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarize, readPages, organizerScope, type AnalyticsRows } from "./statistics";
+import { summarize, readPages, organizerScope, spacedLabels, type AnalyticsRows } from "./statistics";
 
 const rows: AnalyticsRows = {
   hackathons: [{ contract_id: "old", name: "Old", slug: "old" }, { contract_id: "new", name: "New", slug: "new" }, { contract_id: "draft", name: "Draft", slug: "draft" }],
@@ -113,5 +113,20 @@ describe("public statistics", () => {
   });
   it("rejects failed pages rather than displaying partial counts", async () => {
     await expect(readPages(async () => ({ data: null, error: { message: "offline" } }))).rejects.toThrow("offline");
+  });
+});
+
+describe("the dates under the timeline", () => {
+  /* Nov 28 and Dec 2 on an axis starting in October were drawn over each other. */
+  it("drop a label that would sit on top of another", () => {
+    expect(spacedLabels([48, 560, 592], 80)).toEqual([0, 2]);
+  });
+
+  it("keep first, middle and last when there is room", () => {
+    expect(spacedLabels([48, 320, 592], 80)).toEqual([0, 1, 2]);
+  });
+
+  it("always keep the latest date", () => {
+    expect(spacedLabels([590, 592], 80)).toEqual([1]);
   });
 });

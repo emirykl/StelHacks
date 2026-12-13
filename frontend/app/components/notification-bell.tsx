@@ -53,11 +53,13 @@ export function NotificationBell({ userId }: { userId: string }) {
       return;
     }
 
-    const { data } = await db
-      .from("notifications")
-      .select(COLUMNS)
-      .order("created_at", { ascending: false })
-      .limit(SHOWN);
+    const query = () =>
+      db.from("notifications").select(COLUMNS).order("created_at", { ascending: false }).limit(SHOWN);
+
+    /* Cleared notes stay out of the list. A database without the column yet
+       still gets a bell, just one that cannot be cleared. */
+    const cleared = await query().is("dismissed_at", null);
+    const { data } = cleared.error === null ? cleared : await query();
 
     if (data !== null) {
       setNotes(data as Note[]);
@@ -153,6 +155,32 @@ export function NotificationBell({ userId }: { userId: string }) {
 
   const unreadIds = notes.filter((note) => note.read_at === null).map((note) => note.id);
 
+  async function clearAll() {
+    const db = browserClient();
+    const ids = notes.map((note) => note.id);
+
+    if (db === null || ids.length === 0) {
+      return;
+    }
+
+    const kept = notes;
+    const now = new Date().toISOString();
+
+    setNotes([]);
+
+    const { error } = await db
+      .from("notifications")
+      .update({ dismissed_at: now, read_at: now })
+      .in("id", ids);
+
+    /* Put them back rather than pretend: a list that empties and refills on
+       the next visit reads as a bug. */
+    if (error !== null) {
+      setNotes(kept);
+      toast("The notifications could not be cleared.");
+    }
+  }
+
   return (
     <div ref={holder} className="relative">
       <Press>
@@ -188,6 +216,15 @@ export function NotificationBell({ userId }: { userId: string }) {
           <div className="flex items-center justify-between border-b border-rule px-4 py-3">
             <p className="text-[1rem] font-semibold text-ink">Notifications</p>
 
+            {notes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void clearAll()}
+                className="label rounded-full px-2.5 py-1 text-ink-soft transition-colors duration-150 ease-settle hover:bg-paper-sunk hover:text-ink"
+              >
+                Clear all
+              </button>
+            )}
           </div>
 
           {notes.length === 0 ? (

@@ -1093,6 +1093,21 @@ export function Wizard({
           </span>
         </label>
 
+        {/* Said while the box is unticked, not discovered at the end. Without
+            a stand in, a project ranks only on the cards judges actually
+            sign, and the contract has no other way to place it. */}
+        {!aiStandsIn && (
+          <p
+            role="alert"
+            className="mt-4 max-w-[42rem] rounded-[0.75rem] bg-broken/5 px-4 py-3 text-[0.9375rem] leading-relaxed text-ink ring-1 ring-inset ring-broken/40"
+          >
+            <span className="font-semibold">Without the AI, only your judges can rank projects.</span>{" "}
+            A project that does not get enough judge scores by the end of judging
+            is left out of the ranking. If no judge scores at all, the hackathon
+            ends with no winners and no prize is awarded.
+          </p>
+        )}
+
         {/* The scorecards are what gets sealed, which is why the seal closes
             the judges rather than the schedule. */}
         <div className="mt-10 flex justify-end border-t border-rule pt-5">

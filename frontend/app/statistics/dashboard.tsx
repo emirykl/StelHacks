@@ -6,7 +6,7 @@ import { useState, useTransition, type ReactNode } from "react";
 import { countryName, flagOf } from "../../lib/countries";
 import { units } from "../../lib/money";
 import { TokenMark } from "../components/token";
-import { ORGANIZER_SCOPE, organizerScope, type Statistics } from "../../lib/statistics";
+import { ORGANIZER_SCOPE, organizerScope, spacedLabels, type Statistics } from "../../lib/statistics";
 import { useWallet } from "../components/wallet-context";
 import styles from "./statistics.module.css";
 
@@ -15,7 +15,7 @@ const date = (value: string) => new Date(value).toLocaleDateString("en-US", {
   month: "short", day: "numeric", timeZone: "UTC",
 });
 
-export function Dashboard({ data }: { data: Statistics }) {
+export function Dashboard({ data, organizer }: { data: Statistics; organizer: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   /* One hackathon chosen: only what belongs to that event. A count of
@@ -28,7 +28,7 @@ export function Dashboard({ data }: { data: Statistics }) {
      chain recorded as running something. */
   const { wallet } = useWallet();
   const address = wallet?.address ?? null;
-  const mine = address === null ? [] : data.events.filter((event) => event.organizer === address);
+  const mine = address === null || !organizer ? [] : data.events.filter((event) => event.organizer === address);
   const others = data.events.filter((event) => !mine.includes(event));
   const tabs: [string, string][] = [["current", "Current"], ["all", "All hackathons"], ["past", "Past"]];
   if (mine.length) tabs.push([organizerScope(address!), "My hackathons"]);
@@ -51,14 +51,17 @@ export function Dashboard({ data }: { data: Statistics }) {
           <label className={styles.selectLabel}>
             <span className="sr-only">Choose a hackathon</span>
             <select
-              value={single ? data.scope : ""}
+              value={single ? data.scope : mineScope && address !== null ? organizerScope(address) : ""}
               onChange={(event) => {
                 if (event.target.value) startTransition(() => router.push(`/statistics?event=${encodeURIComponent(event.target.value)}`));
               }}
             >
               <option value="" disabled>Select hackathon</option>
               {mine.length ? <>
-                <optgroup label="My hackathons">{mine.map(eventOption)}</optgroup>
+                <optgroup label="My hackathons">
+                  <option value={organizerScope(address!)}>All my hackathons</option>
+                  {mine.map(eventOption)}
+                </optgroup>
                 {others.length > 0 && <optgroup label="Other hackathons">{others.map(eventOption)}</optgroup>}
               </> : data.events.map(eventOption)}
             </select>
@@ -182,7 +185,7 @@ function Timeline({ points, missingDates }: { points: Statistics["timeline"]; mi
             aria-label={`${point.date}: ${point.total} registrations`}
           ><title>{`${point.date}: ${number(point.total)} total, ${number(point.count)} new`}</title></circle>
         ))}
-        {[...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])].map((i) => (
+        {spacedLabels(points.map((_, i) => x(i)), 80).map((i) => (
           <text key={points[i].date} x={x(i)} y="294" textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} className={styles.axis}>
             {date(points[i].date)}
           </text>

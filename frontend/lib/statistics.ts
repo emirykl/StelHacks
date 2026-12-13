@@ -161,3 +161,28 @@ export async function readPages<T>(read: (from: number, to: number) => PromiseLi
     if (data.length < size) return rows;
   }
 }
+
+/**
+ * Which date labels fit under the timeline without touching.
+ *
+ * The points sit where their dates fall, not evenly, so two dates days apart
+ * on a months long axis land on top of each other ("Nov 28" over "Dec 2").
+ * The last date is always kept, because it is the one somebody reads; then the
+ * first, then the middle, each only if it clears every label already kept.
+ */
+export function spacedLabels(xs: readonly number[], minGap: number): number[] {
+  if (xs.length === 0) {
+    return [];
+  }
+
+  const last = xs.length - 1;
+  const kept: number[] = [last];
+
+  for (const candidate of [0, Math.floor(last / 2)]) {
+    if (!kept.includes(candidate) && kept.every((one) => Math.abs(xs[one]! - xs[candidate]!) >= minGap)) {
+      kept.push(candidate);
+    }
+  }
+
+  return kept.sort((a, b) => a - b);
+}
