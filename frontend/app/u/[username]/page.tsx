@@ -9,6 +9,7 @@ import { nameOf, profileNamed, type Profile } from "../../../lib/profile";
 import { flagOf, placeOf } from "../../../lib/countries";
 import { recordOf, type Entered, type Placing } from "../../../lib/record";
 import { judgeBadgesOf, type JudgeBadge } from "../../../lib/judge-badges";
+import { HackathonTabs } from "./hackathon-tabs";
 import { codeOf } from "../../../lib/money";
 import { amountOf } from "../../../lib/prizes";
 import { titleOf } from "../../../lib/words";
@@ -60,14 +61,14 @@ export default async function PublicProfile({
 
   const [record, badges] = await Promise.all([recordOf(profile.id), judgeBadgesOf(profile.id)]);
 
-  /* Joined and organized are two different records and read as two lists. A
-     link rather than a client toggle, so either one can be sent to somebody.
-     When only one of them has anything in it, that is the one shown first. */
+  /* Joined and organized are two different records and read as two lists.
+     Which one opens first follows the address, so either can be sent to
+     somebody; switching after that happens in place. When only one of them
+     has anything in it, that is the one shown first. */
   const show: "joined" | "organized" =
     asked === "organized" || (asked !== "joined" && record.entered.length === 0 && record.created.length > 0)
       ? "organized"
       : "joined";
-  const listed = show === "joined" ? record.entered : record.created;
 
   const name = nameOf(profile, null);
   const place = placeOf(profile.country, profile.city);
@@ -137,70 +138,12 @@ export default async function PublicProfile({
       <Measure wide className="py-14">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
           <section>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <h2 className="text-[1.375rem]">Hackathons</h2>
-
-              <nav
-                aria-label="Which hackathons"
-                className="inline-flex rounded-full bg-paper-sunk p-1 ring-1 ring-inset ring-rule"
-              >
-                {(
-                  [
-                    ["joined", "Joined", record.entered.length],
-                    ["organized", "Organized", record.created.length],
-                  ] as const
-                ).map(([key, label, count]) => (
-                  <Link
-                    key={key}
-                    href={`/u/${profile.username}?show=${key}`}
-                    scroll={false}
-                    aria-current={show === key ? "page" : undefined}
-                    className={`inline-flex h-9 items-center gap-2 rounded-full px-4 text-[0.9375rem] font-semibold transition-colors duration-150 ease-settle ${
-                      show === key ? "bg-paper text-ink shadow-[0_1px_3px_rgb(0_0_0/0.08)] ring-1 ring-rule" : "text-ink-soft hover:text-ink"
-                    }`}
-                  >
-                    {label}
-                    <span className="tabular text-[0.8125rem] text-ink-faint">{count}</span>
-                  </Link>
-                ))}
-              </nav>
-            </div>
-
-            {listed.length === 0 ? (
-              <p className="mt-5 text-[0.9375rem] leading-relaxed text-ink-soft">
-                {show === "organized" ? (
-                  mine ? (
-                    <>
-                      You have not organized a hackathon yet.{" "}
-                      <Link href="/organize" className="text-ink underline underline-offset-4">
-                        Run a hackathon
-                      </Link>
-                      .
-                    </>
-                  ) : (
-                    "No hackathons organized yet."
-                  )
-                ) : mine ? (
-                  <>
-                    You have not entered a hackathon yet.{" "}
-                    <Link href="/hackathons" className="text-ink underline underline-offset-4">
-                      Browse hackathons
-                    </Link>
-                    .
-                  </>
-                ) : (
-                  "No hackathons yet."
-                )}
-              </p>
-            ) : (
-              <ul className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {listed.map((entry) => (
-                  <li key={entry.contractId}>
-                    <EnteredCard entry={entry} />
-                  </li>
-                ))}
-              </ul>
-            )}
+            <HackathonTabs
+              initial={show}
+              counts={{ joined: record.entered.length, organized: record.created.length }}
+              joined={<HackathonList entries={record.entered} which="joined" mine={mine} />}
+              organized={<HackathonList entries={record.created} which="organized" mine={mine} />}
+            />
           </section>
 
           <aside className="rounded-[1.25rem] bg-paper ring-1 ring-rule lg:sticky lg:top-24">
@@ -227,10 +170,6 @@ export default async function PublicProfile({
 }
 
 /**
- * One hackathon somebody entered, as a small card: the banner, the logo over
- * its edge, the name, and when it ran.
- */
-/**
  * The hackathons this person was named to judge, one badge each.
  *
  * Earned rather than chosen: the organizer named the wallet in rules frozen
@@ -243,15 +182,30 @@ function Badges({ badges }: { badges: JudgeBadge[] }) {
   }
 
   return (
-    <ul className="mt-5 flex flex-wrap gap-2">
+    <ul className="mt-6 flex flex-wrap gap-2.5">
       {badges.map((badge) => (
         <li key={badge.contractId}>
           <Link
             href={`/hackathons/${badge.slug}`}
-            className="inline-flex items-center gap-2 rounded-full bg-signal/15 px-3.5 py-1.5 text-[0.875rem] font-semibold text-signal-deep ring-1 ring-inset ring-signal/40 transition-colors duration-150 ease-settle hover:bg-signal/25 dark:text-signal"
+            title={`Named a judge of ${badge.name} in its locked rules`}
+            className="group inline-flex h-10 items-center gap-2.5 rounded-full bg-ink py-1 pl-1 pr-4 text-paper shadow-[0_1px_2px_rgb(0_0_0/0.12),0_6px_16px_-8px_rgb(0_0_0/0.45)] ring-1 ring-inset ring-signal/35 transition-[transform,box-shadow] duration-200 ease-settle hover:-translate-y-px hover:ring-signal/70"
           >
-            <Gavel />
-            {badge.label}
+            <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-paper/10 ring-1 ring-signal/50">
+              {badge.logoUrl === null ? (
+                <Gavel />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={badge.logoUrl} alt="" className="size-full object-cover" />
+              )}
+            </span>
+
+            <span className="max-w-[16rem] truncate text-[0.875rem] font-semibold tracking-[-0.005em]">
+              {badge.name}
+            </span>
+
+            <span className="label rounded-full bg-signal px-2 py-0.5 text-[0.6875rem] font-bold tracking-[0.08em] text-signal-ink">
+              JUDGE
+            </span>
           </Link>
         </li>
       ))}
@@ -261,12 +215,67 @@ function Badges({ badges }: { badges: JudgeBadge[] }) {
 
 function Gavel() {
   return (
-    <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.6">
+    <svg aria-hidden viewBox="0 0 16 16" className="size-4 text-signal" fill="none" stroke="currentColor" strokeWidth="1.6">
       <path d="M9.5 2.5l4 4M7.5 4.5l4 4M8.5 3.5l-4 4 2 2 4-4M5.5 9.5L2 13" strokeLinecap="round" />
     </svg>
   );
 }
 
+/** One of the two lists, or what to say when it is empty. */
+function HackathonList({
+  entries,
+  which,
+  mine,
+}: {
+  entries: Entered[];
+  which: "joined" | "organized";
+  mine: boolean;
+}) {
+  if (entries.length === 0) {
+    return (
+      <p className="mt-5 text-[0.9375rem] leading-relaxed text-ink-soft">
+        {which === "organized" ? (
+          mine ? (
+            <>
+              You have not organized a hackathon yet.{" "}
+              <Link href="/organize" className="text-ink underline underline-offset-4">
+                Run a hackathon
+              </Link>
+              .
+            </>
+          ) : (
+            "No hackathons organized yet."
+          )
+        ) : mine ? (
+          <>
+            You have not entered a hackathon yet.{" "}
+            <Link href="/hackathons" className="text-ink underline underline-offset-4">
+              Browse hackathons
+            </Link>
+            .
+          </>
+        ) : (
+          "No hackathons yet."
+        )}
+      </p>
+    );
+  }
+
+  return (
+    <ul className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+      {entries.map((entry) => (
+        <li key={entry.contractId}>
+          <EnteredCard entry={entry} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * One hackathon somebody entered, as a small card: the banner, the logo over
+ * its edge, the name, and when it ran.
+ */
 function EnteredCard({ entry }: { entry: Entered }) {
   return (
     <Link

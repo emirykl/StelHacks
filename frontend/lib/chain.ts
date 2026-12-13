@@ -390,7 +390,25 @@ export async function tagsInUse(): Promise<string[]> {
     return [];
   }
 
-  const { data } = await db.from("hackathons").select("tags");
+  const [{ data }, { data: state }] = await Promise.all([
+    db.from("hackathons").select("contract_id, tags"),
+    db.from("hackathon_state").select("contract_id, phase"),
+  ]);
+
+  /* Only the topics of hackathons the list can show. One running on superseded
+     code is left off the list, and a chip for its topic led to an empty page.
+     The version is read the same way the list reads it, through the rules
+     cache, which keeps a locked constitution forever. */
+  const phases = new Map((state ?? []).map((row) => [String(row.contract_id), Number(row.phase)]));
+  const tagged = (data ?? []).filter((row) => ((row.tags as string[] | null) ?? []).length > 0);
+  const shown = await Promise.all(
+    tagged.map(async (row) => {
+      const id = String(row.contract_id);
+      const document = await rulesOf(id, phases.get(id) ?? null).catch(() => null);
+
+      return document === null || document.version >= CONSTITUTION_VERSION;
+    }),
+  );
 
   /* One entry per topic, whatever case it was stored in. "Payments" and
      "payments" are one subject, and listing both put the same word in the row
@@ -399,7 +417,11 @@ export async function tagsInUse(): Promise<string[]> {
      display and the match ignores case at both ends. */
   const seen = new Set<string>();
 
-  for (const row of data ?? []) {
+  for (const [index, row] of tagged.entries()) {
+    if (!shown[index]) {
+      continue;
+    }
+
     for (const tag of (row.tags as string[] | null) ?? []) {
       seen.add(tag.toLowerCase());
     }

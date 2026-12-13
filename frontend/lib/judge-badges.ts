@@ -15,6 +15,8 @@ export interface JudgeBadge {
   name: string;
   /** "Nova Hack Judge", as the badge reads. */
   label: string;
+  /** The hackathon's logo, which tells apart two events with the same name. */
+  logoUrl: string | null;
 }
 
 /**
@@ -24,7 +26,12 @@ export interface JudgeBadge {
  */
 export function badgesFrom(
   judged: readonly string[],
-  written: readonly { contract_id: string; slug: string | null; name: string | null }[],
+  written: readonly {
+    contract_id: string;
+    slug: string | null;
+    name: string | null;
+    logo_url?: string | null;
+  }[],
 ): JudgeBadge[] {
   const wanted = new Set(judged);
   const seen = new Set<string>();
@@ -42,7 +49,13 @@ export function badgesFrom(
     }
 
     seen.add(row.contract_id);
-    badges.push({ contractId: row.contract_id, slug: row.slug, name, label: `${name} Judge` });
+    badges.push({
+      contractId: row.contract_id,
+      slug: row.slug,
+      name,
+      label: `${name} Judge`,
+      logoUrl: row.logo_url ?? null,
+    });
   }
 
   return badges;
@@ -73,7 +86,7 @@ export async function judgeBadgesOf(profileId: string): Promise<JudgeBadge[]> {
 
   const { data: written } = await db
     .from("hackathons")
-    .select("contract_id, slug, name")
+    .select("contract_id, slug, name, logo_url")
     .in("contract_id", ids)
     .order("created_at", { ascending: false });
 
@@ -83,6 +96,7 @@ export async function judgeBadgesOf(profileId: string): Promise<JudgeBadge[]> {
       contract_id: String(row.contract_id),
       slug: row.slug === null ? null : String(row.slug),
       name: row.name === null ? null : String(row.name),
+      logo_url: row.logo_url === null ? null : String(row.logo_url),
     })),
   );
 }

@@ -5,7 +5,7 @@ import { badgesFrom } from "./judge-badges";
 describe("judge badges", () => {
   it("name each badge after the hackathon it was earned at", () => {
     expect(badgesFrom(["C1"], [{ contract_id: "C1", slug: "nova-hack", name: "Nova Hack" }])).toEqual([
-      { contractId: "C1", slug: "nova-hack", name: "Nova Hack", label: "Nova Hack Judge" },
+      { contractId: "C1", slug: "nova-hack", name: "Nova Hack", label: "Nova Hack Judge", logoUrl: null },
     ]);
   });
 
