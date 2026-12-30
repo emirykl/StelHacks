@@ -4,11 +4,11 @@ import { useState } from "react";
 
 import { Button } from "../components/primitives";
 import { Icon } from "../components/account-menu";
-import { useWallet } from "../components/wallet-context";
+import { shorten, useWallet } from "../components/wallet-context";
 import { unlinkWallet } from "../../lib/link";
 
 /**
- * The wallet on this account, in one row.
+ * The wallet on this account, as one compact control beside the name.
  *
  * Connecting a wallet while signed in links it: the provider asks for the one
  * signature as part of connecting, so there is no second step to find here.
@@ -69,12 +69,8 @@ export function WalletLink() {
 
   if (wallet === null) {
     return (
-      <div className="grid gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="text-[1rem] text-ink-soft">No wallet connected.</p>
-
-          <Button onClick={() => void connect()}>Connect wallet</Button>
-        </div>
+      <div className="grid gap-2 sm:justify-items-end">
+        <Button onClick={() => void connect()}>Connect wallet</Button>
 
         {taken !== null && (
           <p className="text-[0.875rem] text-danger">
@@ -86,20 +82,18 @@ export function WalletLink() {
   }
 
   return (
-    <div className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-[0.75rem] bg-paper-sunk">
-          <Icon id={wallet.id} name={wallet.wallet} />
-        </span>
+    <div className="grid gap-2 sm:justify-items-end">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[1rem] bg-paper-sunk py-2.5 pl-4 pr-2.5 ring-1 ring-inset ring-rule">
+        <Icon id={wallet.id} name={wallet.wallet} />
 
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0">
           <button
             type="button"
             onClick={() => void copy()}
-            title="Copy address"
-            className="tabular block max-w-full truncate text-left text-[0.9375rem] text-ink transition-colors duration-150 ease-settle hover:text-ink-soft"
+            title={`Copy ${wallet.address}`}
+            className="tabular block text-left text-[0.9375rem] text-ink transition-colors duration-150 ease-settle hover:text-ink-soft"
           >
-            {copied ? "Address copied" : wallet.address}
+            {copied ? "Address copied" : shorten(wallet.address)}
           </button>
 
           <p className="mt-0.5 flex items-center gap-1.5 text-[0.8125rem] text-ink-soft">

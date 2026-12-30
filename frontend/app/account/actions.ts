@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { currentUser, serverClient } from "../../lib/supabase/server";
+import { handleFrom, linkedinAddress } from "../../lib/handles";
 import { whatIsWrong, type ProfileEdit } from "../../lib/profile";
 
 /**
@@ -28,9 +29,9 @@ export async function saveProfile(_before: Saved, form: FormData): Promise<Saved
     username: read(form, "username").toLowerCase(),
     displayName: read(form, "displayName"),
     bio: read(form, "bio"),
-    github: read(form, "github").replace(/^@/, ""),
-    linkedin: read(form, "linkedin"),
-    x: read(form, "x").replace(/^@/, ""),
+    github: handleFrom("github", read(form, "github")),
+    linkedin: linkedinAddress(read(form, "linkedin")),
+    x: handleFrom("x", read(form, "x")),
     country: read(form, "country").toUpperCase(),
     city: read(form, "city"),
   };

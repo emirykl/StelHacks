@@ -2,12 +2,13 @@
 
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
 
+import { CityPicker } from "./city-picker";
 import { CommitButton } from "../components/commit-button";
 import { Mark } from "../components/marks";
 import { saveProfile, type Saved } from "./actions";
 import { useToast } from "../components/toast";
+import { handleFrom, type Site } from "../../lib/handles";
 import type { Profile } from "../../lib/profile";
 
 /**
@@ -28,10 +29,12 @@ import type { Profile } from "../../lib/profile";
  * the shape of a valid answer, and the form now says that only when an answer
  * is wrong, which is when somebody needs it.
  *
- * The links are handles, not addresses. Somebody pastes their profile URL, we
- * keep the part that identifies them, and the surface builds the link. Storing
- * what was pasted would let the same account arrive as x.com/ada and
- * twitter.com/ada and appear to be two people.
+ * The links are usernames, and each box shows the address it completes so
+ * nobody has to guess whether it wants a name or a link. A pasted link is taken
+ * too, and cut down to the username when somebody leaves the box.
+ *
+ * Laid out across rather than down, so the whole form is in view at once on a
+ * laptop and the button at the end of it needs no scrolling to reach.
  */
 
 const START: Saved = { ok: false, message: null };
@@ -132,35 +135,25 @@ export function ProfileForm({
         pressed.current = true;
         save();
       }}
-      className="grid gap-6"
+      className="grid grid-cols-1 gap-5 sm:grid-cols-6"
     >
-      <div className="grid gap-6 sm:grid-cols-2">
-        <Field
-          name="displayName"
-          label="Display name"
-          defaultValue={profile.displayName ?? suggestedName ?? ""}
-          placeholder="Ada Lovelace"
-        />
+      <Field
+        name="displayName"
+        label="Display name"
+        defaultValue={profile.displayName ?? suggestedName ?? ""}
+        placeholder="Ada Lovelace"
+      />
 
-        <Field
-          name="username"
-          label="Username"
-          defaultValue={creating ? "" : profile.username}
-          placeholder="ada"
-        />
-      </div>
+      <Field
+        name="username"
+        label="Username"
+        defaultValue={creating ? "" : profile.username}
+        placeholder="ada"
+      />
 
-      {/*
-        Read only, and not part of the save.
-
-        It is the address the account was created with and it is changed where
-        it lives, which is the provider you sign in through. A box here that
-        looked editable would be a promise this form cannot keep, and the
-        version of it that could keep the promise was a second form with its own
-        confirmation flow sitting under a heading of its own, which is a lot of
-        page for something almost nobody does.
-      */}
-      <label className="grid gap-1.5">
+      {/* Read only, and not part of the save. It is the address the account was
+          created with, and it is changed at the provider it came from. */}
+      <label className="grid min-w-0 grid-cols-1 gap-1.5 sm:col-span-2">
         <span className="text-[0.875rem] font-semibold text-ink">Email</span>
 
         <input
@@ -168,30 +161,17 @@ export function ProfileForm({
           readOnly
           aria-readonly
           tabIndex={-1}
-          className="h-11 cursor-default bg-paper-sunk px-3.5 text-[1rem] text-ink-soft rounded-[0.875rem] ring-1 ring-inset ring-ink/80 outline-none"
+          className="h-11 min-w-0 cursor-default truncate bg-paper-sunk px-3.5 text-[1rem] text-ink-soft rounded-[0.875rem] ring-1 ring-inset ring-ink/80 outline-none"
         />
       </label>
 
-      <label className="grid gap-1.5">
-        <span className="text-[0.875rem] font-semibold text-ink">Bio</span>
-
-        <textarea
-          name="bio"
-          defaultValue={profile.bio ?? ""}
-          rows={3}
-          maxLength={500}
-          placeholder="What you build, in a sentence."
-          className="resize-y bg-paper p-3 text-[1rem] leading-relaxed text-ink rounded-[0.875rem] ring-1 ring-inset ring-ink/80 outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
-        />
-      </label>
-
-      {/* A list for the country, and the cities of that country to choose
-          from once it is picked.
+      {/* A list for the country, and the cities of that country offered under
+          the box beside it.
 
           The country is picked because it is stored as a code and read back as
           a name, and free text would put Turkey, Türkiye and TR in three rows
           that no query could ever bring together. */}
-      <div className="grid gap-6 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 sm:col-span-6 sm:grid-cols-2">
         <label className="grid gap-1.5">
           <span className="text-[0.875rem] font-semibold text-ink">Country</span>
 
@@ -199,7 +179,7 @@ export function ProfileForm({
             name="country"
             value={country}
             onChange={(event) => setCountry(event.target.value)}
-            className="h-11 appearance-none bg-paper bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22%23a8a29c%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m4%206%204%204%204-4%22/%3E%3C/svg%3E')] bg-[length:1rem] bg-[right_0.875rem_center] bg-no-repeat pl-3.5 pr-10 text-[1rem] text-ink rounded-[0.875rem] ring-1 ring-inset ring-ink/80 outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
+            className="h-11 w-full min-w-0 appearance-none bg-paper bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22%23a8a29c%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m4%206%204%204%204-4%22/%3E%3C/svg%3E')] bg-[length:1rem] bg-[right_0.875rem_center] bg-no-repeat pl-3.5 pr-10 text-[1rem] text-ink rounded-[0.875rem] ring-1 ring-inset ring-ink/80 outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
           >
             <option value="">Not saying</option>
 
@@ -211,38 +191,29 @@ export function ProfileForm({
           </select>
         </label>
 
-        <CityPicker key={country} country={country} initial={country === (profile.country ?? "") ? profile.city ?? "" : ""} />
+        <CityPicker key={country} country={country} initial={country === (profile.country ?? "") ? profile.city ?? "" : ""} onPick={changed} />
       </div>
 
-      <div className="grid gap-6 sm:grid-cols-3">
-        <Field
-          name="github"
-          label="GitHub"
-          defaultValue={profile.github ?? ""}
-          placeholder="ada"
-          icon={<Mark where="github" />}
-        />
+      <Handle site="github" label="GitHub" prefix="github.com/" defaultValue={profile.github ?? ""} />
+      <Handle site="x" label="X" prefix="x.com/" defaultValue={profile.x ?? ""} />
+      <Handle site="linkedin" label="LinkedIn" prefix="linkedin.com/in/" defaultValue={profile.linkedin ?? ""} />
 
-        <Field
-          name="x"
-          label="X"
-          defaultValue={profile.x ?? ""}
-          placeholder="ada"
-          icon={<Mark where="x" className="size-[0.9375rem]" />}
-        />
+      <label className="grid gap-1.5 sm:col-span-6">
+        <span className="text-[0.875rem] font-semibold text-ink">Bio</span>
 
-        <Field
-          name="linkedin"
-          label="LinkedIn"
-          defaultValue={profile.linkedin ?? ""}
-          placeholder="https://linkedin.com/in/ada"
-          icon={<Mark where="linkedin" />}
+        <textarea
+          name="bio"
+          defaultValue={profile.bio ?? ""}
+          rows={2}
+          maxLength={500}
+          placeholder="What you build, in a sentence."
+          className="resize-y bg-paper p-3 text-[1rem] leading-relaxed text-ink rounded-[0.875rem] ring-1 ring-inset ring-ink/80 outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
         />
-      </div>
+      </label>
 
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="grid justify-items-center gap-3 pt-2 text-center sm:col-span-6">
         <CommitButton type="submit" disabled={saving}>
-          {saving ? "Saving" : creating ? "Create account" : "Save profile"}
+          {saving ? "Saving" : creating ? "Create account" : "Save changes"}
         </CommitButton>
 
         {/* A save is answered by a toast now, so this line only says what
@@ -269,94 +240,70 @@ export function ProfileForm({
   );
 }
 
-/**
- * The cities of the chosen country, largest first, to pick from or type.
- *
- * A list the box suggests from rather than a closed select: a large country
- * has thousands of towns, and typing three letters finds one faster than
- * scrolling to it. The list arrives only when a country is chosen, so nobody
- * downloads every city in the world to fill in one.
- */
-function CityPicker({ country, initial }: { country: string; initial: string }) {
-  const [cities, setCities] = useState<string[]>([]);
-  const id = `cities-${country || "none"}`;
-
-  useEffect(() => {
-    if (country === "") {
-      return;
-    }
-
-    let alive = true;
-
-    void fetch(`/api/cities?country=${country}`)
-      .then((answer) => (answer.ok ? (answer.json() as Promise<string[]>) : []))
-      .then((names) => {
-        if (alive) {
-          setCities(names);
-        }
-      })
-      .catch(() => undefined);
-
-    return () => {
-      alive = false;
-    };
-  }, [country]);
-
-  return (
-    <label className="grid gap-1.5">
-      <span className="text-[0.875rem] font-semibold text-ink">City</span>
-
-      <div className="flex h-11 items-center gap-2.5 bg-paper px-3.5 rounded-[0.875rem] ring-1 ring-inset ring-ink/80 transition-shadow duration-150 ease-settle focus-within:ring-2 focus-within:ring-ink">
-        <input
-          name="city"
-          list={id}
-          defaultValue={initial}
-          disabled={country === ""}
-          placeholder={country === "" ? "Choose a country first" : "Search for your city"}
-          autoComplete="off"
-          className="min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none disabled:cursor-not-allowed"
-        />
-      </div>
-
-      <datalist id={id}>
-        {cities.map((name) => (
-          <option key={name} value={name} />
-        ))}
-      </datalist>
-    </label>
-  );
-}
+const BOX =
+  "flex h-11 items-center bg-paper px-3.5 rounded-[0.875rem] ring-1 ring-inset ring-ink/80 transition-shadow duration-150 ease-settle focus-within:ring-2 focus-within:ring-ink";
 
 function Field({
   name,
   label,
   defaultValue,
   placeholder,
-  icon,
 }: {
   name: string;
   label: string;
   defaultValue: string;
   placeholder?: string;
-  /** Sits inside the box, so the mark reads as belonging to what is typed. */
-  icon?: ReactNode;
 }) {
   return (
-    <label className="grid gap-1.5">
+    <label className="grid min-w-0 grid-cols-1 gap-1.5 sm:col-span-2">
       <span className="text-[0.875rem] font-semibold text-ink">{label}</span>
 
-      {/* The ring is on the wrapper rather than the input, so a mark inside the
-          box is inside the frame that lights up on focus rather than beside a
-          second one. */}
-      <div className="flex h-11 items-center gap-2.5 bg-paper px-3.5 rounded-[0.875rem] ring-1 ring-inset ring-ink/80 transition-shadow duration-150 ease-settle focus-within:ring-2 focus-within:ring-ink">
-        {icon !== undefined && <span className="grid w-4 place-items-center">{icon}</span>}
-
+      <div className={BOX}>
         <input
           name={name}
           defaultValue={defaultValue}
           placeholder={placeholder}
           autoComplete="off"
           className="min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none"
+        />
+      </div>
+    </label>
+  );
+}
+
+/** An account somewhere else: the address is printed, and only the username is typed. */
+function Handle({
+  site,
+  label,
+  prefix,
+  defaultValue,
+}: {
+  site: Site;
+  label: string;
+  prefix: string;
+  defaultValue: string;
+}) {
+  return (
+    <label className="grid min-w-0 grid-cols-1 gap-1.5 sm:col-span-2">
+      <span className="flex items-center gap-1.5 text-[0.875rem] font-semibold text-ink">
+        <Mark where={site} className="size-[0.9375rem]" />
+        {label}
+      </span>
+
+      <div className={BOX}>
+        <span className="shrink-0 text-[1rem] text-ink-faint">{prefix}</span>
+
+        <input
+          name={site}
+          defaultValue={handleFrom(site, defaultValue)}
+          placeholder="username"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          onBlur={(event) => {
+            event.target.value = handleFrom(site, event.target.value);
+          }}
+          className="w-0 min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none"
         />
       </div>
     </label>

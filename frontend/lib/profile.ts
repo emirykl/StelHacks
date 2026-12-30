@@ -161,15 +161,15 @@ export function whatIsWrong(edit: ProfileEdit): string | null {
   }
 
   if (edit.github.length > 0 && !SHAPES.github.test(edit.github)) {
-    return "A GitHub username is the handle on its own, without the @ or the address around it.";
+    return "That does not look like a GitHub username.";
   }
 
   if (edit.x.length > 0 && !SHAPES.x.test(edit.x)) {
-    return "An X handle is up to fifteen letters, digits or underscores, without the @.";
+    return "That does not look like an X username.";
   }
 
   if (edit.linkedin.length > 0 && !SHAPES.linkedin.test(edit.linkedin)) {
-    return "A LinkedIn link is the full https://linkedin.com/… address.";
+    return "That does not look like a LinkedIn username.";
   }
 
   /* The form offers a list, so anything else arrived by other means and is

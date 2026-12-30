@@ -1,10 +1,8 @@
 import { redirect } from "next/navigation";
-import type { ReactNode } from "react";
 
 import { AvatarPicker } from "./avatar-picker";
 import { DeleteAccount } from "./delete-account";
 import { WalletLink } from "./wallet-link";
-import { Measure } from "../components/primitives";
 import { countriesByName } from "../../lib/countries";
 import { ProfileForm } from "./profile-form";
 import { currentUser, serverClient } from "../../lib/supabase/server";
@@ -66,25 +64,17 @@ export default async function Account() {
 
   return (
     <main className="flex-1">
-      <section className="border-b border-rule">
-        <Measure wide className="py-10 sm:py-12">
-          <h1 className="text-[clamp(2rem,4.5vw,3rem)]">
-            {creating ? "Create your profile" : "Settings"}
-          </h1>
+      <div className="mx-auto w-full max-w-[72rem] px-6 pt-8 pb-14">
+        <h1 className="text-center text-[clamp(1.75rem,3vw,2.25rem)]">
+          {creating ? "Create your profile" : "Settings"}
+        </h1>
 
-          {creating && (
-            <p className="mt-3 max-w-[40rem] text-[1.0625rem] leading-relaxed text-ink-soft">
-              Choose a username and tell people who you are. You can change any of
-              this later in Settings.
-            </p>
-          )}
-        </Measure>
-      </section>
-
-      <Measure wide className="py-12">
-        <div className="grid max-w-[52rem] gap-6">
-          <Block title="Profile">
-            <div className="flex min-w-0 items-center gap-5 border-b border-rule pb-8">
+        {/* One card for the person and the wallet both. The wallet is the
+            first thing an account needs, so it sits beside the name at the top
+            rather than in a section of its own under the form. */}
+        <section className="mt-6 rounded-[1.25rem] bg-paper p-6 ring-1 ring-rule sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5">
+            <div className="flex min-w-0 items-center gap-4">
               <AvatarPicker userId={user.id} src={avatar} name={name} />
 
               <div className="min-w-0">
@@ -98,57 +88,36 @@ export default async function Account() {
               </div>
             </div>
 
-            <div className="pt-8">
-              {profile === null ? (
-                <p className="text-[1rem] leading-relaxed text-ink-soft">
-                  Your profile could not be read on this deployment, so there is
-                  nothing to edit here yet.
-                </p>
-              ) : (
-                <ProfileForm
-                  profile={profile}
-                  email={user.email ?? null}
-                  countries={countriesByName()}
-                  suggestedName={suggestedName}
-                  creating={creating}
-                />
-              )}
-            </div>
-          </Block>
-
-          <Block title="Wallet">
             <WalletLink />
-          </Block>
+          </div>
 
-          {/* Last, and only once there is an account worth the name. On a first
-              visit it would be the strangest thing on a page about starting. */}
-          {!creating && (
-            <div>
-              <DeleteAccount />
-            </div>
-          )}
-        </div>
-      </Measure>
+          <div className="mt-6">
+            {profile === null ? (
+              <p className="text-[1rem] leading-relaxed text-ink-soft">
+                Your profile could not be read on this deployment, so there is
+                nothing to edit here yet.
+              </p>
+            ) : (
+              <ProfileForm
+                profile={profile}
+                email={user.email ?? null}
+                countries={countriesByName()}
+                suggestedName={suggestedName}
+                creating={creating}
+              />
+            )}
+          </div>
+        </section>
+
+        {/* Last, and only once there is an account worth the name. On a first
+            visit it would be the strangest thing on a page about starting. */}
+        {!creating && (
+          <div className="mt-8 flex justify-center">
+            <DeleteAccount />
+          </div>
+        )}
+      </div>
     </main>
-  );
-}
-
-/**
- * A section, as a card with its title in a band across the top.
- *
- * Bare headings stacked down the page read as one long list with no edges
- * between its parts. The card gives each part a boundary and the band makes
- * its title the first thing read, the way the opening summary does.
- */
-function Block({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="overflow-hidden rounded-[1.25rem] bg-paper ring-1 ring-rule">
-      <h2 className="border-b border-rule bg-paper-sunk px-6 py-4 text-[1.125rem] font-bold text-ink sm:px-8">
-        {title}
-      </h2>
-
-      <div className="p-6 sm:p-8">{children}</div>
-    </section>
   );
 }
 
