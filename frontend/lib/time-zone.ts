@@ -108,3 +108,20 @@ export function fieldsAt(
     minute: field("minute"),
   };
 }
+
+/**
+ * The moment a wall clock in a zone reads "2027-03-12T10:00", in seconds.
+ *
+ * Asked twice, because the offset depends on the moment being looked for: the
+ * first answer is close enough to be on the right side of a clock change.
+ */
+export function momentIn(local: string, zone: string): number {
+  const face = Date.parse(`${local}:00Z`) / 1000;
+  const ahead = (at: number) => {
+    const read = fieldsAt(at, zone);
+
+    return Date.UTC(read.year, read.month - 1, read.day, read.hour, read.minute) / 1000 - at;
+  };
+
+  return face - ahead(face - ahead(face));
+}

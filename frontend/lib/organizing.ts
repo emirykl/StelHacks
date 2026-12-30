@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { momentIn, offsetOf } from "./time-zone";
+
 /**
  * Who may run a hackathon here, and how somebody asks to be one of them.
  *
@@ -126,7 +128,6 @@ export interface Application {
   eventWindow: string;
   /** US dollars, so two applications can be compared. */
   prizeEstimate: number;
-  participantsEstimate: number;
   /** How it will be held. Null on applications from before it was asked. */
   format: Format | null;
   city: string | null;
@@ -136,19 +137,18 @@ export interface Application {
   teamSize: number | null;
   soloAllowed: boolean | null;
   judging: Judging | null;
-  judgesReady: boolean | null;
   submittedAt: string;
   status: Status;
   decisionNote: string | null;
 }
 
 const COLUMNS =
-  "id, applicant, organization, contact_email, link, event_name, event_window, prize_estimate, participants_estimate, submitted_at, status, decision_note";
+  "id, applicant, organization, contact_email, link, event_name, event_window, prize_estimate, submitted_at, status, decision_note";
 
 /* The same, with the format columns, which arrive in a later migration. Asked
    for first and dropped when the database is a migration behind, so the queue
    still reads rather than coming back empty. */
-const DRESSED = `${COLUMNS}, format, city, x_handle, starts_on, ends_on, team_size, solo_allowed, judging, judges_ready`;
+const DRESSED = `${COLUMNS}, format, city, x_handle, starts_on, ends_on, team_size, solo_allowed, judging`;
 
 export type Format = "online" | "in_person" | "hybrid";
 
@@ -202,7 +202,6 @@ function shape(row: Record<string, unknown>): Application {
     eventName: String(row["event_name"] ?? ""),
     eventWindow: String(row["event_window"] ?? ""),
     prizeEstimate: Number(row["prize_estimate"] ?? 0),
-    participantsEstimate: Number(row["participants_estimate"] ?? 0),
     format: isFormat(String(row["format"] ?? "")) ? (row["format"] as Format) : null,
     city: text(row["city"]),
     xHandle: text(row["x_handle"]),
@@ -211,7 +210,6 @@ function shape(row: Record<string, unknown>): Application {
     teamSize: typeof row["team_size"] === "number" ? row["team_size"] : null,
     soloAllowed: typeof row["solo_allowed"] === "boolean" ? row["solo_allowed"] : null,
     judging: isJudging(String(row["judging"] ?? "")) ? (row["judging"] as Judging) : null,
-    judgesReady: typeof row["judges_ready"] === "boolean" ? row["judges_ready"] : null,
     submittedAt: String(row["submitted_at"] ?? ""),
     status: (row["status"] as Status) ?? "pending",
     decisionNote: text(row["decision_note"]),
@@ -299,21 +297,21 @@ export interface Draft {
   link: string;
   eventName: string;
   prizeEstimate: string;
-  participantsEstimate: string;
   format: string;
   city: string;
   xHandle: string;
-  startsOn: string;
-  endsOn: string;
+  /** Wall clock in `timeZone`, the way a datetime box writes it. */
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
   teamSize: string;
   /** "yes" when the box is ticked, empty when it is not. */
   soloAllowed: string;
   judging: string;
-  judgesReady: string;
 }
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
 /** An X username from "@ada", "ada" or a link to the profile, or null. */
 export function handleOf(typed: string): string | null {
@@ -326,26 +324,31 @@ export function handleOf(typed: string): string | null {
   return /^[A-Za-z0-9_]{1,15}$/.test(bare) ? bare : null;
 }
 
-/** "12 – 14 March 2027", the way the dates read in the queue and the mail. */
-export function windowOf(startsOn: string, endsOn: string): string {
-  const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
-  const long = (iso: string) =>
-    day(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+/** "12 March 2027 10:00 – 14 March 2027 18:00 (GMT+3)", as the queue and the mail show it. */
+export function windowOf(startsAt: string, endsAt: string, zone: string): string {
+  /* Read and printed as UTC, so the clock somebody typed is the clock shown. */
+  const said = (local: string) => {
+    const day = new Date(`${local}:00Z`).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
 
-  if (startsOn === endsOn) {
-    return long(startsOn);
-  }
+    return `${day} ${local.slice(11)}`;
+  };
 
-  const sameMonth = startsOn.slice(0, 7) === endsOn.slice(0, 7);
-  const sameYear = startsOn.slice(0, 4) === endsOn.slice(0, 4);
-  const first = sameMonth
-    ? String(day(startsOn).getUTCDate())
-    : sameYear
-      ? day(startsOn).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })
-      : long(startsOn);
-
-  return `${first} – ${long(endsOn)}`;
+  return `${said(startsAt)} – ${said(endsAt)} (${offsetOf(zone, momentIn(startsAt, zone))})`;
 }
+
+function isZone(zone: string): boolean {
+  try {
+    return zone.length > 0 && new Intl.DateTimeFormat("en-GB", { timeZone: zone }) !== null;
+  } catch {
+    return false;
+  }
+}
+
 const LINK = /^https?:\/\/.{3,200}$/;
 
 /**
@@ -384,12 +387,21 @@ export function whatIsWrong(draft: Draft): string | null {
     return "Say which city it will be held in.";
   }
 
-  if (!DAY.test(draft.startsOn) || !DAY.test(draft.endsOn)) {
-    return "Pick the start and end dates.";
+  if (
+    !MOMENT.test(draft.startsAt) ||
+    !MOMENT.test(draft.endsAt) ||
+    Number.isNaN(Date.parse(`${draft.startsAt}:00Z`)) ||
+    Number.isNaN(Date.parse(`${draft.endsAt}:00Z`))
+  ) {
+    return "Pick the day and time it starts and ends.";
   }
 
-  if (draft.endsOn < draft.startsOn) {
-    return "The end date comes after the start date.";
+  if (!isZone(draft.timeZone)) {
+    return "Choose the time zone.";
+  }
+
+  if (draft.endsAt <= draft.startsAt) {
+    return "The end comes after the start.";
   }
 
   const prize = Number(draft.prizeEstimate);
@@ -398,22 +410,12 @@ export function whatIsWrong(draft: Draft): string | null {
     return "The prize estimate is a number of US dollars.";
   }
 
-  const people = Number(draft.participantsEstimate);
-
-  if (!Number.isInteger(people) || people <= 0 || people > 1000000) {
-    return "The number of hackers is a whole number above zero.";
-  }
-
   if (!(TEAM_SIZES as readonly number[]).includes(Number(draft.teamSize))) {
     return "Choose the largest team size.";
   }
 
   if (!isJudging(draft.judging)) {
     return "Choose how winners are picked.";
-  }
-
-  if (draft.judging !== "community" && draft.judgesReady !== "yes" && draft.judgesReady !== "no") {
-    return "Tell us whether your judges are ready.";
   }
 
   return null;
@@ -427,17 +429,15 @@ export function columnsFrom(draft: Draft, applicant: string) {
     contact_email: draft.contactEmail,
     link: draft.link.length === 0 ? null : draft.link,
     event_name: draft.eventName,
-    event_window: windowOf(draft.startsOn, draft.endsOn),
+    event_window: windowOf(draft.startsAt, draft.endsAt, draft.timeZone),
     prize_estimate: Number(draft.prizeEstimate),
-    participants_estimate: Number(draft.participantsEstimate),
     format: draft.format,
     city: draft.format === "online" || draft.city.length === 0 ? null : draft.city,
     x_handle: draft.xHandle.length === 0 ? null : handleOf(draft.xHandle),
-    starts_on: draft.startsOn,
-    ends_on: draft.endsOn,
+    starts_on: draft.startsAt.slice(0, 10),
+    ends_on: draft.endsAt.slice(0, 10),
     team_size: Number(draft.teamSize),
     solo_allowed: draft.soloAllowed === "yes",
     judging: draft.judging,
-    judges_ready: draft.judging === "community" ? null : draft.judgesReady === "yes",
   };
 }

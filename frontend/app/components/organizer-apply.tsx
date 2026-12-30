@@ -192,6 +192,98 @@ const STATUS = {
   },
 } as const;
 
+/** Sent, being read, answered: where an application has got to. */
+function Steps({ status }: { status: Application["status"] }) {
+  const decided = status !== "pending";
+  const refused = status === "rejected";
+
+  const steps = [
+    { name: "Submitted", done: true },
+    { name: "In review", done: decided, current: !decided },
+    { name: decided ? STATUS[status].label : "Decision", done: decided },
+  ];
+
+  return (
+    <ol className="flex items-center gap-2" aria-label="Progress">
+      {steps.map((step, index) => (
+        <li key={step.name} className="flex flex-1 items-center gap-2 last:flex-none">
+          <span className="flex items-center gap-2 whitespace-nowrap text-[0.875rem]">
+            <span
+              aria-hidden
+              className={`grid size-5 place-items-center rounded-full text-[0.6875rem] font-bold ${
+                step.done
+                  ? refused && index === steps.length - 1 ? "bg-danger text-paper" : "bg-ink text-paper"
+                  : "current" in step && step.current
+                    ? "bg-paper text-ink ring-2 ring-inset ring-ink"
+                    : "bg-paper-sunk text-ink-faint ring-1 ring-inset ring-rule"
+              }`}
+            >
+              {!step.done ? index + 1 : refused && index === steps.length - 1 ? "×" : "✓"}
+            </span>
+            <span className={step.done || ("current" in step && step.current) ? "text-ink" : "text-ink-faint"}>
+              {step.name}
+            </span>
+          </span>
+
+          {index < steps.length - 1 && (
+            <span aria-hidden className={`h-px flex-1 ${step.done ? "bg-ink" : "bg-rule"}`} />
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * The same application on its sender's own profile, small.
+ *
+ * Only ever drawn for the person who sent it. The database hands an
+ * application to nobody else, and being turned down is not a thing a public
+ * page says about somebody.
+ */
+export function ApplicationProgress({ application }: { application: Application }) {
+  const status = STATUS[application.status];
+
+  return (
+    <section
+      aria-label="Your organizer application"
+      className="mb-10 grid gap-5 rounded-[1.25rem] bg-paper p-6 ring-1 ring-rule"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[0.875rem] text-ink-soft">Organizer application · only you see this</p>
+          <h2 className="mt-1 truncate text-[1.25rem]">{application.eventName}</h2>
+        </div>
+
+        <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-[0.8125rem] font-semibold ${status.pill}`}>
+          <span aria-hidden className={`size-2 rounded-full ${status.dot}`} />
+          {status.label}
+        </span>
+      </div>
+
+      <Steps status={application.status} />
+
+      {application.decisionNote !== null && application.status !== "pending" && (
+        <p className="text-[0.9375rem] leading-relaxed text-ink">
+          <span className="font-semibold">Our note: </span>
+          {application.decisionNote}
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {application.status === "approved" && (
+          <ButtonLink size="sm" href="/create">
+            Create a hackathon
+          </ButtonLink>
+        )}
+        <ButtonLink size="sm" intent="quiet" href="/organize">
+          {application.status === "rejected" ? "Apply again" : "View application"}
+        </ButtonLink>
+      </div>
+    </section>
+  );
+}
+
 /**
  * The application somebody already sent, shown back to them.
  *
@@ -201,14 +293,6 @@ const STATUS = {
  */
 function Sent({ application, children }: { application: Application; children?: ReactNode }) {
   const status = STATUS[application.status];
-  const decided = application.status !== "pending";
-
-  const steps = [
-    { name: "Submitted", done: true },
-    { name: "In review", done: decided, current: !decided },
-    { name: decided ? status.label : "Decision", done: decided },
-  ];
-
   const format = FORMATS.find((one) => one.id === application.format)?.label ?? null;
 
   const judging = JUDGING.find((one) => one.id === application.judging)?.label ?? null;
@@ -218,21 +302,13 @@ function Sent({ application, children }: { application: Application; children?: 
     ["Format", format === null ? null : application.city === null ? format : `${format}, ${application.city}`],
     ["When", application.eventWindow],
     ["Prize pool", `$${application.prizeEstimate.toLocaleString("en-US")}`],
-    ["Expected hackers", application.participantsEstimate.toLocaleString("en-US")],
     [
       "Max team size",
       application.teamSize === null
         ? null
         : `${application.teamSize}${application.soloAllowed === true ? ", solo allowed" : ""}`,
     ],
-    [
-      "Winners picked by",
-      judging === null
-        ? null
-        : application.judgesReady === null
-          ? judging
-          : `${judging}, ${application.judgesReady ? "judges ready" : "judges not ready yet"}`,
-    ],
+    ["Winners picked by", judging],
     ["Contact", application.contactEmail],
     ["Website", application.link],
     ["X", application.xHandle === null ? null : `@${application.xHandle}`],
@@ -255,33 +331,7 @@ function Sent({ application, children }: { application: Application; children?: 
           <h2 className="mt-1 text-[1.5rem] leading-snug">{application.eventName}</h2>
         </div>
 
-        <ol className="flex items-center gap-2" aria-label="Progress">
-          {steps.map((step, index) => (
-            <li key={step.name} className="flex flex-1 items-center gap-2 last:flex-none">
-              <span className="flex items-center gap-2 whitespace-nowrap text-[0.875rem]">
-                <span
-                  aria-hidden
-                  className={`grid size-5 place-items-center rounded-full text-[0.6875rem] font-bold ${
-                    step.done
-                      ? "bg-ink text-paper"
-                      : "current" in step && step.current
-                        ? "bg-paper text-ink ring-2 ring-inset ring-ink"
-                        : "bg-paper-sunk text-ink-faint ring-1 ring-inset ring-rule"
-                  }`}
-                >
-                  {step.done ? "✓" : index + 1}
-                </span>
-                <span className={step.done || ("current" in step && step.current) ? "text-ink" : "text-ink-faint"}>
-                  {step.name}
-                </span>
-              </span>
-
-              {index < steps.length - 1 && (
-                <span aria-hidden className={`h-px flex-1 ${step.done ? "bg-ink" : "bg-rule"}`} />
-              )}
-            </li>
-          ))}
-        </ol>
+        <Steps status={application.status} />
       </div>
 
       <dl className="grid border-t border-ink/80 sm:grid-cols-2">

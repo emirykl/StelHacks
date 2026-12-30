@@ -155,7 +155,7 @@ function Row({ application, number }: { application: Application; number: number
         </span>
       </div>
 
-      {/* The four facts a reviewer actually decides on, on one line, so two
+      {/* The facts a reviewer actually decides on, on one line, so two
           applications can be compared without opening either. */}
       <dl className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-3 lg:grid-cols-4">
         <Fact name="Event">{application.eventName}</Fact>
@@ -167,7 +167,6 @@ function Row({ application, number }: { application: Application; number: number
           </Fact>
         )}
         <Fact name="Prize">{dollars(application.prizeEstimate)}</Fact>
-        <Fact name="Hackers">{application.participantsEstimate.toLocaleString("en-US")}</Fact>
         {application.teamSize !== null && (
           <Fact name="Team size">
             Up to {application.teamSize}
@@ -177,7 +176,6 @@ function Row({ application, number }: { application: Application; number: number
         {application.judging !== null && (
           <Fact name="Judging">
             {JUDGING.find((one) => one.id === application.judging)?.label}
-            {application.judgesReady === null ? "" : application.judgesReady ? ", ready" : ", not ready"}
           </Fact>
         )}
       </dl>

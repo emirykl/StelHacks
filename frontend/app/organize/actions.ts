@@ -44,16 +44,15 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
     link: read(form, "link"),
     eventName: read(form, "eventName"),
     prizeEstimate: read(form, "prizeEstimate").replace(/[,\s$]/g, ""),
-    participantsEstimate: read(form, "participantsEstimate").replace(/[,\s$]/g, ""),
     format: read(form, "format"),
     city: read(form, "city"),
     xHandle: read(form, "xHandle"),
-    startsOn: read(form, "startsOn"),
-    endsOn: read(form, "endsOn"),
+    startsAt: read(form, "startsAt"),
+    endsAt: read(form, "endsAt"),
+    timeZone: read(form, "timeZone"),
     teamSize: read(form, "teamSize"),
     soloAllowed: read(form, "soloAllowed"),
     judging: read(form, "judging"),
-    judgesReady: read(form, "judgesReady"),
   };
 
   const wrong = whatIsWrong(draft);
@@ -78,7 +77,7 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
      over a column would lose the thing that matters. */
   if (
     error !== null &&
-    /permission denied|format|city|x_handle|starts_on|ends_on|team_size|solo_allowed|judging|judges_ready/.test(
+    /permission denied|format|city|x_handle|starts_on|ends_on|team_size|solo_allowed|judging/.test(
       error.message,
     )
   ) {
@@ -91,10 +90,16 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
       team_size: _team,
       solo_allowed: _solo,
       judging: _judging,
-      judges_ready: _ready,
       ...rest
     } = columns;
     ({ error } = await db.from("organizer_applications").insert(rest));
+  }
+
+  /* The number of hackers is no longer asked, and until the migration that
+     makes the column optional has run the table still insists on one. Nothing
+     reads it any more, so the smallest number it accepts stands in. */
+  if (error !== null && /participants_estimate/.test(error.message)) {
+    ({ error } = await db.from("organizer_applications").insert({ ...columns, participants_estimate: 1 }));
   }
 
   if (error !== null) {
@@ -128,11 +133,8 @@ export async function applyToOrganize(_before: Sent, form: FormData): Promise<Se
       }`,
       `When: ${columns.event_window}`,
       `Team size: up to ${columns.team_size}${columns.solo_allowed ? ", solo allowed" : ", no solo"}`,
-      `Winners picked by: ${JUDGING.find((one) => one.id === draft.judging)?.label ?? draft.judging}${
-        columns.judges_ready === null ? "" : columns.judges_ready ? " (judges ready)" : " (judges not ready yet)"
-      }`,
+      `Winners picked by: ${JUDGING.find((one) => one.id === draft.judging)?.label ?? draft.judging}`,
       `Prize: $${draft.prizeEstimate}`,
-      `Hackers: ${draft.participantsEstimate}`,
       "",
       `Account: ${profile?.username === undefined ? user.email ?? user.id : `${SITE}/u/${profile.username}`}`,
       "",

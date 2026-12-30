@@ -4,7 +4,9 @@ import { ButtonLink, Measure } from "../../components/primitives";
 import Link from "next/link";
 
 import { Mark, type Where } from "../../components/marks";
-import { currentUser } from "../../../lib/supabase/server";
+import { ApplicationProgress } from "../../components/organizer-apply";
+import { ownApplication } from "../../../lib/organizing";
+import { currentUser, serverClient } from "../../../lib/supabase/server";
 import { nameOf, profileNamed, type Profile } from "../../../lib/profile";
 import { flagOf, placeOf } from "../../../lib/countries";
 import { recordOf, type Entered, type Placing } from "../../../lib/record";
@@ -59,7 +61,14 @@ export default async function PublicProfile({
   const me = await currentUser();
   const mine = me !== null && me.id === profile.id;
 
-  const [record, badges] = await Promise.all([recordOf(profile.id), judgeBadgesOf(profile.id)]);
+  const [record, badges, application] = await Promise.all([
+    recordOf(profile.id),
+    judgeBadgesOf(profile.id),
+    /* Asked for only on somebody's own page, with their own session. */
+    mine
+      ? serverClient().then((db) => (db === null ? null : ownApplication(db, profile.id)))
+      : null,
+  ]);
 
   /* Joined and organized are two different records and read as two lists.
      Which one opens first follows the address, so either can be sent to
@@ -138,6 +147,8 @@ export default async function PublicProfile({
       <Measure wide className="py-14">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
           <section>
+            {application !== null && <ApplicationProgress application={application} />}
+
             <HackathonTabs
               initial={show}
               counts={{ joined: record.entered.length, organized: record.created.length }}

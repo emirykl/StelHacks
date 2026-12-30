@@ -18,16 +18,15 @@ const draft: Draft = {
   link: "",
   eventName: "Acme Hack",
   prizeEstimate: "10000",
-  participantsEstimate: "150",
   format: "online",
   city: "",
   xHandle: "",
-  startsOn: "2027-03-12",
-  endsOn: "2027-03-14",
+  startsAt: "2027-03-12T10:00",
+  endsAt: "2027-03-14T18:00",
+  timeZone: "Europe/Istanbul",
   teamSize: "4",
   soloAllowed: "",
   judging: "judges",
-  judgesReady: "no",
 };
 
 describe("organizer application format", () => {
@@ -52,17 +51,10 @@ describe("organizer application format", () => {
 
 describe("organizer application details", () => {
   /* An end before the start is a typo, and a reviewer reading it cannot tell
-     which of the two dates was meant. */
-  it("refuses an end date before the start date", () => {
-    expect(whatIsWrong({ ...draft, endsOn: "2027-03-10" })).not.toBeNull();
-    expect(whatIsWrong({ ...draft, endsOn: "2027-03-12" })).toBeNull();
-  });
-
-  /* Whether judges are lined up only means something when there are judges. */
-  it("asks whether judges are ready only when judges pick winners", () => {
-    expect(whatIsWrong({ ...draft, judgesReady: "" })).not.toBeNull();
-    expect(whatIsWrong({ ...draft, judging: "community", judgesReady: "" })).toBeNull();
-    expect(columnsFrom({ ...draft, judging: "community" }, "someone").judges_ready).toBeNull();
+     which of the two was meant. */
+  it("refuses an end that is not after the start", () => {
+    expect(whatIsWrong({ ...draft, endsAt: "2027-03-12T09:00" })).not.toBeNull();
+    expect(whatIsWrong({ ...draft, endsAt: "2027-03-12T18:00" })).toBeNull();
   });
 
   it("records solo entry only when the box was ticked", () => {
@@ -76,8 +68,34 @@ describe("organizer application details", () => {
     expect(handleOf("not a handle")).toBeNull();
   });
 
-  it("writes the dates as a readable window", () => {
-    expect(columnsFrom(draft, "someone").event_window).toBe("12 – 14 March 2027");
+  /* A time with no zone beside it is a different moment to every reader. */
+  it("writes the window with its hours and its zone", () => {
+    expect(columnsFrom(draft, "someone").event_window).toBe(
+      "12 March 2027 10:00 – 14 March 2027 18:00 (GMT+3)",
+    );
+    expect(whatIsWrong({ ...draft, timeZone: "" })).not.toBeNull();
+    expect(whatIsWrong({ ...draft, timeZone: "Mars/Olympus" })).not.toBeNull();
+  });
+
+  /* The column refuses anything longer than eighty characters. */
+  it("fits the longest window in its column", () => {
+    const longest = {
+      ...draft,
+      startsAt: "2027-09-12T10:00",
+      endsAt: "2027-09-24T18:00",
+      timeZone: "Asia/Kathmandu",
+    };
+
+    expect(columnsFrom(longest, "someone").event_window.length).toBeLessThanOrEqual(80);
+  });
+
+  /* Clocks go forward in Berlin on 28 March 2027, so the offset has to be the
+     one in force when the event starts rather than today's. */
+  it("uses the offset in force on the day", () => {
+    const berlin = { ...draft, timeZone: "Europe/Berlin", endsAt: "2027-04-02T18:00" };
+
+    expect(columnsFrom({ ...berlin, startsAt: "2027-03-27T10:00" }, "someone").event_window).toContain("(GMT+1)");
+    expect(columnsFrom({ ...berlin, startsAt: "2027-03-29T10:00" }, "someone").event_window).toContain("(GMT+2)");
   });
 });
 

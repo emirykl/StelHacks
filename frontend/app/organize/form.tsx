@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { Button } from "../components/primitives";
 import { applyToOrganize, type Sent } from "./actions";
+import { ZonePicker } from "./zone-picker";
 import { FORMATS, JUDGING, TEAM_SIZES, type Format, type Judging } from "../../lib/organizing";
 
 /**
@@ -65,11 +66,10 @@ function Filled({ email, onSent, draft }: Props & { draft: Draft }) {
   const [judging, setJudging] = useState<Judging>(
     JUDGING.some((one) => one.id === draft["judging"]) ? (draft["judging"] as Judging) : "judges",
   );
-  const [ready, setReady] = useState(draft["judgesReady"] ?? "");
-  const [startsOn, setStartsOn] = useState(draft["startsOn"] ?? "");
+  const [startsAt, setStartsAt] = useState(draft["startsAt"] ?? "");
   const form = useRef<HTMLFormElement>(null);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = `${new Date().toISOString().slice(0, 10)}T00:00`;
   const saved = (name: string, fallback = "") => draft[name] ?? fallback;
 
   /* Kept after every change. A pill or a checkbox changes React state rather
@@ -166,27 +166,26 @@ function Filled({ email, onSent, draft }: Props & { draft: Draft }) {
 
         <div className="grid gap-5 sm:grid-cols-2">
           <Field
-            name="startsOn"
-            label="Start date"
-            type="date"
+            name="startsAt"
+            label="Starts"
+            type="datetime-local"
             min={today}
-            defaultValue={saved("startsOn")}
-            onChange={setStartsOn}
+            defaultValue={saved("startsAt")}
+            onChange={setStartsAt}
           />
-          <Field name="endsOn" label="End date" type="date" min={startsOn || today} defaultValue={saved("endsOn")} />
+          <Field name="endsAt" label="Ends" type="datetime-local" min={startsAt || today} defaultValue={saved("endsAt")} />
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field name="participantsEstimate" label="Expected hackers" placeholder="150" inputMode="numeric" defaultValue={saved("participantsEstimate")} />
-          <Field
-            name="prizeEstimate"
-            label="Prize pool (USD)"
-            placeholder="10,000"
-            inputMode="numeric"
-            defaultValue={saved("prizeEstimate")}
-            icon={<span className="text-ink-faint">$</span>}
-          />
-        </div>
+        <ZonePicker initial={saved("timeZone")} />
+
+        <Field
+          name="prizeEstimate"
+          label="Prize pool (USD)"
+          placeholder="10,000"
+          inputMode="numeric"
+          defaultValue={saved("prizeEstimate")}
+          icon={<span className="text-ink-faint">$</span>}
+        />
 
         <label className="flex w-fit cursor-pointer items-center gap-3 text-[0.9375rem] font-semibold text-ink">
           <input
@@ -217,22 +216,9 @@ function Filled({ email, onSent, draft }: Props & { draft: Draft }) {
           onChange={(value) => setJudging(value as Judging)}
           options={JUDGING.map((one) => ({ value: one.id, label: one.label }))}
         />
-
-        {judging !== "community" && (
-          <Pills
-            name="judgesReady"
-            label="Are your judges ready?"
-            value={ready}
-            onChange={setReady}
-            options={[
-              { value: "yes", label: "Yes" },
-              { value: "no", label: "Not yet" },
-            ]}
-          />
-        )}
       </Group>
 
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="grid justify-items-center gap-3 text-center">
         <Button type="submit" disabled={sending}>
           {sending ? "Sending" : "Send application"}
         </Button>
@@ -314,7 +300,7 @@ function Field({
   defaultValue?: string;
   placeholder?: string;
   inputMode?: "numeric";
-  type?: "text" | "email" | "date";
+  type?: "text" | "email" | "datetime-local";
   min?: string;
   icon?: ReactNode;
   onChange?: (value: string) => void;
