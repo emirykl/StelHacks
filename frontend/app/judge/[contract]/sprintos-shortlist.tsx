@@ -99,6 +99,7 @@ export interface SprintOsShortlistProps {
   /** Another control is mid-request, or a run this flow did not start is going. */
   busy: boolean;
   trackOf: (team: number) => string;
+  criteriaOf: (team: number) => readonly { id: string; weightBps: number }[];
   onStart: (stage: Stage, teams: number[] | null) => Promise<boolean>;
   onShortlist: (size: number | null) => Promise<void>;
   reload: () => Promise<void>;
@@ -107,8 +108,21 @@ export interface SprintOsShortlistProps {
 }
 
 export function SprintOsShortlist(props: SprintOsShortlistProps) {
-  const { contractId, open, count, shortlistSize, runs, reviews, busy, trackOf, onStart, onShortlist, reload, onActive } =
-    props;
+  const {
+    contractId,
+    open,
+    count,
+    shortlistSize,
+    runs,
+    reviews,
+    busy,
+    trackOf,
+    criteriaOf,
+    onStart,
+    onShortlist,
+    reload,
+    onActive,
+  } = props;
 
   const [intent, setIntent] = useState<Intent | null>(null);
   const [starting, setStarting] = useState(false);
@@ -172,7 +186,7 @@ export function SprintOsShortlist(props: SprintOsShortlistProps) {
       try {
         if (shortlistSize === null) await onShortlist(DEFAULT_SHORTLIST);
 
-        const teams = [...shortlistOf(reviews, size)];
+        const teams = [...shortlistOf(reviews, size, criteriaOf)];
 
         if (teams.length === 0) {
           /* Nothing scored, so there is nothing to read deeply. The quick
@@ -195,7 +209,7 @@ export function SprintOsShortlist(props: SprintOsShortlistProps) {
         advancing.current = false;
       }
     })();
-  }, [intent, run, reviews, runs, size, shortlistSize, keep, onShortlist, onStart, reload]);
+  }, [intent, run, reviews, runs, size, shortlistSize, keep, onShortlist, onStart, reload, criteriaOf]);
 
   /* Deep finished, or failed: the flow is over either way, and the panel below
      is where the judge goes next. */

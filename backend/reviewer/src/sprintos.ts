@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Criterion } from "./chain.js";
 import { settings } from "./config.js";
 import type { Outcome } from "./db.js";
+import { repositoryOf } from "./github.js";
 import { titleOf, type Hackathon, type Project, type Stage } from "./prompt.js";
 import { validate, weightedTotal, type Confidence } from "./schema.js";
 
@@ -31,6 +32,8 @@ export interface Request {
   project: Project;
   hackathon: Hackathon;
   criteria: readonly Criterion[];
+  /** The commit that stood when submissions closed, or null when it could not be resolved. */
+  commitSha: string | null;
 }
 
 interface SprintOSCriterion {
@@ -129,13 +132,35 @@ function clip(text: string, max: number): string {
  * the team walking through it, so both are sent rather than one in place of
  * the other.
  */
-function evidenceLinks(project: Project): Array<{ url: string; type: "repo" | "demo" }> {
+function evidenceLinks({ project, commitSha }: Request): Array<{ url: string; type: "repo" | "demo" }> {
   const links: Array<{ url: string; type: "repo" | "demo" }> = [];
-  if (project.repositoryUrl) links.push({ url: project.repositoryUrl, type: "repo" });
+  const repository = repositoryAt(project.repositoryUrl, commitSha);
+  if (repository) links.push({ url: repository, type: "repo" });
   if (project.liveUrl && project.liveUrl !== project.repositoryUrl) links.push({ url: project.liveUrl, type: "demo" });
   if (project.demoVideoUrl) links.push({ url: project.demoVideoUrl, type: "demo" });
   return links;
 }
+
+/**
+ * The repository as it stood when submissions closed.
+ *
+ * A bare address means whatever the default branch holds by the time a judge
+ * presses the button, so a team that kept working after the close would be
+ * reviewed on code it never submitted while the row named the older commit.
+ * With no commit to name, the repository is left out rather than read as it is
+ * today. A host other than GitHub has no commit to look up, so its address goes
+ * as the team gave it.
+ */
+function repositoryAt(url: string | null, commitSha: string | null): string | null {
+  const repo = repositoryOf(url);
+
+  if (repo === null) return url;
+
+  return commitSha === null ? null : `https://github.com/${repo.owner}/${repo.name}/tree/${commitSha}`;
+}
+
+const NOT_AS_SUBMITTED =
+  "The repository was not read: the commit that stood when submissions closed could not be resolved.";
 
 /**
  * Everything the team wrote about their project, in the one field SprintOS
@@ -237,9 +262,17 @@ function securityLines(security: SprintOSSecurity | undefined): string[] {
  * starting point to tune, not a claim that these thresholds are right.
  */
 function recommendationFor(report: SprintOSReport): "PASS" | "MANUAL_REVIEW" | "LOW_PRIORITY" {
+  /* The overall number counts what SprintOS could not see as nothing, so a low
+     one says little here. Somebody has to look. */
+  if (report.criteria.some(unverified)) return "MANUAL_REVIEW";
   if (report.recommendation === "ReadyForReview" && report.advisory_score >= 70) return "PASS";
   if (report.advisory_score < 30) return "LOW_PRIORITY";
   return "MANUAL_REVIEW";
+}
+
+/** SprintOS could not see enough to judge this one. The number beside it is a placeholder. */
+function unverified(criterion: SprintOSCriterion): boolean {
+  return criterion.verdict === "cannot_verify";
 }
 
 const CONFIDENCE_RANK: Record<Confidence, number> = { low: 0, medium: 1, high: 2 };
@@ -260,21 +293,34 @@ function overallConfidence(criteria: readonly SprintOSCriterion[]): Confidence {
  * SprintOS did not return is simply absent, which `validate` refuses by name
  * rather than scoring as zero. Counting an unanswered criterion as zero would
  * turn a review that failed into one that ranks.
+ *
+ * One SprintOS answered with "cannot verify" goes on without a score, and is
+ * named among the missing information with the reason. Its placeholder number
+ * must not be stored: the collection service builds the cards that stand in for
+ * an absent judge from these rows, and a zero there would be counted as a verdict.
  */
-function asAnswer(report: SprintOSReport): Record<string, unknown> {
+function asAnswer(report: SprintOSReport, unread: readonly string[]): Record<string, unknown> {
+  const unseen = report.criteria.filter(unverified);
+  const missing = [
+    ...unread,
+    ...unseen.map((one) => `${titleOf(one.id)} could not be verified, so it has no score. ${one.rationale}`.trim()),
+    /* SprintOS lists the same criteria under their ids. Said once is enough. */
+    ...report.missing_information.filter((line) => !unseen.some((one) => line.startsWith(`${one.id}: `))),
+  ];
   const criteria: Record<string, unknown> = {};
 
   for (const criterion of report.criteria) {
     criteria[criterion.id] = {
       /* SprintOS scores out of a hundred; the contract keeps tenths. Scaled
          here, at the boundary, so everything after it reads one scale. */
-      score: typeof criterion.score === "number" ? Math.round(criterion.score * 10) : criterion.score,
+      score: unverified(criterion)
+        ? null
+        : typeof criterion.score === "number"
+          ? Math.round(criterion.score * 10)
+          : criterion.score,
       reason: criterion.rationale,
       evidence: criterion.supporting_links,
-      concerns:
-        criterion.verdict === "cannot_verify"
-          ? ["SprintOS could not verify this criterion from the submitted evidence."]
-          : [],
+      concerns: [],
     };
   }
 
@@ -285,7 +331,7 @@ function asAnswer(report: SprintOSReport): Record<string, unknown> {
     security.length > 0
       ? `${report.security?.findings.length} security note(s)${high > 0 ? `, ${high} high` : ""}`
       : null,
-    report.missing_information.length > 0 ? `Missing: ${report.missing_information.join("; ")}` : null,
+    missing.length > 0 ? `Missing: ${missing.join("; ")}` : null,
   ]
     .filter((part) => part !== null)
     .join(". ");
@@ -297,8 +343,8 @@ function asAnswer(report: SprintOSReport): Record<string, unknown> {
     strengths: [],
     /* Security notes first: a judge about to clone this repository wants them
        before anything else. They change no score. */
-    weaknesses: [...security, ...report.missing_information],
-    missingInformation: report.missing_information,
+    weaknesses: [...security, ...missing],
+    missingInformation: missing,
     criteria,
   };
 }
@@ -328,10 +374,11 @@ function waitFor(ms: number): Promise<void> {
  * in the slice failed because one answer was malformed.
  */
 async function reviewOne(request: Request): Promise<Outcome> {
-  const links = evidenceLinks(request.project);
+  const links = evidenceLinks(request);
+  const unread = request.project.repositoryUrl && !links.some((link) => link.type === "repo") ? [NOT_AS_SUBMITTED] : [];
 
   if (links.length === 0) {
-    return { status: "failed", why: "no repository or demo link to review" };
+    return { status: "failed", why: unread[0] ?? "no repository or demo link to review" };
   }
 
   const body = {
@@ -414,9 +461,17 @@ async function reviewOne(request: Request): Promise<Outcome> {
       };
     }
 
+    /* With nothing verified there is no review, only a total of zero that
+       would place the project last. It is read by hand instead. */
+    if (report.criteria.length > 0 && report.criteria.every(unverified)) {
+      const notes = [...unread, ...(report.missing_information ?? []).slice(0, 3)];
+
+      return { status: "failed", why: ["SprintOS could not verify any criterion.", ...notes].join(" ") };
+    }
+
     /* The same gate the model-backed path went through. A backend that could
        skip it would be a looser second way into the ranking. */
-    const checked = validate(asAnswer(report), request.criteria);
+    const checked = validate(asAnswer(report, unread), request.criteria);
 
     if (!checked.ok) {
       return { status: "failed", why: `SprintOS's report was refused: ${checked.why}` };

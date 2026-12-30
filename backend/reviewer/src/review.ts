@@ -123,9 +123,10 @@ interface Prepared {
  * by the time a judge presses the button.
  *
  * A repository that cannot be read does not stop the project from being
- * reviewed. It is recorded with no commit, and the backend reports "no
- * repository or demo link" for that one project rather than this function
- * throwing and taking the slice with it.
+ * reviewed. It is recorded with no commit and its address is not sent, because
+ * the code it holds today is not what the team submitted. The backend says so
+ * for that one project rather than this function throwing and taking the slice
+ * with it.
  */
 async function prepare(
   run: Run,
@@ -134,6 +135,8 @@ async function prepare(
   criteria: readonly Criterion[],
   closedAt: Date,
 ): Promise<Prepared> {
+  const commitSha = await commitPinnedAt(project, closedAt);
+
   return {
     project,
     request: {
@@ -142,8 +145,9 @@ async function prepare(
       project,
       hackathon,
       criteria,
+      commitSha,
     },
-    commitSha: await commitPinnedAt(project, closedAt),
+    commitSha,
     /* Nothing is read here to be left unread. When the backend could not read
        all of a repository it says so in the review itself. */
     unread: [],
@@ -160,8 +164,8 @@ async function commitPinnedAt(project: Project, closedAt: Date): Promise<string 
     return await commitAt(repo, closedAt);
   } catch {
     /* A repository that will not answer is not a reason to skip the project:
-       the backend still has the links, and the review records what it could
-       and could not see. */
+       the backend still has the other links, and the review records what it
+       could and could not see. */
     return null;
   }
 }

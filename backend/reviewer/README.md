@@ -33,7 +33,7 @@ A judge or an organizer asks for a run from the panel, which writes a row to
    `submissions`;
 2. pins each repository to the commit that was current when submissions closed;
 3. sends each project to SprintOS's Review API, five at a time, with the rubric,
-   the repository and demo links and the team's technical overview. **quick**
+   the repository at that commit, the demo links and the team's technical overview. **quick**
    asks for a standard review, **deep** for one that reads the source. SprintOS
    fetches the evidence and writes the answer itself;
 4. validates every answer against the rubric and writes it, with the model
@@ -50,5 +50,14 @@ the projects it already wrote are skipped.
 - a score outside 0 to 100;
 - a score above 50 with no evidence quoted, because a well written description
   must not by itself earn a high score.
+
+A criterion SprintOS could not verify is stored without a score and named under
+the missing information. It never becomes a zero: the total counts only what was
+seen, the shortlist does not cut a project on it, and the collection service
+builds no stand-in card from an incomplete review. A project with nothing
+verified is read by hand.
+
+A repository whose commit at the close cannot be resolved is not sent at all,
+because what it holds today is not what the team submitted.
 
 A refused answer, an error from SprintOS, and a project with no link to read are all stored as rows with a reason, never as silence.

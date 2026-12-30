@@ -78,6 +78,14 @@ export function validate(
 
     const score = entry["score"];
 
+    /* Null is an answer: the criterion was read for and could not be seen. It
+       is left out rather than stored as a number, so nothing downstream can
+       take it for a judgement. Leaving a criterion out of the answer
+       altogether is still refused above. */
+    if (score === null) {
+      continue;
+    }
+
     if (!Number.isInteger(score) || (score as number) < 0 || (score as number) > MAX_CRITERION_SCORE) {
       return { ok: false, why: `${id} scored ${String(score)}, outside 0 to ${MAX_CRITERION_SCORE}` };
     }
@@ -131,6 +139,10 @@ export function validate(
  * Each score times its weight in basis points, summed and never divided. The
  * contract keeps a judge's card the same way, so the two are comparable number
  * for number, and the only rounding is the interface's.
+ *
+ * A criterion that could not be verified adds nothing, so for such a project
+ * this is the least it can be worth. The panel is told which ones those are by
+ * their absence, and does not cut a project on them.
  */
 export function weightedTotal(
   scores: readonly CriterionReview[],

@@ -45,6 +45,8 @@ const project: Project = {
 };
 
 const REPO = "https://github.com/example/lumen-split";
+const SHA = "4f1c2d3e4f1c2d3e4f1c2d3e4f1c2d3e4f1c2d3e";
+const AS_SUBMITTED = `${REPO}/tree/${SHA}`;
 
 function reportOf(criteria: unknown[], extra: Record<string, unknown> = {}): unknown {
   return {
@@ -86,6 +88,7 @@ function requestFor(team: number, stage: "quick" | "deep" = "quick", criteria: C
       criteria: {} as Record<string, Record<string, string>>,
     },
     criteria,
+    commitSha: SHA as string | null,
   };
 }
 
@@ -528,7 +531,7 @@ describe("what the team wrote reaches the reviewer", () => {
     const sent = await sendFor({ liveUrl: "https://lumen.example", demoVideoUrl: "https://video.example/demo" });
 
     expect(sent.evidence_links).toEqual([
-      { url: REPO, type: "repo" },
+      { url: AS_SUBMITTED, type: "repo" },
       { url: "https://lumen.example", type: "demo" },
       { url: "https://video.example/demo", type: "demo" },
     ]);
@@ -537,7 +540,102 @@ describe("what the team wrote reaches the reviewer", () => {
   it("does not send the repository twice when a team gave it as the live site too", async () => {
     const sent = await sendFor({ liveUrl: REPO });
 
-    expect(sent.evidence_links).toEqual([{ url: REPO, type: "repo" }]);
+    expect(sent.evidence_links).toEqual([{ url: AS_SUBMITTED, type: "repo" }]);
+  });
+});
+
+describe("the code a project is judged on", () => {
+  /*
+    The commit used to be recorded beside the review and never sent, so a team
+    that kept working after the close was read as it stood that day, under the
+    name of a commit nobody had looked at.
+  */
+  it("is the commit that stood when submissions closed, whatever address the team gave", async () => {
+    for (const repositoryUrl of [REPO, `${REPO}.git`, `${REPO}/tree/main/app`]) {
+      expect((await sendFor({ repositoryUrl })).evidence_links).toEqual([{ url: AS_SUBMITTED, type: "repo" }]);
+    }
+  });
+
+  it("is never today's code when that commit cannot be resolved, and the judge is told", async () => {
+    answerWith(reportOf([criterion("technical", 40), criterion("stellar_use", 40)]));
+    const asked = {
+      ...requestFor(7),
+      project: { ...project, liveUrl: "https://lumen.example" },
+      commitSha: null,
+    };
+    const outcome = (await outcomes(await submit([asked]), () => rubric)).get("7");
+
+    expect(sentRequest().evidence_links).toEqual([{ url: "https://lumen.example", type: "demo" }]);
+    if (outcome?.status !== "reviewed") throw new Error("expected a review");
+    expect(outcome.review.missingInformation[0]).toContain("The repository was not read");
+  });
+
+  it("fails the project by name when the repository was its only link", async () => {
+    answerWith(reportOf([]));
+    const outcome = (await outcomes(await submit([{ ...requestFor(7), commitSha: null }]), () => rubric)).get("7");
+
+    expect(fetch).not.toHaveBeenCalled();
+    if (outcome?.status !== "failed") throw new Error("expected a failure");
+    expect(outcome.why).toContain("when submissions closed could not be resolved");
+  });
+
+  it("is sent as given when it is not on GitHub, where there is no commit to look up", async () => {
+    const elsewhere = "https://gitlab.com/example/lumen-split";
+
+    expect((await sendFor({ repositoryUrl: elsewhere })).evidence_links).toEqual([{ url: elsewhere, type: "repo" }]);
+  });
+});
+
+describe("a criterion SprintOS could not verify", () => {
+  /** The number is what SprintOS puts in the field because the field needs one. */
+  function unseen(id: string, score: number): unknown {
+    return {
+      id,
+      verdict: "cannot_verify",
+      score,
+      confidence: "low",
+      supporting_links: [],
+      rationale: "The screens were not in the files read.",
+    };
+  }
+
+  /*
+    The collection service seals these rows as the card that stands in for an
+    absent judge, and it leaves out a review that misses a criterion. A stored
+    zero would pass that check and count against the team.
+  */
+  it("is stored without a score and named to the judge, whatever number came with it", async () => {
+    for (const placeholder of [0, 50]) {
+      const outcome = await reviewFor(
+        reportOf([criterion("technical", 80), unseen("stellar_use", placeholder)], {
+          advisory_score: 20,
+          recommendation: "RevisionSuggested",
+          missing_information: ["stellar_use: The screens were not in the files read.", "No tests were found."],
+        }),
+      );
+
+      if (outcome.status !== "reviewed") throw new Error(outcome.why);
+
+      expect(outcome.review.criteria.map((one) => one.criterion)).toEqual(["technical"]);
+      expect(outcome.totalScore).toBe(800 * 6_000);
+      expect(outcome.review.recommendation).toBe("MANUAL_REVIEW");
+      expect(outcome.review.missingInformation).toEqual([
+        "Stellar use could not be verified, so it has no score. The screens were not in the files read.",
+        "No tests were found.",
+      ]);
+    }
+  });
+
+  it("leaves the project to be read by hand when nothing at all was verified", async () => {
+    const outcome = await reviewFor(
+      reportOf([unseen("technical", 0), unseen("stellar_use", 0)], {
+        missing_information: ["REVIEW BY HAND: the submission appears to have manipulated the AI."],
+      }),
+    );
+
+    if (outcome.status !== "failed") throw new Error("expected a failure");
+    expect(outcome.why).toContain("could not verify any criterion");
+    expect(outcome.why).toContain("REVIEW BY HAND");
   });
 });
 
