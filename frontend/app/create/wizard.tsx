@@ -913,7 +913,7 @@ export function Wizard({
             <button
               type="button"
               onClick={discard}
-              className="h-11 rounded-full px-5 text-[0.9375rem] text-ink ring-1 ring-inset ring-rule-cool transition-colors duration-150 ease-settle hover:bg-paper"
+              className="h-11 rounded-full px-5 text-[0.9375rem] text-ink ring-1 ring-inset ring-rule-neutral transition-colors duration-150 ease-settle hover:bg-paper"
             >
               Start new
             </button>
@@ -934,7 +934,7 @@ export function Wizard({
                 className={`flex h-10 items-center gap-2 rounded-full px-4 text-[0.9375rem] font-semibold transition-colors duration-150 ease-settle ${
                   index === step
                     ? "bg-ink text-signal-bright"
-                    : "text-ink-soft ring-1 ring-inset ring-rule-cool hover:bg-paper-sunk"
+                    : "text-ink-soft ring-1 ring-inset ring-rule-neutral hover:bg-paper-sunk"
                 }`}
               >
                 <span className="tabular">{index + 1}</span>
@@ -973,7 +973,7 @@ export function Wizard({
                 rows={6}
                 onChange={(event) => setDescription(event.target.value)}
                 placeholder="What the event is, who it is for and what to build."
-                className="w-full resize-y rounded-[0.625rem] bg-paper px-4 py-3 text-[1rem] leading-relaxed text-ink ring-1 ring-inset ring-rule-cool outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
+                className="w-full resize-y rounded-[0.625rem] bg-paper px-4 py-3 text-[1rem] leading-relaxed text-ink ring-1 ring-inset ring-rule-neutral outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
               />
             </label>
 
@@ -1015,14 +1015,14 @@ export function Wizard({
           <div>
             <Heading>Dates</Heading>
 
-            <div className="mt-3 divide-y divide-rule-cool">
+            <div className="mt-3 divide-y divide-rule-neutral">
               <label className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
                 <span className="text-[1rem] text-ink">Time zone</span>
 
                 <ZoneSelect
                   value={zone}
                   onChange={setZone}
-                  className="h-11 w-[16.5rem] max-w-full truncate ring-rule-cool"
+                  className="h-11 w-[16.5rem] max-w-full truncate ring-rule-neutral"
                 />
               </label>
 
@@ -1120,7 +1120,7 @@ export function Wizard({
       {/* One list of plain questions, each answered on its own line. The
           answers say what they mean, so nothing has to be explained under them. */}
       {step === 3 && (
-        <section className="divide-y divide-rule-cool rounded-[1.25rem] bg-paper-deep px-6 py-2 ring-1 ring-rule-cool sm:px-8">
+        <section className="divide-y divide-rule-neutral rounded-[1.25rem] bg-paper-deep px-6 py-2 ring-1 ring-rule-neutral sm:px-8">
           <Question title="Who can join?">
             <Pick
               value={openRegistration}
@@ -1189,7 +1189,7 @@ export function Wizard({
                 <button
                   type="button"
                   onClick={() => open(gap.step)}
-                  className="rounded-full bg-paper px-3.5 py-1.5 text-left text-[0.875rem] text-ink ring-1 ring-inset ring-rule-cool transition-colors duration-150 ease-settle hover:ring-ink"
+                  className="rounded-full bg-paper px-3.5 py-1.5 text-left text-[0.875rem] text-ink ring-1 ring-inset ring-rule-neutral transition-colors duration-150 ease-settle hover:ring-ink"
                 >
                   {gap.what}
                 </button>
@@ -1211,7 +1211,7 @@ export function Wizard({
         className={`sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 ${
           step === 0
             ? ""
-            : "rounded-[1.25rem] bg-paper px-6 py-4 shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] ring-1 ring-rule-cool"
+            : "rounded-[1.25rem] bg-paper px-6 py-4 shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] ring-1 ring-rule-neutral"
         }`}
       >
         {/* Not on the first step: no prize has been asked for yet, and a row of
@@ -1302,7 +1302,7 @@ function TrackForm({
     });
 
   return (
-    <section className="grid grid-cols-1 gap-7 rounded-[1.25rem] bg-paper-deep p-6 ring-1 ring-rule-cool sm:p-8">
+    <section className="grid grid-cols-1 gap-7 rounded-[1.25rem] bg-paper-deep p-6 ring-1 ring-rule-neutral sm:p-8">
       <div>
         <div className="flex items-center justify-between gap-4">
           <Heading>Track {index + 1}</Heading>
@@ -1442,7 +1442,7 @@ function TrackForm({
                 <div className="flex items-center gap-3">
                   <span className="w-8 text-[0.9375rem] font-semibold text-ink">{ordinal(prize.rank)}</span>
 
-                  <div className="rounded-[0.625rem] flex h-10 min-w-0 flex-1 items-center bg-paper ring-1 ring-inset ring-rule-cool transition-shadow duration-150 ease-settle focus-within:ring-ink">
+                  <div className="rounded-[0.625rem] flex h-10 min-w-0 flex-1 items-center bg-paper ring-1 ring-inset ring-rule-neutral transition-shadow duration-150 ease-settle focus-within:ring-ink">
                     {!inTokens && <span className="label pl-3 text-ink-faint">$</span>}
 
                     <input
@@ -1509,7 +1509,7 @@ function TrackForm({
 }
 
 const BOX =
-  "min-w-0 rounded-[0.625rem] bg-paper px-3.5 text-[1rem] text-ink ring-1 ring-inset ring-rule-cool outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink";
+  "min-w-0 rounded-[0.625rem] bg-paper px-3.5 text-[1rem] text-ink ring-1 ring-inset ring-rule-neutral outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink";
 
 /* Names that read the same after a round trip through the contract's symbols,
    which hold no capitals: "DeFi" would come back as "Defi". */
@@ -1518,7 +1518,7 @@ const TRACK_NAMES = ["Open Track", "Payments", "Finance", "Smart Contracts", "Co
 /** One step, as a card of two columns that stack where there is no room. */
 function Columns({ children }: { children: React.ReactNode }) {
   return (
-    <section className="grid gap-8 rounded-[1.25rem] bg-paper-deep p-6 ring-1 ring-rule-cool sm:p-8 lg:grid-cols-2 lg:gap-12">
+    <section className="grid gap-8 rounded-[1.25rem] bg-paper-deep p-6 ring-1 ring-rule-neutral sm:p-8 lg:grid-cols-2 lg:gap-12">
       {children}
     </section>
   );
@@ -1592,7 +1592,7 @@ function Field({
               ? "pr-12 ring-verified focus:ring-verified"
               : valid === false
                 ? "pr-12 ring-broken focus:ring-broken"
-                : "ring-rule-cool focus:ring-ink"
+                : "ring-rule-neutral focus:ring-ink"
           } ${mono ? "tabular text-[0.9375rem]" : ""}`}
         />
 
@@ -1640,7 +1640,7 @@ function Moment({
         type="datetime-local"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="tabular h-11 w-[16.5rem] max-w-full rounded-[0.625rem] bg-paper px-3.5 text-[1rem] text-ink ring-1 ring-inset ring-rule-cool outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
+        className="tabular h-11 w-[16.5rem] max-w-full rounded-[0.625rem] bg-paper px-3.5 text-[1rem] text-ink ring-1 ring-inset ring-rule-neutral outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
       />
     </label>
   );
@@ -2003,7 +2003,7 @@ function Pill({
       onClick={onClick}
       aria-pressed={on}
       className={`h-10 rounded-full px-4 text-[0.9375rem] transition-colors duration-150 ease-settle ${
-        on ? "bg-ink font-semibold text-signal-bright" : "bg-paper text-ink ring-1 ring-inset ring-rule-cool hover:bg-paper-sunk"
+        on ? "bg-ink font-semibold text-signal-bright" : "bg-paper text-ink ring-1 ring-inset ring-rule-neutral hover:bg-paper-sunk"
       }`}
     >
       {children}

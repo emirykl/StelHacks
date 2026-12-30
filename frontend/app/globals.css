@@ -51,9 +51,9 @@
   --color-paper: oklch(99.2% 0.003 95);
   --color-paper-sunk: oklch(97.4% 0.004 95);
   /* Under a form's white boxes, so the parts to fill in are the light ones. */
-  /* Cool where the rest is warm: a warm grey this dark reads as aged paper. */
-  --color-paper-deep: oklch(96.3% 0.006 255);
-  --color-rule-cool: oklch(88% 0.012 255);
+  /* No tint at all: warm at this depth reads as aged paper, and cool as blue. */
+  --color-paper-deep: oklch(96.5% 0 0);
+  --color-rule-neutral: oklch(89% 0 0);
   --color-ink: oklch(19% 0.008 60);
   --color-ink-soft: oklch(46% 0.01 60);
   --color-ink-faint: oklch(66% 0.008 60);
