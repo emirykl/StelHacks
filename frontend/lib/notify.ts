@@ -20,8 +20,10 @@ const endpoint = "https://api.resend.com/emails";
 
 interface Note {
   subject: string;
-  /** Plain text. Nothing here is worth a template, and a text mail cannot spoof itself. */
+  /** Plain text, always sent, and all a note to ourselves needs. */
   body: string;
+  /** The same words laid out, for a letter to somebody outside the team. */
+  html?: string;
 }
 
 export async function tellUs(note: Note): Promise<void> {
@@ -39,7 +41,7 @@ export async function tellThem(to: string, note: Note): Promise<void> {
   await send(to, note);
 }
 
-async function send(to: string | undefined, { subject, body }: Note): Promise<void> {
+async function send(to: string | undefined, { subject, body, html }: Note): Promise<void> {
   const key = process.env["RESEND_API_KEY"];
 
   if (key === undefined || to === undefined) {
@@ -60,7 +62,7 @@ async function send(to: string | undefined, { subject, body }: Note): Promise<vo
         Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ from, to, subject, text: body }),
+      body: JSON.stringify({ from, to, subject, text: body, ...(html === undefined ? {} : { html }) }),
     });
 
     /* Logged rather than thrown. The application is already saved, but a

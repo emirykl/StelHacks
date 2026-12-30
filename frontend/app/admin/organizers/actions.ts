@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { isTier, type Tier } from "../../../lib/organizing";
 import { serverClient } from "../../../lib/supabase/server";
 import { tellThem } from "../../../lib/notify";
+import { approvalMail } from "../../../lib/approval-mail";
 import { SITE } from "../../../lib/site";
 
 /**
@@ -64,31 +65,31 @@ export async function answer(
      fail the decision, which is already written. */
   const { data } = await db
     .from("organizer_applications")
-    .select("contact_email, event_name")
+    .select("contact_email, event_name, event_window")
     .eq("id", target)
     .maybeSingle();
 
   if (data !== null) {
     const written = note.trim();
-    const approved = verdict === "approved";
+    const event = String(data["event_name"]);
 
-    await tellThem(String(data["contact_email"]), {
-      subject: approved
-        ? `Your StelHacks organizer application was approved`
-        : `About your StelHacks organizer application`,
-      body: [
-        approved
-          ? `Good news: your application for ${String(data["event_name"])} was approved. You can now create your hackathon.`
-          : `Thank you for applying with ${String(data["event_name"])}. We are not able to approve it this time.`,
-        written.length === 0 ? null : `\n${written}`,
-        "",
-        approved ? `Create it here: ${SITE}/create` : `You can apply again any time: ${SITE}/organize`,
-        "",
-        "The StelHacks team",
-      ]
-        .filter((line) => line !== null)
-        .join("\n"),
-    });
+    await tellThem(
+      String(data["contact_email"]),
+      verdict === "approved"
+        ? approvalMail({ event, dates: String(data["event_window"]), note: written })
+        : {
+            subject: "About your StelHacks organizer application",
+            body: [
+              `Thank you for applying with ${event}. We are not able to approve it this time.`,
+              "",
+              written,
+              "",
+              `You can apply again any time: ${SITE}/organize`,
+              "",
+              "The StelHacks team",
+            ].join("\n"),
+          },
+    );
   }
 
   revalidatePath("/admin/organizers");
