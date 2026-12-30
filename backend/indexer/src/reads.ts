@@ -89,10 +89,6 @@ async function ask(client: HackathonCore, event: ProjectedEvent): Promise<Answer
             placements: ranking.map((placement) => ({
               rank: placement.rank,
               team: placement.team,
-              final_score: placement.final_score,
-              judge_average: placement.judge_average,
-              community: placement.community,
-              decided_by: placement.decided_by,
             })),
           },
         };

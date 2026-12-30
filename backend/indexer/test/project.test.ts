@@ -56,7 +56,6 @@ function log(): { events: ProjectedEvent[]; reads: StoredRead[] } {
     at("PhaseAdvanced", { phase: Phase.Screening }),
     at("PhaseAdvanced", { phase: Phase.Judging }),
     at("PhaseAdvanced", { phase: Phase.Reveal }),
-    at("ScoreRevealed", { judge: JUDGE, team: 1, weighted: 860000 }),
     at("TrackRanked", { track: "payments", ranked: 1 }),
     at("ResultsFinalized", { at: "1756080000" }),
     at("PhaseAdvanced", { phase: Phase.Settlement }),
@@ -89,10 +88,6 @@ function log(): { events: ProjectedEvent[]; reads: StoredRead[] } {
           {
             rank: 1,
             team: 1,
-            final_score: 688000,
-            judge_average: 860000,
-            community: 0,
-            decided_by: 0,
           },
         ],
       },
@@ -205,7 +200,7 @@ describe("what the log says about one hackathon", () => {
 
   it("takes the ranking from the read, because the event only counts it", () => {
     expect(rows.results).toHaveLength(1);
-    expect(rows.results[0]!.final_score).toBe(688000);
+    expect(rows.results[0]!.team_id).toBe(1);
   });
 
   /**

@@ -78,10 +78,12 @@ describe("which refusals are worth saying out loud", () => {
     expect(nothingToDo(refusal(simulated(32)))).toBe(true);
     expect(nothingToDo(refusal(simulated(30)))).toBe(true);
     expect(nothingToDo(refusal(simulated(81)))).toBe(true);
+    expect(nothingToDo(refusal(simulated(89)))).toBe(true);
     expect(nothingToDo(refusal(simulated(84)))).toBe(true);
 
     expect(named(32)).toBe("DeadlineNotReached");
     expect(named(30)).toBe("WrongPhase");
+    expect(named(89)).toBe("WinnersNotChosen");
     expect(named(81)).toBe("SafetyWindowOpen");
     expect(named(84)).toBe("SettlementIncomplete");
   });

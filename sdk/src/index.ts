@@ -26,6 +26,7 @@ export {
   type UnknownEvent,
   type RawEvent,
 } from "./events.js";
+export { MAX_CRITERION_SCORE, MAX_WEIGHTED_SCORE, WEIGHT_TOTAL_BPS } from "./scale.js";
 export { validateSubmission, type SubmissionProblem } from "./submission.js";
 export { toHex, fromHex } from "./hex.js";
 export { spec } from "./spec.js";

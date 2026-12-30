@@ -1,462 +1,130 @@
 import { rpc } from "@stellar/stellar-sdk";
-import { aiScorecardLeaf, ballotLeaf, scorecardLeaf, spec } from "@stelhacks/sdk";
+import { PickStatus, spec } from "@stelhacks/sdk";
 
-import { cardsFrom, timeToSeal } from "./ai.js";
-import { core, sealer } from "./core.js";
-import { aiRules } from "./rules.js";
-import { judgesBehind, reminderDue, reminderText } from "./reminders.js";
-import { proofFor, seal } from "./seal.js";
-import {
-  everyHackathon,
-  heldAiCards,
-  heldBallots,
-  heldScorecards,
-  ensureReviewRun,
-  judgingProgress,
-  remindJudges,
-  keepAiCards,
-  leaves,
-  reviewedCriteria,
-  tracksOf,
-} from "./store.js";
+import { orderOf } from "./ai.js";
+import { settings } from "./config.js";
+import { core } from "./core.js";
+import { everyHackathon, reviewsOf, reviewUnderway, standing } from "./store.js";
 
 /**
- * Getting the sealed entries onto the chain without anybody asking.
+ * Seeing that a hackathon in judging ends with winners.
  *
- * The service already held every scorecard, every ballot and the tree they
- * build; what it did not do was act. `POST /seal` had to be called by hand and
- * nothing at all revealed the entries afterwards, so a hackathon judged
- * perfectly well arrived at its ranking with no scores on chain to rank.
+ * Judges choose them and sign for them, and most of the time this has nothing
+ * to do. It is here for the bench that goes quiet:
  *
- * Four moments, and the contract decides all of them:
+ *   While judging is open     ask for the AI review if nobody has, and let the
+ *                             site send whatever notices have come due
+ *   Once the window has shut  hand in the AI review's order for every track
+ *                             the judges left undecided
  *
- *   Judging, its last hour           seal the AI's cards, where the rules let
- *                                    the AI stand in for a judge
- *   Judging, once the window shuts   publish the root that commits to the set
- *   Reveal                           open every entry under those roots
- *   Reveal, once they are all open   rank, since nothing is left to wait for
- *
- * Nothing here is a decision either. The root is a pure function of the entries
- * held, the reveals are authorized by their proofs rather than by this service,
- * and a contract that is not ready refuses the call. The only thing this adds
- * is being awake, the same as the clock.
- *
- * It is separate from the clock because of what it holds. Sealed entries live
- * behind a wall no client role can reach, and the process on the other side of
- * that wall is this one; moving the work to a service that has to be handed the
- * scorecards to do it would put them somewhere new for no gain.
+ * The contract takes that order from one address only, the one the frozen rules
+ * named, and only after the close, and never over a list the judges agreed on.
+ * So a fault here can delay a result and cannot replace one.
  */
 
-/** The phase a hackathon has to be in for each half of the job. */
 const JUDGING = 4;
-const REVEAL = 5;
 
-/**
- * Refusals that mean "not this hackathon, not yet" rather than a fault.
- *
- * Every one of them is an ordinary state of an event that is simply somewhere
- * else in its life, or of an entry the contract is right to leave out: a window
- * still open, a root already published, a judge who stepped away, a voter who
- * is not eligible. Read by code rather than by message, because the
- * generated client reports an error's doc comment rather than its name.
- */
-const EXPECTED = new Set(
-  [
-    "WrongPhase",
-    "DeadlineNotReached",
-    "RootAlreadyPublished",
-    "RootMissing",
-    "CommunityVoteDisabled",
-    "ScorecardAlreadyRecorded",
-    "BallotAlreadyCounted",
-    "NotJudge",
-    "JudgeRecused",
-    "VoterNotEligible",
-    "NotFound",
-    "DeadlinePassed",
-    "DisqualificationUnresolved",
-  ].map((name) => {
-    const found = spec.errorCases().find((error) => error.name().toString() === name);
-
-    if (found === undefined) {
-      throw new Error(`the contract has no ${name} error, so a refusal cannot be read`);
-    }
-
-    return found.value();
-  }),
-);
-
-function refusalIn(error: string): number | null {
-  const found = /Error\(Contract, #(\d+)\)/.exec(error);
-
-  return found === null ? null : Number(found[1]);
-}
-
-function named(code: number): string {
-  const found = spec.errorCases().find((error) => error.value() === code);
-
-  return found === undefined ? `contract error ${code}` : found.name().toString();
-}
-
-/**
- * Sends one prepared call, unless the contract has already said no.
- *
- * The refusal is read off the simulation rather than caught from the send, so
- * an event that is not ready costs one simulated call and no fee.
- */
-async function put(built: { simulation?: unknown; signAndSend: () => Promise<unknown> }): Promise<
-  string | null
-> {
-  const simulation = built.simulation as rpc.Api.SimulateTransactionResponse | undefined;
-
-  if (simulation !== undefined && rpc.Api.isSimulationError(simulation)) {
-    const code = refusalIn(simulation.error);
-
-    if (code !== null && EXPECTED.has(code)) {
-      return null;
-    }
-
-    return code === null ? simulation.error : `refused: ${named(code)}`;
-  }
-
-  await built.signAndSend();
-
-  return null;
-}
-
-/*
-  When a reveal last failed, per hackathon.
-
-  The reveal reads every held scorecard in full, ciphertext and all, and a pass
-  that fails is retried on the next lap. One entry the contract keeps refusing,
-  or a drand node that will not answer, then reads the whole table every two
-  minutes for as long as nobody notices: at a hundred cards that is most of a
-  free tier's monthly egress in a month. Half an hour between attempts still
-  ranks a recovered event within the hour and costs a fifteenth as much.
-*/
-const failedAt = new Map<string, number>();
-const RETRY_AFTER_MS = 30 * 60_000;
-
-/** One hackathon, one round. */
 export async function round(contract: string): Promise<string[]> {
   const client = core(contract);
+  const read = (await client.state()).result;
 
-  /*
-    One state read to decide whether this hackathon is our business at all.
-
-    Cheaper than the alternative it replaced: attempting both halves everywhere
-    meant reading every held scorecard out of the database for events that were
-    still taking sign-ups. The phase can be a moment out of date and it does not
-    matter — the contract refuses anything the read got wrong.
-  */
-  const phase = (await client.phase()).result;
-  const at = phase.isOk() ? Number(phase.unwrap()) : null;
-
-  if (at !== JUDGING && at !== REVEAL) {
+  if (!read.isOk()) {
     return [];
   }
 
-  if (at === REVEAL && Date.now() - (failedAt.get(contract) ?? 0) < RETRY_AFTER_MS) {
+  const state = read.unwrap();
+
+  if (Number(state.phase) !== JUDGING) {
     return [];
   }
 
-  try {
-    const said = await work(client, contract, at);
-
-    if (at === REVEAL) {
-      if (said.length > 0) {
-        failedAt.set(contract, Date.now());
-      } else {
-        failedAt.delete(contract);
-      }
-    }
-
-    return said;
-  } catch (thrown) {
-    if (at === REVEAL) {
-      failedAt.set(contract, Date.now());
-    }
-
-    throw thrown;
-  }
-}
-
-/** The work of one round, for a hackathon already known to be in Judging or Reveal. */
-async function work(
-  client: ReturnType<typeof core>,
-  contract: string,
-  at: number,
-): Promise<string[]> {
   const said: string[] = [];
+  const rules = (await client.constitution()).result.unwrap();
+  const reading = rules.ai_stands_in && (await reviewUnderway(contract));
 
-  if (at === JUDGING) {
-    const rules = await aiRules(contract);
+  /* Reported and carried on from: a notice that did not go out must not hold up
+     the winners. */
+  await notices(contract).catch((thrown: unknown) => {
+    said.push(`${contract}: the notices ${thrown instanceof Error ? thrown.message : String(thrown)}`);
+  });
 
-    if (rules.aiStandsIn) {
-      await ensureReviewRun(contract);
-    }
+  const closed = Date.now() / 1000 >= Number(state.schedule.judging_closes_at);
 
-    /* A reminder that cannot be sent is reported, never allowed to stand in
-       front of the roots: those are what the deadline cannot wait for. */
-    await remind(client, contract, rules.judges).catch((thrown: unknown) => {
-      said.push(`${contract}: the reminders ${thrown instanceof Error ? thrown.message : String(thrown)}`);
-    });
+  if (!closed || !rules.ai_stands_in) {
+    return said;
+  }
 
-    const aiSealed = rules.aiStandsIn ? await sealAi(client, contract, rules.rubrics, said) : false;
-
-    /* Building the roots needs only the signed leaves. The private bodies are
-       Sub Rosa tlock ciphertext and deliberately cannot be opened yet. */
-    const [scoreLeaves, ballotLeaves] = await Promise.all([
-      leaves(contract, "scorecards"),
-      leaves(contract, "ballots"),
-    ]);
-
-    /*
-      Nothing to commit to is not a root of nothing. An empty tree would still
-      be a digest the contract accepted, and it would close the window on a
-      hackathon whose judges had simply not finished.
-
-      Unless the AI stands in. Then no judge scoring at all is exactly the case
-      the rules provided for, and the event has to reach the reveal for the
-      AI's cards to fill the seats. A root of zeros commits to no card, which
-      is the truth, and the contract only takes it once the window has shut.
-    */
-    if (scoreLeaves.length === 0 && aiSealed) {
-      const failed = await put(await client.publish_score_root({ root: Buffer.alloc(32) }));
-
-      said.push(...report(contract, "the empty score root", failed));
-    }
-
-    if (scoreLeaves.length > 0) {
-      const failed = await put(
-        await client.publish_score_root({
-          root: Buffer.from(seal(scoreLeaves).root),
-        }),
-      );
-
-      said.push(...report(contract, "the score root", failed));
-    }
-
-    if (ballotLeaves.length > 0) {
-      const failed = await put(
-        await client.publish_ballot_root({
-          root: Buffer.from(seal(ballotLeaves).root),
-        }),
-      );
-
-      said.push(...report(contract, "the ballot root", failed));
-    }
+  if (reading) {
+    /* An order over half the projects would rank the rest last for not having
+       been read yet. */
+    said.push(`${contract}: judging is over and the AI review is still reading`);
 
     return said;
   }
 
-  const [scorecards, ballots] = await Promise.all([
-    heldScorecards(contract),
-    heldBallots(contract),
-  ]);
+  const [entries, reviews] = await Promise.all([standing(contract), reviewsOf(contract)]);
 
-  /*
-    Reveal. Each entry carries its own proof, so they go one at a time and one
-    that the contract turns away leaves the rest untouched — a judge who recused
-    themselves, a voter who is no longer eligible.
+  for (const track of rules.tracks) {
+    const teams = entries.get(track.id) ?? [];
 
-    Held nothing, nothing to open. A tree cannot be built from no leaves, and an
-    event that reached the reveal with an empty table is the ordinary shape of a
-    hackathon nobody judged rather than a fault to report every half minute.
-  */
-  if (scorecards.length > 0) {
-    const scored = seal(await leaves(contract, "scorecards"));
-
-    for (const scorecard of scorecards) {
-      const proof = proofFor(scored, scorecardLeaf(scorecard));
-
-      if (proof === null) {
-        said.push(`${contract}: a held scorecard is not under its own root`);
-
-        continue;
-      }
-
-      const failed = await put(
-        await client.reveal_score({
-          scorecard,
-          proof: proof.map((step) => Buffer.from(step)),
-        }),
-      );
-
-      said.push(...report(contract, `the scorecard for team ${scorecard.team}`, failed));
+    if (teams.length === 0) {
+      continue;
     }
-  }
 
-  /* The AI's cards, from the copy taken when their root was published rather
-     than from the reviews, which may have changed since. Opened after the
-     judges' own, though the order decides nothing: the contract fills an
-     empty seat only at the ranking. */
-  const aiCards = await heldAiCards(contract);
+    const pick = (await client.winners({ track: track.id })).result;
 
-  if (aiCards.length > 0) {
-    const sealedAi = seal(aiCards.map((card) => aiScorecardLeaf(card)));
-
-    for (const card of aiCards) {
-      const proof = proofFor(sealedAi, aiScorecardLeaf(card));
-
-      if (proof === null) {
-        said.push(`${contract}: a held AI card is not under its own root`);
-
-        continue;
-      }
-
-      const failed = await put(
-        await client.reveal_ai_score({
-          scorecard: card,
-          proof: proof.map((step) => Buffer.from(step)),
-        }),
-      );
-
-      said.push(...report(contract, `the AI card for team ${card.team}`, failed));
+    if (pick.isOk() && [PickStatus.Agreed, PickStatus.ByAi].includes(pick.unwrap().status)) {
+      continue;
     }
-  }
 
-  if (ballots.length > 0) {
-    const cast = seal(await leaves(contract, "ballots"));
+    const order = orderOf(teams, reviews);
 
-    for (const ballot of ballots) {
-      const proof = proofFor(cast, ballotLeaf(ballot.voter, ballot.choices));
+    if (order === null) {
+      said.push(`${contract}: nobody chose winners for ${track.id} and the AI review scored nothing there`);
 
-      if (proof === null) {
-        said.push(`${contract}: a held ballot is not under its own root`);
-
-        continue;
-      }
-
-      const failed = await put(
-        await client.reveal_ballot({
-          voter: ballot.voter,
-          choices: ballot.choices,
-          proof: proof.map((step) => Buffer.from(step)),
-        }),
-      );
-
-      said.push(...report(contract, `the ballot from ${ballot.voter}`, failed));
+      continue;
     }
-  }
 
-  /*
-    And then the ranking, because by here nothing is left to wait for.
+    const places = rules.prize_tiers.filter((tier) => tier.track === track.id).length;
+    const built = await client.stand_in({ track: track.id, teams: order.slice(0, places) });
+    const simulation = built.simulation;
 
-    It was the organizer's press, on the argument that nothing on chain knows
-    whether the judges are finished. That was true while the cards sat in a
-    service nobody asked; it is not true here. This process holds every card, no
-    more can arrive — the window shut before the root was published — and it has
-    just put each one on chain. There is nothing left for a person to know.
+    if (simulation !== undefined && rpc.Api.isSimulationError(simulation)) {
+      said.push(`${contract}: the AI order for ${track.id} ${refusal(simulation.error)}`);
 
-    Only when the pass was clean. A reveal that failed for a reason worth
-    reporting is a card that belongs in the ranking and is not in it yet, and
-    ranking around it would settle a result on a subset of the scores and refuse
-    to do it again. Better a hackathon that waits a lap than one ranked early.
-  */
-  if (said.length === 0) {
-    const failed = await put(await client.finalize_results());
+      continue;
+    }
 
-    said.push(...report(contract, "the ranking", failed));
+    await built.signAndSend();
   }
 
   return said;
 }
 
 /**
- * Seals the AI's cards in judging's last hour, once.
+ * Asks the site to send whatever judges are due to hear.
  *
- * Returns whether an AI root is on chain, which is what decides if an event
- * nobody scored may still publish an empty score root and reach the reveal.
+ * The site holds the words, the mail key and the record of who was already
+ * told, and it works all three out from the chain, so this only has to knock.
  */
-async function sealAi(
-  client: ReturnType<typeof core>,
-  contract: string,
-  rubrics: Map<string, string[]>,
-  said: string[],
-): Promise<boolean> {
-  if ((await client.ai_root()).result.isOk()) {
-    return true;
-  }
-
-  const state = (await client.state()).result;
-
-  if (!state.isOk()) {
-    return false;
-  }
-
-  const closesAt = Number(state.unwrap().schedule.judging_closes_at);
-
-  if (!timeToSeal(Math.floor(Date.now() / 1000), closesAt)) {
-    return false;
-  }
-
-  const [reviewed, tracks] = await Promise.all([reviewedCriteria(contract), tracksOf(contract)]);
-  const cards = cardsFrom(sealer.publicKey(), reviewed, (team) => {
-    const track = tracks.get(team);
-
-    return track === undefined ? null : (rubrics.get(track) ?? null);
+async function notices(contract: string): Promise<void> {
+  const answer = await fetch(`${settings.siteUrl}/api/winners`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contract }),
   });
 
-  /* No review finished, no root. A root over nothing would promise the empty
-     seats a substitute that does not exist. */
-  if (cards.length === 0) {
-    return false;
-  }
-
-  /* Written down before the root is sent, so the copy the reveal reads is
-     always the one the root was built from, even if the send then fails and
-     the next round rebuilds both. */
-  await keepAiCards(contract, cards);
-
-  const failed = await put(
-    await client.publish_ai_root({ root: Buffer.from(seal(cards.map((card) => aiScorecardLeaf(card))).root) }),
-  );
-
-  said.push(...report(contract, "the AI root", failed));
-
-  return failed === null && (await client.ai_root()).result.isOk();
-}
-
-/**
- * The closing reminders, to judges with projects still unscored.
- *
- * Grouped by how many each judge has left, because the count is in the text
- * and the database sends one text to a list of wallets.
- */
-async function remind(
-  client: ReturnType<typeof core>,
-  contract: string,
-  judges: { judge: string; tracks: string[] }[],
-): Promise<void> {
-  const state = (await client.state()).result;
-
-  if (!state.isOk()) {
-    return;
-  }
-
-  const mark = reminderDue(Math.floor(Date.now() / 1000), Number(state.unwrap().schedule.judging_closes_at));
-
-  if (mark === null) {
-    return;
-  }
-
-  const { projects, cards } = await judgingProgress(contract);
-  const byCount = new Map<number, string[]>();
-
-  for (const { judge, left } of judgesBehind(judges, projects, cards)) {
-    byCount.set(left, [...(byCount.get(left) ?? []), judge]);
-  }
-
-  for (const [left, wallets] of byCount) {
-    const { heading, detail } = reminderText(mark, left);
-
-    await remindJudges(wallets, heading, detail, `/judge/${contract}`);
+  if (!answer.ok) {
+    throw new Error(`were not sent: ${answer.status}`);
   }
 }
 
-function report(contract: string, what: string, failed: string | null): string[] {
-  return failed === null ? [] : [`${contract}: ${what} ${failed}`];
+/** A refusal by its name in the contract, or whatever the network said instead. */
+function refusal(error: string): string {
+  const code = /Error\(Contract, #(\d+)\)/.exec(error)?.[1];
+  const found = spec.errorCases().find((one) => one.value() === Number(code));
+
+  return found === undefined ? error : `was refused: ${found.name().toString()}`;
 }
 
 /** Every hackathon, once. */
@@ -468,7 +136,7 @@ export async function rounds(): Promise<string[]> {
       said.push(...(await round(contract)));
     } catch (thrown) {
       /* One hackathon's failure is not the others'. The next event in the list
-         may be the one whose judging window closes in a minute. */
+         may be the one whose judging window has just shut. */
       said.push(`${contract}: ${thrown instanceof Error ? thrown.message : String(thrown)}`);
     }
   }

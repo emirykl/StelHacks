@@ -44,10 +44,10 @@ export function stillMoving({ contracts, phases }: Known): string[] {
 /**
  * The calls this service makes, in the order a hackathon meets them.
  *
- * All three are mechanical and none is gated on an address. A phase moves when
- * its deadline passes, settlement opens when the announced safety window runs
- * out, and the event closes once the vault owes nobody anything: three
- * conditions a contract can check for itself and cannot act on by itself.
+ * All are mechanical and none is gated on an address. A phase moves when its
+ * deadline passes, the result closes once every track has its winners,
+ * settlement opens when the announced safety window runs out, and the event
+ * closes once the vault owes nobody anything: conditions a contract can check for itself and cannot act on by itself.
  * Leaving them to a person meant a page full of buttons whose only honest
  * caption was "yes, the clock is right".
  *
@@ -55,7 +55,7 @@ export function stillMoving({ contracts, phases }: Known): string[] {
  * hackathon but one per prize position. It lives in `payout.ts` and runs
  * before `complete`, which is what lets the close go through.
  */
-export const CALLS = ["advance_phase", "open_settlement", "complete"] as const;
+export const CALLS = ["advance_phase", "finalize_results", "open_settlement", "complete"] as const;
 
 export type Call = (typeof CALLS)[number];
 
@@ -64,9 +64,8 @@ export type Call = (typeof CALLS)[number];
  *
  * One per call, and each one is the ordinary state of a hackathon that is
  * simply still running: a window that has not closed, a safety hold that has
- * not elapsed, a prize nobody has collected. `WrongPhase` covers all three at
- * once, since every hackathon is in at most one of these positions and refuses
- * the other two calls outright.
+ * not elapsed, winners the judges have not agreed on, a prize nobody has
+ * collected. `WrongPhase` covers every call that belongs to another stage.
  *
  * Their numbers come from the spec the wasm publishes rather than from
  * constants written here, so a contract that renumbered its errors makes this
@@ -88,6 +87,8 @@ const EXPECTED = new Set(
   [
     "WrongPhase",
     "DeadlineNotReached",
+    "WinnersNotChosen",
+    "DisqualificationUnresolved",
     "SafetyWindowOpen",
     "SettlementIncomplete",
     "SettlementPaused",

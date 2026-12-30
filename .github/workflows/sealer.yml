@@ -1,16 +1,12 @@
 name: Sealer
 
-# The sealer's timer, without a process that has to stay up for it.
-#
-# Its routes run on Vercel, one function per request, and a function cannot
-# hold a loop. Publishing the root when the judging window shuts, opening the
-# entries once the phase allows, and ranking after them are not requests, so
-# nothing was doing them and a hackathon stopped at the end of judging until
-# somebody started the process by hand.
+# Sees that a hackathon in judging ends with winners: asks for the AI review if
+# nobody has, has the site send the judges' notices, and hands in the AI's order
+# for any track still undecided once judging closes.
 #
 # One walk per run, after every indexer sweep, the same cadence the clock
 # follows. Free on a public repository. The key below is the one the
-# constitution names as the publisher of the root; it signs nothing else.
+# constitution names for this; it can do nothing else.
 
 on:
   workflow_run:
@@ -18,7 +14,7 @@ on:
     types: [completed]
   workflow_dispatch:
 
-# Two walks publishing the same root would collide on the account's sequence.
+# Two walks handing in the same order would collide on the account's sequence.
 concurrency:
   group: sealer
   cancel-in-progress: false

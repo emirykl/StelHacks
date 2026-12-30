@@ -21,16 +21,13 @@ export type Done =
   | { sent: true; call: Call | Paid["call"]; what?: string }
   | { sent: false; call: Call; because: string; expected: boolean };
 
-/** The phase whose exit has a precondition nothing on chain enforces. */
-const JUDGING = 4;
-
 /**
  * Tries each mechanical call in turn, and sends the ones that go through.
  *
  * Every call rather than the one the phase suggests, because the phase we would
  * pick it from is read from a projection that lags. The contract knows which
- * one applies and refuses the other two in the same breath, so asking all three
- * costs two simulations and needs no opinion about where the hackathon is.
+ * one applies and refuses the others in the same breath, so asking for each
+ * costs a few simulations and needs no opinion about where the hackathon is.
  *
  * In order, and it matters on the lap after a long outage: closing a window can
  * make the next call legal within the same pass, so a hackathon that has been
@@ -81,62 +78,9 @@ export async function advance(contract: string): Promise<Done[]> {
       continue;
     }
 
-    if (call === "advance_phase") {
-      const holding = await sealsMissing(core);
-
-      if (holding !== null) {
-        done.push({ sent: false, call, because: holding, expected: true });
-
-        continue;
-      }
-    }
-
     await built.signAndSend();
     done.push({ sent: true, call });
   }
 
   return done;
-}
-
-/**
- * Why leaving Judging has to wait, or nothing when it does not.
- *
- * A root can only be published while the hackathon is in Judging. Moving on
- * without one is therefore not a delay, it is a door closing: the scores stay
- * sealed in a service that can no longer put them on chain, and the event can
- * never be ranked. Nothing in the contract prevents it, because until there was
- * something moving phases on a timer the party doing it was the one who knew
- * whether the sealing had happened.
- *
- * So the check lives here, on the only thing that moves phases unattended. It
- * costs one state read at the one moment a hackathon is about to leave Judging,
- * and nothing on any other lap.
- */
-async function sealsMissing(core: HackathonCore): Promise<string | null> {
-  const phase = (await core.phase()).result;
-
-  if (!phase.isOk() || Number(phase.unwrap()) !== JUDGING) {
-    return null;
-  }
-
-  const scored = (await core.score_root()).result;
-
-  if (!scored.isOk()) {
-    return "waiting for the scores to be sealed";
-  }
-
-  /* Ballots only when the rules run a community vote at all. Asking for a root
-     that was never going to exist would hold every event that scores the
-     ordinary way. */
-  const rules = (await core.constitution()).result;
-
-  if (rules.isOk() && rules.unwrap().vote.community_bps > 0) {
-    const cast = (await core.ballot_root()).result;
-
-    if (!cast.isOk()) {
-      return "waiting for the ballots to be sealed";
-    }
-  }
-
-  return null;
 }

@@ -27,7 +27,7 @@ them:
 | `supabase/tests/` | What each role can actually reach, checked over HTTP |
 | `supabase/config.toml` | Local and project configuration, secrets by reference only |
 | `indexer/` | Soroban events into Postgres |
-| `sealer/` | Sealed scorecards and ballots, and the root that commits to them |
+| `sealer/` | Hands in the AI review's order where the judges chose nobody |
 | `clock/` | Sends the call a passed deadline needs, since a contract cannot |
 
 ## Working here

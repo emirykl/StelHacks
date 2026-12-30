@@ -101,23 +101,11 @@ export interface SubmissionRow {
   reason_hash: string | null;
 }
 
-export interface ScoreRow {
-  contract_id: string;
-  team_id: number;
-  judge: string;
-  weighted: number;
-  revealed_at_ledger: number;
-}
-
 export interface ResultRow {
   contract_id: string;
   track: string;
   rank: number;
   team_id: number;
-  final_score: number;
-  judge_average: number;
-  community: number;
-  decided_by: number;
 }
 
 export interface PaymentRow {
@@ -137,7 +125,6 @@ export interface Projection {
   participants: ParticipantRow[];
   team_members: TeamMemberRow[];
   submissions: SubmissionRow[];
-  scores: ScoreRow[];
   results: ResultRow[];
   payments: PaymentRow[];
 }

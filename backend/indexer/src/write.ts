@@ -22,7 +22,6 @@ const tables = [
   ["participants", "contract_id,address"],
   ["team_members", "contract_id,team_id,address"],
   ["submissions", "contract_id,team_id"],
-  ["scores", "contract_id,team_id,judge"],
   ["results", "contract_id,track,rank"],
   ["payments", "contract_id,track,rank,recipient"],
 ] as const satisfies readonly (readonly [keyof Projection, string])[];
@@ -48,8 +47,7 @@ export async function apply(projection: Projection): Promise<void> {
 /**
  * Drops the memberships the log no longer supports.
  *
- * Every other table only grows: an entry is revised, a score is replaced, but
- * nothing that happened stops having happened. Membership is the exception
+ * Every other table only grows: an entry is revised, but nothing that happened stops having happened. Membership is the exception
  * since `leave_team`, and an upsert cannot express a row that should no longer
  * exist. Without this the person who left would stay on the team in every
  * query that reads the table, including the one that lets a captain see who

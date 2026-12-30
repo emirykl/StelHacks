@@ -5,7 +5,6 @@ import {
   type PaymentRow,
   type Projection,
   type ResultRow,
-  type ScoreRow,
   type ProjectedEvent,
   type StoredRead,
   type SubmissionRow,
@@ -30,7 +29,6 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
   const participants = new Map<string, Projection["participants"][number]>();
   const members = new Map<string, TeamMemberRow>();
   const submissions = new Map<string, SubmissionRow>();
-  const scores = new Map<string, ScoreRow>();
   const results = new Map<string, ResultRow>();
   const payments = new Map<string, PaymentRow>();
 
@@ -179,20 +177,6 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
 
       // The result ------------------------------------------------------------
 
-      case "ScoreRevealed": {
-        const team = Number(field["team"]);
-        const judge = text(field["judge"]);
-
-        scores.set(key(contract, String(team), judge), {
-          contract_id: contract,
-          team_id: team,
-          judge,
-          weighted: Number(field["weighted"]),
-          revealed_at_ledger: at,
-        });
-        break;
-      }
-
       case "TrackRanked": {
         // The event says how many projects were placed, not which. The ranking
         // itself was read from the contract at this ledger and kept, because by
@@ -210,10 +194,6 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
               track,
               rank,
               team_id: Number(placement["team"]),
-              final_score: Number(placement["final_score"]),
-              judge_average: Number(placement["judge_average"]),
-              community: Number(placement["community"]),
-              decided_by: Number(placement["decided_by"]),
             });
           }
         }
@@ -253,7 +233,6 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
       row.address,
     ]),
     submissions: sorted([...submissions.values()], (row) => [row.contract_id, pad(row.team_id)]),
-    scores: sorted([...scores.values()], (row) => [row.contract_id, pad(row.team_id), row.judge]),
     results: sorted([...results.values()], (row) => [row.contract_id, row.track, pad(row.rank)]),
     payments: sorted([...payments.values()], (row) => [
       row.contract_id,
