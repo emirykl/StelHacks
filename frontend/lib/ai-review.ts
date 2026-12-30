@@ -36,6 +36,7 @@ export interface AiReview {
   commitSha: string | null;
   model: string;
   reviewedAt: string;
+  /** Only the criteria the AI could verify. One it could not see is absent rather than zero. */
   criteria: AiCriterion[];
 }
 
@@ -95,16 +96,53 @@ export function ranked(reviews: readonly AiReview[], stage: Stage = "quick"): Ai
     });
 }
 
-/** The teams that passed the first stage: the top `size` of the quick ranking. */
-export function shortlistOf(reviews: readonly AiReview[], size: number | null): Set<number> {
+/** The criteria of a project's rubric that the AI could not verify. */
+export function unverifiedIn(
+  review: AiReview,
+  criteria: readonly { id: string; weightBps: number }[],
+): { id: string; weightBps: number }[] {
+  if (review.status !== "reviewed") {
+    return [];
+  }
+
+  return criteria.filter((one) => !review.criteria.some((scored) => scored.criterion === one.id));
+}
+
+/**
+ * The teams that passed the first stage.
+ *
+ * The top `size` of the quick ranking, and beside them any project that fell
+ * below the line only because part of it could not be seen. Its total counts
+ * that part as nothing, so cutting it there would be a verdict on code nobody
+ * read. It passes when what was seen scores as well as the last project in,
+ * and the deep read settles the rest. It takes nobody's place.
+ */
+export function shortlistOf(
+  reviews: readonly AiReview[],
+  size: number | null,
+  criteriaOf: (team: number) => readonly { id: string; weightBps: number }[] = () => [],
+): Set<number> {
   if (size === null) {
     return new Set();
   }
 
+  const scored = ranked(reviews).filter((review) => review.totalScore !== null);
+  const line = scored[size - 1]?.totalScore ?? 0;
+
   return new Set(
-    ranked(reviews)
-      .filter((review) => review.totalScore !== null)
-      .slice(0, size)
+    scored
+      .filter((review, at) => {
+        if (at < size) {
+          return true;
+        }
+
+        const criteria = criteriaOf(review.team);
+        const weight = (list: readonly { weightBps: number }[]) => list.reduce((sum, one) => sum + one.weightBps, 0);
+        const all = weight(criteria);
+        const unseen = weight(unverifiedIn(review, criteria));
+
+        return unseen > 0 && unseen < all && (review.totalScore! * all) / (all - unseen) >= line;
+      })
       .map((review) => review.team),
   );
 }

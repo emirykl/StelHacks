@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { outOfHundred, ranked, shortlistOf, startedRun, type AiReview, type AiRun } from "./ai-review";
+import { outOfHundred, ranked, shortlistOf, startedRun, unverifiedIn, type AiReview, type AiRun } from "./ai-review";
 
 function review(team: number, totalScore: number | null, stage: AiReview["stage"] = "quick"): AiReview {
   return {
@@ -57,6 +57,40 @@ describe("the shortlist", () => {
    * the strength of a score it does not have. */
   it("never passes a project the AI did not score", () => {
     expect(shortlistOf([review(1, 900_000), review(2, null)], 2)).toEqual(new Set([1]));
+  });
+
+  const rubric = [
+    { id: "technical", weightBps: 6_000 },
+    { id: "usability", weightBps: 4_000 },
+  ];
+
+  function scored(team: number, marks: Record<string, number>): AiReview {
+    const criteria = Object.entries(marks).map(([criterion, score]) => ({
+      criterion,
+      score,
+      reason: "",
+      evidence: [],
+      concerns: [],
+    }));
+    const total = rubric.reduce((sum, one) => sum + (marks[one.id] ?? 0) * one.weightBps, 0);
+
+    return { ...review(team, total), criteria };
+  }
+
+  /** A project whose screens the AI could not open would otherwise be cut for
+   * a part nobody read, which is a verdict the review never gave. */
+  it("also passes a project that is below the line only because part of it could not be seen", () => {
+    const reviews = [
+      scored(1, { technical: 800, usability: 800 }),
+      scored(2, { technical: 700, usability: 700 }),
+      scored(3, { technical: 650, usability: 650 }),
+      scored(4, { technical: 750 }),
+      scored(5, { technical: 400 }),
+    ];
+
+    expect(shortlistOf(reviews, 2, () => rubric)).toEqual(new Set([1, 2, 4]));
+    expect(unverifiedIn(reviews[3]!, rubric).map((one) => one.id)).toEqual(["usability"]);
+    expect(unverifiedIn(reviews[0]!, rubric)).toEqual([]);
   });
 });
 

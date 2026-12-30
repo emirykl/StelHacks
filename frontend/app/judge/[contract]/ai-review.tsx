@@ -10,6 +10,7 @@ import {
   outOfHundred,
   ranked,
   shortlistOf,
+  unverifiedIn,
   type AiPanel,
   type AiReview,
   type AiRun,
@@ -210,6 +211,7 @@ export function AiReviewPanel({
   const deep = panel.reviews.filter((review) => review.stage === "deep");
 
   const trackOf = (team: number) => entries.find((entry) => entry.team === team)?.track ?? "";
+  const criteriaOf = (team: number) => rubric.find((track) => track.track === trackOf(team))?.criteria ?? [];
 
   return (
     <div className="space-y-8">
@@ -222,6 +224,7 @@ export function AiReviewPanel({
         reviews={panel.reviews}
         busy={asking || inFlight}
         trackOf={trackOf}
+        criteriaOf={criteriaOf}
         onStart={start}
         onShortlist={keepShortlist}
         reload={load}
@@ -510,7 +513,13 @@ function Results({
     setTyped(shortlistSize === null ? "10" : String(shortlistSize));
   }, [shortlistSize]);
 
-  const shortlist = useMemo(() => shortlistOf(reviews, shortlistSize), [reviews, shortlistSize]);
+  const trackOf = (team: number) => entries.find((entry) => entry.team === team)?.track ?? "";
+  const criteriaOf = (team: number) => rubric.find((track) => track.track === trackOf(team))?.criteria ?? [];
+  const shortlist = useMemo(
+    () => shortlistOf(reviews, shortlistSize, criteriaOf),
+    // criteriaOf is rebuilt every render; the entries and rubric behind it are what matter.
+    [reviews, shortlistSize, entries, rubric],
+  );
   const deepOf = useMemo(() => new Map(deep.map((review) => [review.team, review])), [deep]);
 
   /* The quick ranking when there is one. A run that went deep from the start
@@ -532,10 +541,8 @@ function Results({
     return [...base].sort((a, b) => scoreOf(b) - scoreOf(a) || a.team - b.team);
   }, [base, order]);
 
-  const trackOf = (team: number) => entries.find((entry) => entry.team === team)?.track ?? "";
   const worthOf = (team: number, criterion: string) =>
-    (rubric.find((track) => track.track === trackOf(team))?.criteria.find((one) => one.id === criterion)
-      ?.weightBps ?? 0) / 100;
+    (criteriaOf(team).find((one) => one.id === criterion)?.weightBps ?? 0) / 100;
 
   const size = typed.trim() === "" ? null : Number(typed);
   const sizeValid = size === null || (Number.isInteger(size) && size >= 1 && size <= 1000);
@@ -648,6 +655,7 @@ function Results({
             card={cards[review.team]}
             track={trackOf(review.team)}
             passed={shortlist.has(review.team)}
+            unverified={unverifiedIn(review, criteriaOf(review.team)).map((one) => titleOf(one.id))}
             picked={picked.has(review.team)}
             worthOf={(criterion) => worthOf(review.team, criterion)}
             onPick={() => toggle(review.team)}
@@ -666,6 +674,7 @@ function Row({
   card,
   track,
   passed,
+  unverified,
   picked,
   worthOf,
   onPick,
@@ -678,6 +687,8 @@ function Row({
   card: Card | undefined;
   track: string;
   passed: boolean;
+  /** The criteria the AI could not see. They add nothing to the total, so it is a floor. */
+  unverified: string[];
   picked: boolean;
   worthOf: (criterion: string) => number;
   onPick: () => void;
@@ -711,6 +722,7 @@ function Row({
             <span>{titleOf(track)}</span>
             {passed && <span className="text-verified">Passed first stage</span>}
             {deep !== undefined && <span>Deep reviewed</span>}
+            {unverified.length > 0 && <span>Not verified: {unverified.join(", ")}</span>}
           </p>
         </div>
 
