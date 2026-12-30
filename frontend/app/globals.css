@@ -51,7 +51,9 @@
   --color-paper: oklch(99.2% 0.003 95);
   --color-paper-sunk: oklch(97.4% 0.004 95);
   /* Under a form's white boxes, so the parts to fill in are the light ones. */
-  --color-paper-deep: oklch(94% 0.006 95);
+  /* Cool where the rest is warm: a warm grey this dark reads as aged paper. */
+  --color-paper-deep: oklch(96.3% 0.006 255);
+  --color-rule-cool: oklch(88% 0.012 255);
   --color-ink: oklch(19% 0.008 60);
   --color-ink-soft: oklch(46% 0.01 60);
   --color-ink-faint: oklch(66% 0.008 60);
@@ -69,6 +71,8 @@
      strips, verified digests, settled payments. Spending it on ordinary
      buttons would make the one place it matters unremarkable. */
   --color-signal: oklch(84% 0.16 92);
+  /* The yellow the shader button prints, for a control standing beside it. */
+  --color-signal-bright: #ffd91a;
   --color-signal-ink: oklch(28% 0.09 92);
   /* The accent again, pulled down until it holds its own against warm paper.
      The bright one is mixed for dark surfaces and goes pale and unreadable on
