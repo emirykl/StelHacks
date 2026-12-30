@@ -11,8 +11,6 @@ import {
   tagsInUse,
   type HackathonSummary,
 } from "../../lib/chain";
-import { currentUser, serverClient } from "../../lib/supabase/server";
-import { mayOrganize } from "../../lib/organizing";
 
 /**
  * Everything running, readable by anybody.
@@ -36,18 +34,10 @@ export default async function Hackathons({ searchParams }: PageProps<"/hackathon
     limit: Number(one(asked["show"]) ?? PAGE) || PAGE,
   };
 
-  /* Asked here rather than in the card, because this is the page somebody
-     approved to run an event lands on when they want to start the next one.
-     Through the same function the schema answers with, so the button being
-     offered and the create page accepting the press are one decision. */
-  const user = await currentUser();
-  const db = user === null ? null : await serverClient();
-
-  const [hackathons, counted, tags, mayCreate] = await Promise.all([
+  const [hackathons, counted, tags] = await Promise.all([
     listHackathons(filter),
     countHackathons(filter),
     tagsInUse(),
-    db === null ? false : mayOrganize(db),
   ]);
 
   /*
@@ -77,26 +67,17 @@ export default async function Hackathons({ searchParams }: PageProps<"/hackathon
       */}
       <section className="border-b border-rule">
         <Measure wide className="py-7 sm:py-8">
-          <div className="flex items-center justify-between gap-12">
-            <div className="min-w-0">
-              {/* The eyebrow above this said "Every event", which is what a
-                  listing already is. A line of small capitals earns its place by
-                  telling a reader something the heading under it does not. */}
-              <h1 className="text-[clamp(2rem,4vw,3rem)]">Hackathons</h1>
+          <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
+            {/* The eyebrow above this said "Every event", which is what a
+                listing already is. A line of small capitals earns its place by
+                telling a reader something the heading under it does not. */}
+            <h1 className="text-[clamp(2rem,4vw,3rem)]">Hackathons</h1>
 
-              {/* Only for somebody already holding a grant. Everybody else is
-                  offered the application, from the landing page and the footer,
-                  and a create button that leads to a refusal would be the site
-                  inviting a press it has already decided to reject. */}
-              {/* The same button the header signs in with, rather than the flat
-                  capsule filters and form steps use. Starting a hackathon is a
-                  press somebody means, and it was the one call to action in the
-                  product drawn as a control. */}
-              {mayCreate && (
-                <div className="mt-5">
-                  <CommitButton href="/create">Create a hackathon</CommitButton>
-                </div>
-              )}
+            {/* Offered to everybody. The create page is where the grant is
+                checked: whoever holds one gets the form, and whoever does not
+                gets the application, so the press always leads somewhere. */}
+            <div className="ml-auto">
+              <CommitButton href="/create">Create a hackathon</CommitButton>
             </div>
 
             {/*

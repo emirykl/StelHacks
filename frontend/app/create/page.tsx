@@ -1,9 +1,9 @@
-import { ApplyPanel } from "../components/organizer-apply";
+import { redirect } from "next/navigation";
+
 import { ButtonLink, Measure } from "../components/primitives";
 import { Wizard } from "./wizard";
 import { currentUser, serverClient } from "../../lib/supabase/server";
 import { tierOf } from "../../lib/organizing";
-import { standingNow } from "../../lib/standing";
 
 /**
  * Writing a hackathon's rules.
@@ -42,6 +42,13 @@ export default async function Create({ searchParams }: PageProps<"/create">) {
      `may_organize` separately keeps the two from ever disagreeing, which is the
      kind of disagreement that quotes somebody a rate they were not granted. */
   const tier = db === null || user === null ? null : await tierOf(db, user.id);
+
+  /* Sent to the application rather than refused. Somebody who pressed "Create a
+     hackathon" without a grant wants exactly what that page offers, and it also
+     shows where a request they already sent has got to. */
+  if (user !== null && tier === null) {
+    redirect("/organize");
+  }
 
   return (
     <main className="flex-1">
@@ -83,16 +90,8 @@ export default async function Create({ searchParams }: PageProps<"/create">) {
               this is the one the contract will treat as the organizer.
             </p>
           </div>
-        ) : tier !== null ? (
-          <Wizard userId={user.id} editing={editing} />
         ) : (
-          /* The same panel the footer and the landing card open, rather than a
-             refusal. Somebody who reached this page wants exactly the thing the
-             panel offers, and sending them away to look for it would be the
-             product knowing the answer and making them go and find it. */
-          <div className="mx-auto max-w-[34rem] rounded-[1.25rem] bg-paper p-8 ring-1 ring-rule">
-            <ApplyPanel standing={await standingNow()} />
-          </div>
+          <Wizard userId={user.id} editing={editing} />
         )}
       </div>
     </main>

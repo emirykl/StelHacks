@@ -52,7 +52,7 @@ export function Filters({
     (applied.stage ?? "") !== "" || (applied.tag ?? "") !== "" || (applied.q ?? "") !== "";
 
   return (
-    <section aria-label="Find a hackathon" className="grid gap-3">
+    <section aria-label="Find a hackathon" className="grid gap-3 pt-6">
       {/*
         One row rather than three.
 
@@ -162,7 +162,7 @@ function Search({ applied }: { applied: Applied }) {
         event.preventDefault();
         router.push(linkTo({ ...applied, q: typed.trim() }));
       }}
-      className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-[24rem]"
+      className="flex min-w-0 basis-full items-center gap-2 sm:max-w-[24rem] sm:flex-1"
     >
       <label className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-paper px-4 ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
         <Glass />
