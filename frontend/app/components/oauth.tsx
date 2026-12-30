@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { goToGoogle, ownGoogle } from "../../lib/google";
 import { PROVIDER_NAMES, type Provider } from "../../lib/providers";
 import { browserClient } from "../../lib/supabase/client";
 import { Failure } from "./toast";
@@ -42,6 +43,14 @@ export function OAuthButtons({
 
     setGoing(provider);
     setRefused(null);
+
+    /* Straight to Google where that is set up, so its account chooser names
+       this site rather than the host our sessions are kept on. */
+    if (provider === "google" && ownGoogle()) {
+      await goToGoogle(next);
+
+      return;
+    }
 
     const { error } = await db.auth.signInWithOAuth({
       provider,
