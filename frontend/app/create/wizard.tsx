@@ -1310,10 +1310,21 @@ function TrackForm({
           {removable && <Remove onClick={onRemove} />}
         </div>
 
-        {/* Picked from the usual ones or typed. Held as words and never as the
-            symbol the contract stores: `symbolOf` turns one into the other when
-            the constitution is built, and `titleOf` turns it back. */}
+        {/* Typed, with the usual ones beside it as examples to press. Held as
+            words and never as the symbol the contract stores: `symbolOf` turns
+            one into the other when the constitution is built, and `titleOf`
+            turns it back. */}
         <div className="mt-3 flex flex-wrap items-center gap-2">
+          <input
+            value={track.id}
+            onChange={(event) => onChange({ ...track, id: event.target.value.slice(0, 40) })}
+            aria-label="Track name"
+            placeholder="Name this track"
+            className={`${BOX} h-11 w-full sm:w-[18rem]`}
+          />
+
+          <span className="w-full text-[0.875rem] text-ink-soft sm:ml-3 sm:w-auto">Examples</span>
+
           {TRACK_NAMES.filter((name) => !taken.includes(symbolOf(name))).map((name) => (
             <Pill
               key={name}
@@ -1323,14 +1334,6 @@ function TrackForm({
               {name}
             </Pill>
           ))}
-
-          <input
-            value={track.id}
-            onChange={(event) => onChange({ ...track, id: event.target.value.slice(0, 40) })}
-            aria-label="Track name"
-            placeholder="Or type a track name"
-            className={`${BOX} h-10 w-full sm:w-[15rem]`}
-          />
         </div>
       </div>
 
