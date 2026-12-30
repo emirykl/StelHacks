@@ -31,7 +31,7 @@ import type { Profile } from "../../lib/profile";
  *
  * The links are usernames, and each box shows the address it completes so
  * nobody has to guess whether it wants a name or a link. A pasted link is taken
- * too, and cut down to the username when somebody leaves the box.
+ * too, and cut down to the username as it lands.
  *
  * Laid out across rather than down, so the whole form is in view at once on a
  * laptop and the button at the end of it needs no scrolling to reach.
@@ -195,7 +195,7 @@ export function ProfileForm({
       </div>
 
       <Handle site="github" label="GitHub" prefix="github.com/" defaultValue={profile.github ?? ""} />
-      <Handle site="x" label="X" prefix="x.com/" defaultValue={profile.x ?? ""} />
+      <Handle site="x" label="X" prefix="x.com/@" defaultValue={profile.x ?? ""} />
       <Handle site="linkedin" label="LinkedIn" prefix="linkedin.com/in/" defaultValue={profile.linkedin ?? ""} />
 
       <label className="grid gap-1.5 sm:col-span-6">
@@ -212,9 +212,15 @@ export function ProfileForm({
       </label>
 
       <div className="grid justify-items-center gap-3 pt-2 text-center sm:col-span-6">
-        <CommitButton type="submit" disabled={saving}>
-          {saving ? "Saving" : creating ? "Create account" : "Save changes"}
-        </CommitButton>
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+          <CommitButton type="submit" disabled={saving}>
+            {saving ? "Saving" : creating ? "Create account" : "Save changes"}
+          </CommitButton>
+
+          {!creating && (
+            <span className="text-[0.8125rem] text-ink-soft">(Don&rsquo;t forget to save your changes)</span>
+          )}
+        </div>
 
         {/* A save is answered by a toast now, so this line only says what
             is happening or what still has to be done. */}
@@ -291,7 +297,7 @@ function Handle({
       </span>
 
       <div className={BOX}>
-        <span className="shrink-0 text-[1rem] text-ink-faint">{prefix}</span>
+        <span className="shrink-0 text-[1rem] font-semibold text-ink">{prefix}</span>
 
         <input
           name={site}
@@ -300,6 +306,14 @@ function Handle({
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
+          onChange={(event) => {
+            /* On a paste rather than on every key, so a name is never rewritten
+               under somebody's hands. The form's own change handler runs after
+               this one and saves what is left in the box. */
+            if ((event.nativeEvent as InputEvent).inputType === "insertFromPaste") {
+              event.target.value = handleFrom(site, event.target.value);
+            }
+          }}
           onBlur={(event) => {
             event.target.value = handleFrom(site, event.target.value);
           }}
