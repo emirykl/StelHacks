@@ -68,7 +68,7 @@ export function TagField({
         {tags.map((tag, at) => (
           <span
             key={tag}
-            className="flex items-center gap-1.5 rounded-full bg-paper-sunk py-1.5 pl-3.5 pr-2 text-[0.9375rem] text-ink"
+            className="flex items-center gap-1.5 rounded-full bg-paper py-1.5 pl-3.5 pr-2 text-[0.9375rem] text-ink"
           >
             #{tag}
 
@@ -110,7 +110,7 @@ export function TagField({
             }}
             onBlur={add}
             placeholder="payments"
-            className="h-11 w-full max-w-[16rem] rounded-[0.625rem] bg-paper px-4 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
+            className="h-11 w-full max-w-[16rem] rounded-[0.625rem] bg-paper px-4 text-[1rem] text-ink ring-1 ring-inset ring-rule-strong outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
           />
 
           <button
@@ -118,7 +118,7 @@ export function TagField({
             onClick={add}
             disabled={typing.trim().length === 0}
             aria-label="Add tag"
-            className="grid size-11 shrink-0 place-items-center rounded-[0.625rem] bg-paper text-ink-soft ring-1 ring-inset ring-rule transition-colors duration-150 ease-settle hover:text-ink hover:ring-ink disabled:opacity-40 disabled:hover:text-ink-soft disabled:hover:ring-rule"
+            className="grid size-11 shrink-0 place-items-center rounded-[0.625rem] bg-paper text-ink-soft ring-1 ring-inset ring-rule-strong transition-colors duration-150 ease-settle hover:text-ink hover:ring-ink disabled:opacity-40 disabled:hover:text-ink-soft disabled:hover:ring-rule-strong"
           >
             <svg
               aria-hidden

@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
-import { Button, ButtonLink } from "../components/primitives";
+import { CommitButton } from "../components/commit-button";
+import { Button } from "../components/primitives";
 import { SubRosaSeal } from "../components/sub-rosa";
 import { TagField } from "../components/tag-field";
 import { ZoneSelect, zoneHere } from "../organize/zone-picker";
@@ -914,7 +915,7 @@ export function Wizard({
           </div>
 
           <div className="flex gap-2">
-            <Button onClick={() => resume(pending)}>Continue draft</Button>
+            <CommitButton onClick={() => resume(pending)}>Continue draft</CommitButton>
 
             <button
               type="button"
@@ -939,8 +940,8 @@ export function Wizard({
                 aria-current={index === step ? "step" : undefined}
                 className={`flex h-10 items-center gap-2 rounded-full px-4 text-[0.9375rem] font-semibold transition-colors duration-150 ease-settle ${
                   index === step
-                    ? "bg-ink text-paper"
-                    : "text-ink-soft ring-1 ring-inset ring-rule hover:bg-paper-sunk"
+                    ? "bg-ink text-signal"
+                    : "text-ink-soft ring-1 ring-inset ring-rule-strong hover:bg-paper-sunk"
                 }`}
               >
                 <span className="tabular">{index + 1}</span>
@@ -979,7 +980,7 @@ export function Wizard({
                 rows={6}
                 onChange={(event) => setDescription(event.target.value)}
                 placeholder="What the event is, who it is for and what to build."
-                className="w-full resize-y rounded-[0.625rem] bg-paper px-4 py-3 text-[1rem] leading-relaxed text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
+                className="w-full resize-y rounded-[0.625rem] bg-paper px-4 py-3 text-[1rem] leading-relaxed text-ink ring-1 ring-inset ring-rule-strong outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
               />
             </label>
 
@@ -1012,7 +1013,7 @@ export function Wizard({
             />
           ))}
 
-          <Add onClick={() => setTracks([...tracks, blankTrack()])}>Add a track</Add>
+          <CommitButton onClick={() => setTracks([...tracks, blankTrack()])}>+ Add a track</CommitButton>
         </div>
       )}
 
@@ -1021,14 +1022,14 @@ export function Wizard({
           <div>
             <Heading>Dates</Heading>
 
-            <div className="mt-3 divide-y divide-rule">
+            <div className="mt-3 divide-y divide-rule-strong">
               <label className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
                 <span className="text-[1rem] text-ink">Time zone</span>
 
                 <ZoneSelect
                   value={zone}
                   onChange={setZone}
-                  className="h-11 w-[16.5rem] max-w-full truncate ring-rule"
+                  className="h-11 w-[16.5rem] max-w-full truncate ring-rule-strong"
                 />
               </label>
 
@@ -1126,7 +1127,7 @@ export function Wizard({
       {/* One list of plain questions, each answered on its own line. The
           answers say what they mean, so nothing has to be explained under them. */}
       {step === 3 && (
-        <section className="divide-y divide-rule rounded-[1.25rem] bg-paper px-6 py-2 ring-1 ring-rule sm:px-8">
+        <section className="divide-y divide-rule-strong rounded-[1.25rem] bg-paper-deep px-6 py-2 ring-1 ring-rule-strong sm:px-8">
           <Question title="Who can join?">
             <Pick
               value={openRegistration}
@@ -1199,7 +1200,7 @@ export function Wizard({
                 <button
                   type="button"
                   onClick={() => open(gap.step)}
-                  className="rounded-full bg-paper px-3.5 py-1.5 text-left text-[0.875rem] text-ink ring-1 ring-inset ring-rule transition-colors duration-150 ease-settle hover:ring-ink"
+                  className="rounded-full bg-paper px-3.5 py-1.5 text-left text-[0.875rem] text-ink ring-1 ring-inset ring-rule-strong transition-colors duration-150 ease-settle hover:ring-ink"
                 >
                   {gap.what}
                 </button>
@@ -1217,7 +1218,13 @@ export function Wizard({
         commits money to. The fee is shown at zero too, because "Free" is
         otherwise indistinguishable from a line somebody forgot.
       */}
-      <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 rounded-[1.25rem] bg-paper px-6 py-4 shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] ring-1 ring-rule-strong">
+      <div
+        className={`sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 ${
+          step === 0
+            ? ""
+            : "rounded-[1.25rem] bg-paper px-6 py-4 shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] ring-1 ring-rule-strong"
+        }`}
+      >
         {/* Not on the first step: no prize has been asked for yet, and a row of
             zeros reads as something already wrong. */}
         {step > 0 && (
@@ -1239,13 +1246,13 @@ export function Wizard({
           )}
 
           {made !== null ? (
-            <ButtonLink href={`/manage/${made}/open`}>Carry on</ButtonLink>
+            <CommitButton href={`/manage/${made}/open`}>Carry on</CommitButton>
           ) : step < STEPS.length - 1 ? (
-            <Button onClick={() => open(step + 1)}>Next</Button>
+            <CommitButton onClick={() => open(step + 1)}>Next</CommitButton>
           ) : (
-            <Button disabled={!ready || busy} onClick={() => void create()}>
+            <CommitButton disabled={!ready || busy} onClick={() => void create()}>
               {busy ? "Signing" : inTokens ? "Save the changes" : "Create the hackathon"}
-            </Button>
+            </CommitButton>
           )}
         </div>
 
@@ -1306,7 +1313,7 @@ function TrackForm({
     });
 
   return (
-    <section className="grid grid-cols-1 gap-7 rounded-[1.25rem] bg-paper p-6 ring-1 ring-rule sm:p-8">
+    <section className="grid grid-cols-1 gap-7 rounded-[1.25rem] bg-paper-deep p-6 ring-1 ring-rule-strong sm:p-8">
       <div>
         <div className="flex items-center justify-between gap-4">
           <Heading>Track {index + 1}</Heading>
@@ -1446,7 +1453,7 @@ function TrackForm({
                 <div className="flex items-center gap-3">
                   <span className="w-8 text-[0.9375rem] font-semibold text-ink">{ordinal(prize.rank)}</span>
 
-                  <div className="rounded-[0.625rem] flex h-10 min-w-0 flex-1 items-center bg-paper ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
+                  <div className="rounded-[0.625rem] flex h-10 min-w-0 flex-1 items-center bg-paper ring-1 ring-inset ring-rule-strong transition-shadow duration-150 ease-settle focus-within:ring-ink">
                     {!inTokens && <span className="label pl-3 text-ink-faint">$</span>}
 
                     <input
@@ -1513,7 +1520,7 @@ function TrackForm({
 }
 
 const BOX =
-  "min-w-0 rounded-[0.625rem] bg-paper px-3.5 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink";
+  "min-w-0 rounded-[0.625rem] bg-paper px-3.5 text-[1rem] text-ink ring-1 ring-inset ring-rule-strong outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink";
 
 /* Names that read the same after a round trip through the contract's symbols,
    which hold no capitals: "DeFi" would come back as "Defi". */
@@ -1522,7 +1529,7 @@ const TRACK_NAMES = ["Open Track", "Payments", "Finance", "Smart Contracts", "Co
 /** One step, as a card of two columns that stack where there is no room. */
 function Columns({ children }: { children: React.ReactNode }) {
   return (
-    <section className="grid gap-8 rounded-[1.25rem] bg-paper p-6 ring-1 ring-rule sm:p-8 lg:grid-cols-2 lg:gap-12">
+    <section className="grid gap-8 rounded-[1.25rem] bg-paper-deep p-6 ring-1 ring-rule-strong sm:p-8 lg:grid-cols-2 lg:gap-12">
       {children}
     </section>
   );
@@ -1537,7 +1544,7 @@ function Add({ onClick, children }: { onClick: () => void; children: React.React
     <button
       type="button"
       onClick={onClick}
-      className="flex h-10 items-center gap-2 rounded-full px-4 text-[0.9375rem] font-semibold text-ink ring-1 ring-inset ring-rule transition-colors duration-150 ease-settle hover:bg-paper-sunk"
+      className="flex h-10 items-center gap-2 rounded-full px-4 bg-signal text-[0.9375rem] font-semibold text-ink transition-colors duration-150 ease-settle hover:bg-signal/75"
     >
       <span aria-hidden className="text-[1.0625rem] leading-none">+</span>
       {children}
@@ -1596,7 +1603,7 @@ function Field({
               ? "pr-12 ring-verified focus:ring-verified"
               : valid === false
                 ? "pr-12 ring-broken focus:ring-broken"
-                : "ring-rule focus:ring-ink"
+                : "ring-rule-strong focus:ring-ink"
           } ${mono ? "tabular text-[0.9375rem]" : ""}`}
         />
 
@@ -1644,7 +1651,7 @@ function Moment({
         type="datetime-local"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="tabular h-11 w-[16.5rem] max-w-full rounded-[0.625rem] bg-paper px-3.5 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
+        className="tabular h-11 w-[16.5rem] max-w-full rounded-[0.625rem] bg-paper px-3.5 text-[1rem] text-ink ring-1 ring-inset ring-rule-strong outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
       />
     </label>
   );
@@ -1910,7 +1917,7 @@ function blankTrack(): Track {
         description: "Is the idea new, or a clearly better way to do something?",
       },
     ],
-    prizes: [{ rank: 1, amount: "" }],
+    prizes: [1, 2, 3].map((rank) => ({ rank, amount: "" })),
     noAwardAllowed: false,
   };
 }
@@ -1923,7 +1930,7 @@ function missingFrom(track: Track): string[] {
     /* Names measured as the symbols they will become. A track or a criterion
        called "!!" is a phrase with nothing in it once the contract has it. */
     ...(symbolOf(track.id).length === 0 ? ["Track name"] : []),
-    ...(track.prizes.some((prize) => toSmallestUnit(prize.amount) <= BigInt(0)) ? ["Prize amount"] : []),
+    ...(track.prizes.some((prize) => toSmallestUnit(prize.amount) <= BigInt(0)) ? ["Every prize needs an amount, or remove it"] : []),
     ...(track.criteria.some((criterion) => symbolOf(criterion.id).length === 0) ? ["Criterion name"] : []),
     /* Every criterion explained. A symbol and a weight are enough to count a
        score and not enough to give one, and the AI review is handed nothing
@@ -2016,7 +2023,7 @@ function Pill({
       onClick={onClick}
       aria-pressed={on}
       className={`h-10 rounded-full px-4 text-[0.9375rem] transition-colors duration-150 ease-settle ${
-        on ? "bg-ink font-semibold text-paper" : "text-ink ring-1 ring-inset ring-rule hover:bg-paper-sunk"
+        on ? "bg-ink font-semibold text-signal" : "bg-paper text-ink ring-1 ring-inset ring-rule-strong hover:bg-paper-sunk"
       }`}
     >
       {children}

@@ -50,6 +50,8 @@
      also what lets the display face sit on it without looking clinical. */
   --color-paper: oklch(99.2% 0.003 95);
   --color-paper-sunk: oklch(97.4% 0.004 95);
+  /* Under a form's white boxes, so the parts to fill in are the light ones. */
+  --color-paper-deep: oklch(94% 0.006 95);
   --color-ink: oklch(19% 0.008 60);
   --color-ink-soft: oklch(46% 0.01 60);
   --color-ink-faint: oklch(66% 0.008 60);

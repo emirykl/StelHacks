@@ -110,7 +110,7 @@ export function ImagePicker({
           type="button"
           onClick={() => box.current?.click()}
           disabled={busy}
-          className={`relative grid w-full place-items-center rounded-[0.75rem] border border-dashed border-rule bg-paper transition-colors duration-150 ease-settle hover:border-ink hover:bg-paper-sunk ${ratio} ${width}`}
+          className={`relative grid w-full place-items-center rounded-[0.75rem] border border-dashed border-ink-faint bg-paper transition-colors duration-150 ease-settle hover:border-ink hover:bg-paper-sunk ${ratio} ${width}`}
         >
           <span className="flex flex-col items-center gap-1.5 px-4 text-center">
             <span aria-hidden className="text-[1.3125rem] leading-none text-ink-faint">
@@ -171,7 +171,7 @@ export function ImagePicker({
         </div>
       )}
 
-      <span className="text-[0.8125rem] leading-relaxed text-ink-faint">
+      <span className="text-[0.8125rem] leading-relaxed text-ink-soft">
         {spec.width} × {spec.height} px
       </span>
 

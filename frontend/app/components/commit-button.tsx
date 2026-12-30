@@ -6,8 +6,9 @@ import type { ReactNode } from "react";
 /**
  * The button for a press somebody has to mean.
  *
- * Shared by the header, landing calls to action, registration and rule locking.
- * Ordinary filters and form steps use the flat capsule in `primitives.tsx`.
+ * Shared by the header, landing calls to action, registration, rule locking and
+ * the steps of the creation form. Ordinary filters use the flat capsule in
+ * `primitives.tsx`.
  *
  * The palette lives here rather than at each call site, for the same reason
  * the capsule's does: the moment there are two ways to configure this, some
