@@ -6,11 +6,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, ButtonLink } from "../components/primitives";
 import { SubRosaSeal } from "../components/sub-rosa";
 import { TagField } from "../components/tag-field";
+import { ZoneSelect, zoneHere } from "../organize/zone-picker";
 import { ImagePicker } from "./image-picker";
 import { useWallet } from "../components/wallet-context";
 import { deploy, send, type Sent } from "../../lib/send";
 import { OFFERED_ASSETS, PRIZE_ASSETS } from "../../lib/money";
-import { feeBpsForPrize, type Suggestion } from "../../lib/organizing";
+import { feeBpsForPrize, isZone, type Suggestion } from "../../lib/organizing";
 import {
   disordered,
   momentAt,
@@ -21,7 +22,6 @@ import {
   withSubmission,
   type Dates,
 } from "../../lib/hackathon-dates";
-import { offsetOf } from "../../lib/time-zone";
 import { proveAddressHex } from "../../lib/wallet";
 import { isAccountAddress } from "../../lib/address";
 import { rulesFor } from "../../lib/rules";
@@ -41,7 +41,6 @@ import {
   toSmallestUnit,
   totalPrize,
   type Draft,
-  type FieldRule,
   type SubmissionFields,
   type Track,
 } from "../../lib/constitution";
@@ -130,7 +129,10 @@ export function Wizard({
      organizer who wants a human verdict and nothing else can say so here, in
      the rules every entrant reads. */
   const [aiStandsIn, setAiStandsIn] = useState(true);
-  const [dates, setDates] = useState(() => startingDates(suggested));
+  /* Whose clock the dates are written on. Changing it keeps the hours as typed
+     and changes the moments they stand for. */
+  const [zone, setZone] = useState(zoneHere);
+  const [dates, setDates] = useState(() => startingDates(suggested, zoneHere()));
   const [settlementDelay, setSettlementDelay] = useState(86_400);
   /* A week across two moves. Enough for the thing that actually happens — a
      build window slipping once because half the field asked — without turning
@@ -345,10 +347,10 @@ export function Wizard({
         setAsset(rules.prizeAsset ?? "");
         setJudges(rules.judgeAddresses.length > 0 ? rules.judgeAddresses : [""]);
         setDates({
-          opens: momentAt(rules.schedule.registrationOpens),
-          registrationCloses: momentAt(rules.schedule.registrationCloses),
-          submissionCloses: momentAt(rules.schedule.submissionCloses),
-          judgingCloses: momentAt(rules.schedule.judgingCloses),
+          opens: momentAt(rules.schedule.registrationOpens, zoneHere()),
+          registrationCloses: momentAt(rules.schedule.registrationCloses, zoneHere()),
+          submissionCloses: momentAt(rules.schedule.submissionCloses, zoneHere()),
+          judgingCloses: momentAt(rules.schedule.judgingCloses, zoneHere()),
         });
         setSettlementDelay(rules.settlementDelay);
         setAllowance(closestAllowance(rules.extensions));
@@ -485,8 +487,12 @@ export function Wizard({
     /* Order only. A draft left on this machine overnight has an opening
        moment in the past through no fault of its own, and throwing it away
        for that would lose everything else somebody typed. */
-    if (was.dates !== undefined && disordered(was.dates, null) === null) {
+    if (was.dates !== undefined && disordered(was.dates, null, zoneHere()) === null) {
       setDates(was.dates);
+
+      if (typeof was.zone === "string" && isZone(was.zone)) {
+        setZone(was.zone);
+      }
     }
 
     if (typeof was.settlementDelay === "number") {
@@ -545,6 +551,7 @@ export function Wizard({
           tracks,
           judges,
           dates,
+          zone,
           settlementDelay,
           allowance,
           requires,
@@ -573,6 +580,7 @@ export function Wizard({
     tracks,
     judges,
     dates,
+    zone,
     settlementDelay,
     requires,
     openRegistration,
@@ -590,7 +598,7 @@ export function Wizard({
   /* Said as a sentence rather than only greying the button out, because a form
      this long has an off screen reason for being unsubmittable more often than
      not. */
-  const outOfOrder = disordered(dates, editing === null ? Math.floor(Date.now() / 1000) : null);
+  const outOfOrder = disordered(dates, editing === null ? Math.floor(Date.now() / 1000) : null, zone);
 
   /* Two names that reduce to one symbol are one track as far as the contract
      is concerned, and the prize table built from them would carry the same
@@ -648,10 +656,10 @@ export function Wizard({
     setBusy(true);
     setResult(null);
 
-    /* Local wall clock in, seconds since the epoch out. The organizer picked
-       these against their own clock and the contract keeps time in UTC, so the
+    /* Wall clock in, seconds since the epoch out. The organizer picked these on
+       the clock of the zone they chose and the contract keeps time in UTC, so the
        conversion happens once, here, rather than at five call sites. */
-    const opensAt = secondsAt(dates.opens);
+    const opensAt = secondsAt(dates.opens, zone);
 
     const draft: Draft = {
       metadataHash: await criteriaDigest(wordsOf(priced)),
@@ -670,11 +678,11 @@ export function Wizard({
       visibility,
       schedule: {
         registrationOpensAt: opensAt,
-        registrationClosesAt: secondsAt(dates.registrationCloses),
+        registrationClosesAt: secondsAt(dates.registrationCloses, zone),
         submissionOpensAt: opensAt,
-        submissionClosesAt: secondsAt(dates.submissionCloses),
-        screeningClosesAt: screeningAfter(secondsAt(dates.submissionCloses)),
-        judgingClosesAt: secondsAt(dates.judgingCloses),
+        submissionClosesAt: secondsAt(dates.submissionCloses, zone),
+        screeningClosesAt: screeningAfter(secondsAt(dates.submissionCloses, zone)),
+        judgingClosesAt: secondsAt(dates.judgingCloses, zone),
       },
       /* One person, one project. The contract can allow more and says so in the
          constitution either way, but the default is the rule most events mean
@@ -997,6 +1005,7 @@ export function Wizard({
               price={priceOfOne}
               usd={quote}
               inTokens={inTokens}
+              taken={tracks.filter((_, i) => i !== index).map((other) => symbolOf(other.id))}
               removable={tracks.length > 1}
               onChange={(next) => setTracks(tracks.map((t, i) => (i === index ? next : t)))}
               onRemove={() => setTracks(tracks.filter((_, i) => i !== index))}
@@ -1013,6 +1022,16 @@ export function Wizard({
             <Heading>Dates</Heading>
 
             <div className="mt-3 divide-y divide-rule">
+              <label className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
+                <span className="text-[1rem] text-ink">Time zone</span>
+
+                <ZoneSelect
+                  value={zone}
+                  onChange={setZone}
+                  className="h-11 w-[16.5rem] max-w-full truncate ring-rule"
+                />
+              </label>
+
               <Moment
                 label="Hackathon starts"
                 value={dates.opens}
@@ -1038,13 +1057,9 @@ export function Wizard({
               />
             </div>
 
-            {outOfOrder !== null ? (
+            {outOfOrder !== null && (
               <p role="alert" className="mt-3 text-[0.9375rem] text-broken">
                 {outOfOrder}
-              </p>
-            ) : (
-              <p className="mt-3 text-[0.875rem] text-ink-soft">
-                Your time zone: {offsetOf(Intl.DateTimeFormat().resolvedOptions().timeZone, secondsAt(dates.opens))}
               </p>
             )}
           </div>
@@ -1108,96 +1123,68 @@ export function Wizard({
         </Columns>
       )}
 
+      {/* One list of plain questions, each answered on its own line. The
+          answers say what they mean, so nothing has to be explained under them. */}
       {step === 3 && (
-        <Columns>
-          <div className="grid content-start gap-7">
+        <section className="divide-y divide-rule rounded-[1.25rem] bg-paper px-6 py-2 ring-1 ring-rule sm:px-8">
+          <Question title="Who can join?">
             <Pick
-              title="Who can join"
               value={openRegistration}
               onChange={setOpenRegistration}
               options={[
-                { value: false, label: "Approval required", detail: "You approve each participant." },
-                { value: true, label: "Everyone", detail: "Anyone who registers is in." },
+                { value: false, label: "People I approve" },
+                { value: true, label: "Anyone" },
               ]}
             />
+          </Question>
 
+          <Question title="Who can see the projects?">
             <Pick
-              title="Who can see projects"
               value={visibility}
               onChange={setVisibility}
               options={[
-                { value: 0, label: "Public", detail: "Anyone, without an account." },
-                { value: 1, label: "Participants", detail: "Approved participants, organizers and judges." },
-                { value: 2, label: "Private", detail: "Only organizers and judges." },
+                { value: 0, label: "Everyone" },
+                { value: 1, label: "Participants" },
+                { value: 2, label: "Only organizers and judges" },
               ]}
             />
+          </Question>
 
+          <Question title="Can sponsors add prize money?">
             <Pick
-              title="Sponsors"
               value={sponsorship}
               onChange={setSponsorship}
               options={[
-                { value: "money", label: "Can add prizes", detail: "Anyone can add money to a prize." },
-                { value: "categories", label: "Prizes and tracks", detail: "They can also propose up to two tracks." },
-                { value: "closed", label: "Closed", detail: "Only the prizes you fund." },
+                { value: "money", label: "Yes" },
+                { value: "categories", label: "Yes, and their own tracks" },
+                { value: "closed", label: "No" },
               ]}
             />
-          </div>
+          </Question>
 
-          <div className="grid content-start gap-7">
-            <div>
-              <Heading>What a project must include</Heading>
+          <Question title="When are winners paid?">
+            <Pick value={settlementDelay} onChange={setSettlementDelay} options={payoutChoices(settlementDelay)} />
+          </Question>
 
-              {/* Named the way the submission form names each field. */}
-              <div className="mt-3 divide-y divide-rule">
-                {REQUIRED_FIELDS.map(({ field, label }) => (
-                  <Requirement
-                    key={field}
-                    label={label}
-                    rule={requires[field]}
-                    onChange={(next) => setRequires({ ...requires, [field]: next })}
-                  />
-                ))}
-              </div>
-            </div>
+          {/* On or off. A field left off is still offered to teams as optional,
+              which is what an organizer who did not pick it means. */}
+          <Question title="What must every project include?">
+            {REQUIRED_FIELDS.map(({ field, label }) => {
+              const on = requires[field] === "required";
 
-            {/* A duration rather than a moment, because it is counted from the
-                ranking and nobody knows when that will be until it happens. */}
-            <div>
-              <Pick
-                title="When prizes are paid"
-                value={settlementDelay > 0}
-                onChange={(later) => setSettlementDelay(later ? 86_400 : 0)}
-                options={[
-                  { value: false, label: "Right away", detail: "As soon as the ranking is final." },
-                  {
-                    value: true,
-                    label: "After a few days",
-                    detail: `Time to catch a mistake before the money leaves. At most ${LONGEST_DELAY_DAYS} days.`,
-                  },
-                ]}
-              />
-
-              {settlementDelay > 0 && (
-                <label className="mt-3 flex items-center gap-3 text-[1rem] text-ink">
-                  <input
-                    type="number"
-                    min={1}
-                    max={LONGEST_DELAY_DAYS}
-                    value={Number((settlementDelay / 86_400).toFixed(2))}
-                    onChange={(event) =>
-                      setSettlementDelay(
-                        Math.min(LONGEST_DELAY_DAYS, Math.max(1, Math.round(Number(event.target.value)))) * 86_400,
-                      )
-                    }
-                    className="tabular h-11 w-20 rounded-[0.625rem] bg-paper px-3 text-center text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none focus:ring-2 focus:ring-ink"
-                  />
-                  days after the ranking
-                </label>
-              )}
-            </div>
-          </div>
-        </Columns>
+              return (
+                <Pill
+                  key={field}
+                  on={on}
+                  onClick={() => setRequires({ ...requires, [field]: on ? "optional" : "required" })}
+                >
+                  {on && <span aria-hidden>✓ </span>}
+                  {label}
+                </Pill>
+              );
+            })}
+          </Question>
+        </section>
       )}
 
       {/* Only on the last step, where creating is the next thing to do. Earlier
@@ -1223,7 +1210,7 @@ export function Wizard({
       )}
 
       {/*
-        What the vault will have to hold, in view on every step.
+        What the vault will have to hold, in view from the prizes on.
 
         The prizes, the cut on top of them and the sum somebody actually
         deposits only mean anything together, and they are the figures this form
@@ -1231,14 +1218,18 @@ export function Wizard({
         otherwise indistinguishable from a line somebody forgot.
       */}
       <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 rounded-[1.25rem] bg-paper px-6 py-4 shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] ring-1 ring-rule-strong">
-        <dl className="flex flex-wrap gap-x-8 gap-y-2">
-          <Sum name="Prizes" figure={figure(total)} />
-          <Sum
-            name={feeBps === 0 ? "Platform fee" : `Platform fee ${feeBps / 100}%`}
-            figure={feeBps === 0 ? "Free" : figure(fee)}
-          />
-          <Sum name="Your deposit" figure={figure(deposit)} strong />
-        </dl>
+        {/* Not on the first step: no prize has been asked for yet, and a row of
+            zeros reads as something already wrong. */}
+        {step > 0 && (
+          <dl className="flex flex-wrap gap-x-8 gap-y-2">
+            <Sum name="Prizes" figure={figure(total)} />
+            <Sum
+              name={feeBps === 0 ? "Platform fee" : `Platform fee ${feeBps / 100}%`}
+              figure={feeBps === 0 ? "Free" : figure(fee)}
+            />
+            <Sum name="Your deposit" figure={figure(deposit)} strong />
+          </dl>
+        )}
 
         <div className="ml-auto flex items-center gap-2">
           {step > 0 && made === null && (
@@ -1284,6 +1275,7 @@ function TrackForm({
   price,
   usd,
   inTokens,
+  taken,
   removable,
   onChange,
   onRemove,
@@ -1298,6 +1290,8 @@ function TrackForm({
   usd: number | null;
   /** Whether the boxes below are token amounts rather than dollars. */
   inTokens: boolean;
+  /** What the other tracks are called on chain, so a name is not offered twice. */
+  taken: string[];
   removable: boolean;
   onChange: (next: Track) => void;
   onRemove: () => void;
@@ -1305,245 +1299,225 @@ function TrackForm({
   const weight = track.criteria.reduce((sum, c) => sum + c.weightBps, 0);
   const balanced = weight === WEIGHT_TOTAL_BPS;
 
-  return (
-    <section className="rounded-[1.25rem] bg-paper p-6 ring-1 ring-rule sm:p-8">
-      <div className="flex items-end justify-between gap-4">
-        <div className="min-w-0 flex-1 max-w-[24rem]">
-          {/* Typed as words, the way criteria already are.
+  const setCriterion = (at: number, next: Partial<Track["criteria"][number]>) =>
+    onChange({
+      ...track,
+      criteria: track.criteria.map((c, i) => (i === at ? { ...c, ...next } : c)),
+    });
 
-              This used to lowercase and underscore every keystroke, so
-              somebody typing "Smart Contracts" watched it turn into
-              "smart_contracts" under their hands and every page afterwards
-              printed it that way. What the contract needs is a symbol and
-              what a person writes is a name; `symbolOf` turns one into the
-              other at the moment the constitution is built, and `titleOf`
-              turns it back wherever it is shown. */}
-          <Field
-            label={`Track ${index + 1} name`}
+  return (
+    <section className="grid grid-cols-1 gap-7 rounded-[1.25rem] bg-paper p-6 ring-1 ring-rule sm:p-8">
+      <div>
+        <div className="flex items-center justify-between gap-4">
+          <Heading>Track {index + 1}</Heading>
+
+          {removable && <Remove onClick={onRemove} />}
+        </div>
+
+        {/* Picked from the usual ones or typed. Held as words and never as the
+            symbol the contract stores: `symbolOf` turns one into the other when
+            the constitution is built, and `titleOf` turns it back. */}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {TRACK_NAMES.filter((name) => !taken.includes(symbolOf(name))).map((name) => (
+            <Pill
+              key={name}
+              on={symbolOf(track.id) === symbolOf(name)}
+              onClick={() => onChange({ ...track, id: name })}
+            >
+              {name}
+            </Pill>
+          ))}
+
+          <input
             value={track.id}
-            onChange={(id) => onChange({ ...track, id: id.slice(0, 40) })}
-            placeholder="Smart Contracts"
-            /* The symbol shown rather than promised. A `Symbol` holds no
-               capitals and no spaces, so "DeFi" is stored as `defi` and comes
-               back as "Defi" — small, but it is the sort of thing somebody
-               should find out here rather than on their own event page after
-               the rules are frozen. */
+            onChange={(event) => onChange({ ...track, id: event.target.value.slice(0, 40) })}
+            aria-label="Track name"
+            placeholder="Or type a track name"
+            className={`${BOX} h-10 w-full sm:w-[15rem]`}
           />
         </div>
-
-        {removable && <Remove onClick={onRemove} />}
       </div>
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-12">
-        <div>
-          <p className="label text-[0.875rem] text-ink">Prizes</p>
+      <div>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <Heading>Judging criteria</Heading>
 
-          <div className="mt-3 space-y-2">
-            {track.prizes.map((prize, at) => {
-              /* The same amount in the other unit, under the box rather than
-                 replacing what was typed. What somebody entered stays theirs;
-                 this is what it comes to, and which way round that runs is the
-                 only thing the two modes disagree about. */
-              const other = inTokens
-                ? usd === null
-                  ? ""
-                  : `$${dollarsOf(toSmallestUnit(prize.amount), usd)}`
-                : (() => {
-                    const converted = inAsset(prize.amount, price);
-                    return converted.length === 0 || code.length === 0
-                      ? ""
-                      : `${format(toSmallestUnit(converted))} ${code}`;
-                  })();
-
-              return (
-                <div key={prize.rank}>
-                  <div className="flex items-center gap-3">
-                    <span className="label w-12 text-ink-faint">{ordinal(prize.rank)}</span>
-
-                    <div className="rounded-[0.625rem] flex h-10 flex-1 items-center bg-paper ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
-                      {!inTokens && <span className="label pl-3 text-ink-faint">$</span>}
-
-                      <input
-                        value={prize.amount}
-                        onChange={(event) =>
-                          onChange({
-                            ...track,
-                            prizes: track.prizes.map((p, i) =>
-                              i === at
-                                ? { ...p, amount: event.target.value.replace(/[^0-9.]/g, "") }
-                                : p,
-                            ),
-                          })
-                        }
-                        inputMode="decimal"
-                        placeholder="0"
-                        className="tabular h-full min-w-0 flex-1 bg-transparent px-2.5 text-[1rem] text-ink outline-none"
-                      />
-
-                      {inTokens && code.length > 0 && (
-                        <span className="label pr-3 text-ink-faint">{code}</span>
-                      )}
-                    </div>
-
-                    {track.prizes.length > 1 && (
-                      <Remove
-                        onClick={() =>
-                          onChange({
-                            ...track,
-                            prizes: track.prizes
-                              .filter((_, i) => i !== at)
-                              .map((p, i) => ({ ...p, rank: i + 1 })),
-                          })
-                        }
-                      />
-                    )}
-                  </div>
-
-                  {other.length > 0 && (
-                    <p className="tabular mt-1 pl-[3.75rem] text-[0.8125rem] text-ink-faint">
-                      {other}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              onChange({
-                ...track,
-                prizes: [...track.prizes, { rank: track.prizes.length + 1, amount: "" }],
-              })
-            }
-            className="label mt-3 text-ink-soft transition-colors duration-150 ease-settle hover:text-ink"
-          >
-            + add a place
-          </button>
+          {/* The points have to add up exactly or the contract refuses the
+              whole constitution, so the total is said while it is typed. */}
+          <p className={`text-[0.9375rem] font-semibold ${balanced ? "text-verified" : "text-ink-soft"}`}>
+            {weight / 100} of 100 points
+          </p>
         </div>
 
-        <div>
-          <div className="flex items-baseline justify-between">
-            <p className="label text-[0.875rem] text-ink">Scoring</p>
+        <div className="mt-3 hidden gap-3 text-[0.875rem] text-ink-soft sm:grid sm:grid-cols-[14rem_5rem_minmax(0,1fr)_2.5rem]">
+          <span>Criterion</span>
+          <span>Points</span>
+          <span>What judges should look for</span>
+        </div>
 
-            {/* The weights have to add up exactly or the contract refuses the
-                whole constitution. Saying so as it happens is the difference
-                between fixing one number and rereading a rejected form. */}
-            {/* What is left rather than only what is spent. Since the boxes
-                cannot be pushed over a hundred, the only state worth naming is
-                the shortfall, and naming it saves counting the column. */}
-            <p className={`label ${balanced ? "text-verified" : "text-ink-faint"}`}>
-              {(weight / 100).toFixed(0)}%
-              {!balanced && ` · ${((WEIGHT_TOTAL_BPS - weight) / 100).toFixed(0)} left`}
-            </p>
-          </div>
+        <div className="mt-2 space-y-5 sm:space-y-2">
+          {track.criteria.map((criterion, at) => (
+            <div
+              key={at}
+              className="grid grid-cols-[minmax(0,1fr)_5rem_2.5rem] items-start gap-2 sm:grid-cols-[14rem_5rem_minmax(0,1fr)_2.5rem] sm:gap-3"
+            >
+              {/* Taken as written, like the track's name. */}
+              <input
+                value={criterion.id}
+                onChange={(event) => setCriterion(at, { id: event.target.value.slice(0, 40) })}
+                aria-label="Criterion"
+                placeholder="User experience"
+                className={`${BOX} h-11`}
+              />
 
-          <div className="mt-3 space-y-2">
-            {track.criteria.map((criterion, at) => (
-              <div key={at} className="grid gap-2 border-b border-rule/60 pb-4 last:border-b-0">
-              <div className="flex items-center gap-3">
-                {/* Taken as written. The field used to rewrite every keystroke
-                    into the contract's shape, so somebody typing "Clean Code"
-                    watched it become `clean_code` under their hands. The
-                    conversion happens once, where the constitution is built,
-                    and what is shown back everywhere else is the phrase. */}
-                <input
-                  value={criterion.id}
-                  onChange={(event) =>
-                    onChange({
-                      ...track,
-                      criteria: track.criteria.map((c, i) =>
-                        i === at ? { ...c, id: event.target.value.slice(0, 40) } : c,
-                      ),
-                    })
-                  }
-                  placeholder="Impact"
-                  className="rounded-[0.625rem] h-10 min-w-0 flex-1 bg-paper px-3 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
-                />
-
-                {/* Held to what is left rather than accepted and complained
-                    about afterwards. The weights are the one field the contract
-                    refuses the whole constitution over, and a box that took
-                    4060 and printed it back as a percentage was inviting
-                    somebody to fill the form in around an impossible number. */}
-                <input
-                  value={criterion.weightBps === 0 ? "" : String(criterion.weightBps / 100)}
-                  onChange={(event) =>
-                    onChange({
-                      ...track,
-                      criteria: track.criteria.map((c, i) =>
-                        i === at ? { ...c, weightBps: within(event.target.value, track, at) } : c,
-                      ),
-                    })
-                  }
-                  inputMode="numeric"
-                  placeholder="0"
-                  className="rounded-[0.625rem] tabular h-10 w-16 bg-paper px-3 text-center text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
-                />
-
-                {track.criteria.length > 1 && (
-                  <Remove
-                    onClick={() =>
-                      onChange({ ...track, criteria: track.criteria.filter((_, i) => i !== at) })
-                    }
-                  />
-                )}
-              </div>
+              {/* Held to what is left rather than accepted and complained about
+                  afterwards. */}
+              <input
+                value={criterion.weightBps === 0 ? "" : String(criterion.weightBps / 100)}
+                onChange={(event) => setCriterion(at, { weightBps: within(event.target.value, track, at) })}
+                aria-label="Points"
+                inputMode="numeric"
+                placeholder="0"
+                className={`${BOX} tabular h-11 text-center`}
+              />
 
               {/* What a judge and the AI review are actually scoring. A name
-                  alone reads differently to every judge: "Impact" is reach to
-                  one and revenue to another, and the AI is handed nothing but
-                  this text to tell them apart. Frozen with the rules. */}
+                  alone reads differently to every judge, and the AI is handed
+                  nothing but this text to tell them apart. */}
               <textarea
                 value={criterion.description ?? ""}
                 onChange={(event) =>
-                  onChange({
-                    ...track,
-                    criteria: track.criteria.map((c, i) =>
-                      i === at
-                        ? { ...c, description: event.target.value.slice(0, DESCRIPTION_LIMIT) }
-                        : c,
-                    ),
-                  })
+                  setCriterion(at, { description: event.target.value.slice(0, DESCRIPTION_LIMIT) })
                 }
+                aria-label="What judges should look for"
                 rows={1}
-                placeholder="What judges look for"
-                className="rounded-[0.625rem] w-full resize-y bg-paper px-3 py-2 text-[0.9375rem] leading-relaxed text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle placeholder:text-ink-faint focus:ring-ink"
+                placeholder="Is it easy to use the first time?"
+                className={`${BOX} order-last col-span-3 min-h-11 resize-y py-2.5 leading-normal [field-sizing:content] sm:order-none sm:col-span-1`}
               />
-              </div>
-            ))}
-          </div>
 
-          <button
-            type="button"
+              {track.criteria.length > 1 && (
+                <Remove
+                  onClick={() =>
+                    onChange({ ...track, criteria: track.criteria.filter((_, i) => i !== at) })
+                  }
+                />
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-3">
+          <Add
             onClick={() =>
               onChange({
                 ...track,
                 criteria: [...track.criteria, { id: "", weightBps: 0, description: "" }],
               })
             }
-            className="label mt-3 text-ink-soft transition-colors duration-150 ease-settle hover:text-ink"
           >
-            + add a criterion
-          </button>
+            Add a criterion
+          </Add>
+        </div>
+      </div>
 
-          {/* A hairline that fills as the weights approach a hundred. It is the
-              only moving thing on the page and it moves for the one number that
-              silently invalidates everything else. */}
-          <div className="mt-4 h-px w-full bg-rule">
-            <div
-              className={`h-px transition-[width,background-color] duration-300 ease-settle ${
-                balanced ? "bg-verified" : "bg-ink-faint"
-              }`}
-              style={{ width: `${Math.min(100, weight / 100)}%` }}
-            />
-          </div>
+      <div>
+        <Heading>Prizes</Heading>
+
+        <div className="mt-3 grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+          {track.prizes.map((prize, at) => {
+            /* The same amount in the other unit, under the box rather than
+               replacing what was typed. What somebody entered stays theirs;
+               this is what it comes to, and which way round that runs is the
+               only thing the two modes disagree about. */
+            const other = inTokens
+              ? usd === null
+                ? ""
+                : `$${dollarsOf(toSmallestUnit(prize.amount), usd)}`
+              : (() => {
+                  const converted = inAsset(prize.amount, price);
+                  /* A dollar is a USDC, so the line would repeat the box. */
+                  return converted.length === 0 || code.length === 0 || code === "USDC"
+                    ? ""
+                    : `${format(toSmallestUnit(converted))} ${code}`;
+                })();
+
+            return (
+              <div key={prize.rank}>
+                <div className="flex items-center gap-3">
+                  <span className="w-8 text-[0.9375rem] font-semibold text-ink">{ordinal(prize.rank)}</span>
+
+                  <div className="rounded-[0.625rem] flex h-10 min-w-0 flex-1 items-center bg-paper ring-1 ring-inset ring-rule transition-shadow duration-150 ease-settle focus-within:ring-ink">
+                    {!inTokens && <span className="label pl-3 text-ink-faint">$</span>}
+
+                    <input
+                      value={prize.amount}
+                      onChange={(event) =>
+                        onChange({
+                          ...track,
+                          prizes: track.prizes.map((p, i) =>
+                            i === at
+                              ? { ...p, amount: event.target.value.replace(/[^0-9.]/g, "") }
+                              : p,
+                          ),
+                        })
+                      }
+                      inputMode="decimal"
+                      placeholder="0"
+                      className="tabular h-full min-w-0 flex-1 bg-transparent px-2.5 text-[1rem] text-ink outline-none"
+                    />
+
+                    {inTokens && code.length > 0 && (
+                      <span className="label pr-3 text-ink-faint">{code}</span>
+                    )}
+                  </div>
+
+                  {track.prizes.length > 1 && (
+                    <Remove
+                      onClick={() =>
+                        onChange({
+                          ...track,
+                          prizes: track.prizes
+                            .filter((_, i) => i !== at)
+                            .map((p, i) => ({ ...p, rank: i + 1 })),
+                        })
+                      }
+                    />
+                  )}
+                </div>
+
+                {other.length > 0 && (
+                  <p className="tabular mt-1 pl-11 text-[0.8125rem] text-ink-faint">
+                    {other}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mt-3">
+          <Add
+            onClick={() =>
+              onChange({
+                ...track,
+                prizes: [...track.prizes, { rank: track.prizes.length + 1, amount: "" }],
+              })
+            }
+          >
+            Add a prize
+          </Add>
         </div>
       </div>
     </section>
   );
 }
+
+const BOX =
+  "min-w-0 rounded-[0.625rem] bg-paper px-3.5 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink";
+
+/* Names that read the same after a round trip through the contract's symbols,
+   which hold no capitals: "DeFi" would come back as "Defi". */
+const TRACK_NAMES = ["Open Track", "Payments", "Finance", "Smart Contracts", "Consumer Apps", "Infrastructure"];
 
 /** One step, as a card of two columns that stack where there is no room. */
 function Columns({ children }: { children: React.ReactNode }) {
@@ -1771,14 +1745,14 @@ const LONGEST_DELAY_DAYS = 2;
  * mismatch because the form does not render until the wallet has been checked
  * on the client.
  */
-function startingDates(suggested: Suggestion | null): Dates {
+function startingDates(suggested: Suggestion | null, zone: string): Dates {
   const now = Math.floor(Date.now() / 1000);
 
   if (suggested === null || suggested.startsAt === null || suggested.startsAt < now) {
-    return suggestedFrom(momentAt(now));
+    return suggestedFrom(momentAt(now, zone));
   }
 
-  const dates = suggestedFrom(momentAt(suggested.startsAt));
+  const dates = suggestedFrom(momentAt(suggested.startsAt, zone));
 
   if (suggested.endsAt === null || suggested.endsAt <= suggested.startsAt) {
     return dates;
@@ -1786,8 +1760,8 @@ function startingDates(suggested: Suggestion | null): Dates {
 
   /* A week to judge from the announced end, the same gap the suggestion has. */
   return {
-    ...withSubmission(dates, momentAt(suggested.endsAt)),
-    judgingCloses: momentAt(suggested.endsAt + 7 * 86_400),
+    ...withSubmission(dates, momentAt(suggested.endsAt, zone)),
+    judgingCloses: momentAt(suggested.endsAt + 7 * 86_400, zone),
   };
 }
 
@@ -1821,6 +1795,7 @@ interface Kept {
   tracks: Track[];
   judges: string[];
   dates: Dates;
+  zone: string;
   settlementDelay: number;
   /** An index into `EXTENSION_ALLOWANCES`, not the values themselves. */
   allowance: number;
@@ -1916,7 +1891,25 @@ function wordsOf(tracks: Track[]): CriterionWords {
 function blankTrack(): Track {
   return {
     id: "",
-    criteria: [{ id: "", weightBps: 0, description: "" }],
+    /* Three to start from rather than an empty row, because an example shows
+       what a criterion is faster than a label can. Every word is editable. */
+    criteria: [
+      {
+        id: "Code cleanliness",
+        weightBps: 4_000,
+        description: "Is the code readable, organized and tested?",
+      },
+      {
+        id: "Relevance",
+        weightBps: 3_000,
+        description: "Does the project fit the track and solve a real problem?",
+      },
+      {
+        id: "Innovation",
+        weightBps: 3_000,
+        description: "Is the idea new, or a clearly better way to do something?",
+      },
+    ],
     prizes: [{ rank: 1, amount: "" }],
     noAwardAllowed: false,
   };
@@ -1936,9 +1929,15 @@ function missingFrom(track: Track): string[] {
        score and not enough to give one, and the AI review is handed nothing
        else to read. */
     ...(track.criteria.some((criterion) => (criterion.description ?? "").trim().length === 0)
-      ? ["What judges look for"]
+      ? ["What judges should look for"]
       : []),
-    ...(weight === WEIGHT_TOTAL_BPS ? [] : ["Scoring has to add up to 100%"]),
+    /* The contract refuses a criterion worth nothing and two that share a name,
+       and says only that the constitution is invalid. */
+    ...(track.criteria.some((criterion) => criterion.weightBps === 0) ? ["Every criterion needs points"] : []),
+    ...(new Set(track.criteria.map((criterion) => symbolOf(criterion.id))).size !== track.criteria.length
+      ? ["Two criteria share a name"]
+      : []),
+    ...(weight === WEIGHT_TOTAL_BPS ? [] : ["Points have to add up to 100"]),
   ];
 }
 
@@ -1962,25 +1961,6 @@ function format(amount: bigint): string {
     : `${whole.toLocaleString("en-US")}.${fraction}`;
 }
 
-/**
- * The three answers, in the order they get stricter, each with the colour it
- * takes once it is the one chosen.
- *
- * Colour because the five rows are read as a set: an organizer wants to see at
- * a glance how much they are asking of a team, and five identical black pills
- * make that a reading exercise. Red for a field nobody will see, amber for one
- * that is offered, green for one that is demanded.
- *
- * The middle one says "Optional" because that is the word the submission form
- * puts beside the field. "Offered" was written from the organizer's side and
- * described the same state in a word no team ever reads.
- */
-const RULES: { rule: FieldRule; label: string; chosen: string }[] = [
-  { rule: "unasked", label: "Not asked", chosen: "bg-broken text-paper" },
-  { rule: "optional", label: "Optional", chosen: "bg-signal text-signal-ink" },
-  { rule: "required", label: "Required", chosen: "bg-verified text-paper" },
-];
-
 const REQUIRED_FIELDS: { field: keyof SubmissionFields; label: string }[] = [
   { field: "repository", label: "Repository" },
   { field: "demoVideo", label: "Demo video" },
@@ -1989,90 +1969,75 @@ const REQUIRED_FIELDS: { field: keyof SubmissionFields; label: string }[] = [
   { field: "deployedContract", label: "Deployed contract" },
 ];
 
-/**
- * One question with a few answers, and a sentence about the chosen one only.
- *
- * Every answer used to be a card carrying its own sentence, which made three
- * questions a screen of reading. The names tell most people enough, and picking
- * one is how the rest find out what it means.
- */
-function Pick<T extends string | number | boolean>({
-  title,
-  options,
-  value,
-  onChange,
-}: {
-  title: string;
-  options: { value: T; label: string; detail: string }[];
-  value: T;
-  onChange: (next: T) => void;
-}) {
+/** One question and its answers, side by side where there is room. */
+function Question({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <fieldset>
-      <legend className="text-[1.125rem] font-bold text-ink">{title}</legend>
+    <fieldset className="grid gap-3 py-4 md:grid-cols-[18rem_minmax(0,1fr)] md:items-center">
+      {/* A legend takes no part in its fieldset's grid, so the visible words are
+          a plain span and the group is named by the hidden one. */}
+      <legend className="sr-only">{title}</legend>
+      <span aria-hidden className="text-[1rem] font-semibold text-ink">
+        {title}
+      </span>
 
-      <div className="mt-3 flex flex-wrap gap-2">
-        {options.map((option) => (
-          <button
-            key={String(option.value)}
-            type="button"
-            onClick={() => onChange(option.value)}
-            aria-pressed={option.value === value}
-            className={`h-10 rounded-full px-4 text-[0.9375rem] transition-colors duration-150 ease-settle ${
-              option.value === value
-                ? "bg-ink font-semibold text-paper"
-                : "text-ink ring-1 ring-inset ring-rule hover:bg-paper-sunk"
-            }`}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-
-      <p className="mt-2 text-[0.875rem] text-ink-soft">
-        {options.find((option) => option.value === value)?.detail}
-      </p>
+      <div className="flex flex-wrap gap-2">{children}</div>
     </fieldset>
   );
 }
 
-/**
- * One field a submission can carry, and what it is worth here.
- *
- * Three buttons rather than a checkbox, because the answer stopped being yes
- * or no. A tick could say a field was compulsory and could not say whether an
- * unticked one was wanted at all.
- */
-function Requirement({
-  label,
-  rule,
+function Pick<T extends string | number | boolean>({
+  options,
+  value,
   onChange,
 }: {
-  label: string;
-  rule: FieldRule;
-  onChange: (next: FieldRule) => void;
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (next: T) => void;
+}) {
+  return options.map((option) => (
+    <Pill key={String(option.value)} on={option.value === value} onClick={() => onChange(option.value)}>
+      {option.label}
+    </Pill>
+  ));
+}
+
+function Pill({
+  on,
+  onClick,
+  children,
+}: {
+  on: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
-      <span className="text-[1rem] text-ink">{label}</span>
-
-      <div className="flex gap-0.5 rounded-[0.625rem] bg-paper-sunk p-0.5">
-        {RULES.map((choice) => (
-          <button
-            key={choice.rule}
-            type="button"
-            onClick={() => onChange(choice.rule)}
-            aria-pressed={rule === choice.rule}
-            className={`rounded-[0.4375rem] px-3 py-1.5 text-[0.875rem] transition-colors duration-150 ease-settle ${
-              rule === choice.rule
-                ? `${choice.chosen} shadow-sm`
-                : "text-ink-faint hover:text-ink-soft"
-            }`}
-          >
-            {choice.label}
-          </button>
-        ))}
-      </div>
-    </div>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      className={`h-10 rounded-full px-4 text-[0.9375rem] transition-colors duration-150 ease-settle ${
+        on ? "bg-ink font-semibold text-paper" : "text-ink ring-1 ring-inset ring-rule hover:bg-paper-sunk"
+      }`}
+    >
+      {children}
+    </button>
   );
+}
+
+/**
+ * The waits on offer: none, or one of the days the contract's cap allows.
+ *
+ * A draft written before this list may hold a wait that is not on it, such as
+ * an hour. It is added rather than rounded, so opening a draft changes nothing.
+ */
+function payoutChoices(held: number): { value: number; label: string }[] {
+  const days = Array.from({ length: LONGEST_DELAY_DAYS }, (_, index) => index + 1);
+  const choices = [
+    { value: 0, label: "Right away" },
+    ...days.map((day) => ({ value: day * 86_400, label: `After ${day} ${day === 1 ? "day" : "days"}` })),
+  ];
+
+  return choices.some((choice) => choice.value === held)
+    ? choices
+    : [...choices, { value: held, label: `After ${Math.round(held / 360) / 10} hours` }];
 }

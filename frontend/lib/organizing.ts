@@ -380,7 +380,7 @@ export interface Suggestion {
   endsAt: number | null;
 }
 
-function isZone(zone: string): boolean {
+export function isZone(zone: string): boolean {
   try {
     return zone.length > 0 && new Intl.DateTimeFormat("en-GB", { timeZone: zone }) !== null;
   } catch {

@@ -1,8 +1,11 @@
+import { fieldsAt, momentIn } from "./time-zone";
+
 /**
  * The dates a new hackathon is suggested, and what may be wrong with them.
  *
- * Every value is a local wall clock with no zone, which is what a date box
- * reads and writes. Strings of that one fixed width sort the way the instants
+ * Every value is a wall clock with no zone, which is what a date box reads and
+ * writes; the zone the organizer chose is passed beside it whenever a clock has
+ * to become a moment. Strings of that one fixed width sort the way the instants
  * do, so the order is checked by comparing them as they are.
  */
 
@@ -82,14 +85,14 @@ export function withSubmission(dates: Dates, submissionCloses: string): Dates {
  * fine and is what the form suggests: registration is simply open from the
  * moment the event is published.
  */
-export function disordered(dates: Dates, now: number | null): string | null {
+export function disordered(dates: Dates, now: number | null, zone: string): string | null {
   const { opens, registrationCloses, submissionCloses, judgingCloses } = dates;
 
   if ([opens, registrationCloses, submissionCloses, judgingCloses].some((at) => !at)) {
     return "Every date needs a day and a time.";
   }
 
-  if (now !== null && opens.slice(0, 10) < momentAt(now).slice(0, 10)) {
+  if (now !== null && opens.slice(0, 10) < momentAt(now, zone).slice(0, 10)) {
     return "The start date is in the past.";
   }
 
@@ -97,7 +100,7 @@ export function disordered(dates: Dates, now: number | null): string | null {
     return "Registration has to close after the start.";
   }
 
-  if (now !== null && secondsAt(registrationCloses) <= now) {
+  if (now !== null && secondsAt(registrationCloses, zone) <= now) {
     return "Registration would already be closed.";
   }
 
@@ -105,33 +108,28 @@ export function disordered(dates: Dates, now: number | null): string | null {
     return "Submissions cannot close before registration.";
   }
 
-  if (secondsAt(judgingCloses) <= screeningAfter(secondsAt(submissionCloses))) {
+  if (secondsAt(judgingCloses, zone) <= screeningAfter(secondsAt(submissionCloses, zone))) {
     return "Judging has to end after submissions close.";
   }
 
   return null;
 }
 
-/** An instant, as the local wall clock a date box shows. */
-export function momentAt(seconds: number): string {
-  const at = new Date(seconds * 1000);
+/** An instant, as the wall clock a date box shows for it in a zone. */
+export function momentAt(seconds: number, zone: string): string {
+  const at = fieldsAt(seconds, zone);
   const two = (value: number) => String(value).padStart(2, "0");
 
-  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
+  return `${at.year}-${two(at.month)}-${two(at.day)}T${two(at.hour)}:${two(at.minute)}`;
 }
 
-/* No trailing Z, so it is read in the organizer's own zone. A deadline belongs
-   to whoever set it. */
-export function secondsAt(value: string): number {
-  return Math.floor(new Date(value).getTime() / 1000);
+/** The instant a wall clock in a zone stands for. */
+export function secondsAt(value: string, zone: string): number {
+  return momentIn(value, zone);
 }
 
-/* By calendar day rather than by seconds, so a clock change in between does not
+/* Counted on the calendar as written, so a clock change in between does not
    move the hour. */
 function daysAfter(local: string, days: number): string {
-  const at = new Date(local);
-
-  at.setDate(at.getDate() + days);
-
-  return momentAt(at.getTime() / 1000);
+  return momentAt(momentIn(local, "UTC") + days * 86_400, "UTC");
 }
