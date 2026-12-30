@@ -20,13 +20,10 @@ import styles from "./sprintos-shortlist.module.css";
  * almost always wanted: read every submission against the frozen rubric, rank
  * what comes back, then spend the expensive deep read only on the projects
  * that earned one. Nothing new happens on the server — this presses the same
- * two buttons `Start` and `DeepConfirm` already press, in sequence, and every
- * step it takes is one a judge can also take alone if they would rather.
+ * two runs the route has always offered, in sequence.
  *
- * It is called a shortlist and not a result, and that is not timidity. The
- * scores that decide this hackathon are the ones judges sign; SprintOS cannot
- * remove a project, cannot rank one out, and cannot move a prize. What it can
- * do is tell three judges facing three hundred entries where to start.
+ * It tells three judges facing three hundred entries where to start. The
+ * winners are theirs to choose; its order is only used where they choose nobody.
  *
  * ## Why the progress is spelled out rather than spun
  *
@@ -233,14 +230,13 @@ export function SprintOsShortlist(props: SprintOsShortlistProps) {
         >
           <SprintOsFox size={20} />
           <span className={styles.startRule} aria-hidden="true" />
-          Shortlist with SprintOS
+          {reviews.length === 0 ? "Review with AI" : "Review again with AI"}
         </button>
 
         <p className={styles.startNote}>
-          Reads all {count === 1 ? "one project" : `${count} projects`} against this
-          hackathon&rsquo;s rubric, ranks them, then reads the source of the top{" "}
-          {size} in depth. You can watch each step as it happens, and stop after
-          the ranking if that is all you need. It shortlists; it decides nothing.
+          SprintOS scores {count === 1 ? "the project" : `all ${count} projects`} on your
+          criteria, then reads the source code of the top {size}. You choose the
+          winners.
         </p>
       </div>
     );
@@ -337,7 +333,7 @@ function LivePanel({
           done={stage === "quick" ? (run?.done ?? 0) : (quickRun?.done ?? 0)}
           total={stage === "quick" ? run?.total || count : quickRun?.total || count}
           pending={stage === "quick" && queued}
-          pendingNote="Waiting for the review service to pick this up — it looks about once a minute."
+          pendingNote="Waiting for the review service to pick this up — it looks every few minutes."
         />
 
         <Step
@@ -379,8 +375,7 @@ function LivePanel({
       )}
 
       <p className={styles.note}>
-        SprintOS is advising, not deciding. Nothing here removes a project, and
-        no number it writes is a score until a judge signs one.{" "}
+        Nothing here removes a project, and the judges choose the winners.{" "}
         {stage === "quick"
           ? `You can close this page and the reading carries on, but the deep read of the top ${size} is started from this browser: it begins the next time this page is open here.`
           : "You can close this page: the run carries on without it."}

@@ -106,17 +106,12 @@ export interface Rules {
    * stays beside this rather than being derived from it at each call site.
    */
   judgeAddresses: string[];
+  /** The same judges with the tracks each one decides. */
+  bench: { judge: string; tracks: string[] }[];
   judgeQuorum: number;
-  /**
-   * The address the rules allow to publish the sealed roots.
-   *
-   * Null in strict mode, where there is no such party. Worth reading rather
-   * than assuming: the contract asks this exact key to authorize the call, so a
-   * panel that guessed it would offer the one button whose refusal strands an
-   * event in judging for good.
-   */
+  /** The address that may hand in the AI review's order, or null in strict mode. */
   sealer: string | null;
-  /** Whether the AI review's scores count for a judge who never scored. */
+  /** Whether the AI review's order decides a track its judges left open. */
   aiStandsIn: boolean;
   maxTeamSize: number;
   multiTeamAllowed: boolean;
@@ -322,6 +317,10 @@ function shape(raw: Record<string, unknown>): Rules {
     judgeAddresses: list(raw["judges"])
       .map((assignment) => field(assignment, "judge"))
       .filter((address): address is string => typeof address === "string"),
+    bench: list(raw["judges"]).map((assignment) => ({
+      judge: String(field(assignment, "judge") ?? ""),
+      tracks: list(field(assignment, "tracks")).map(String),
+    })),
     judgeQuorum: Number(raw["judge_quorum"] ?? 0),
     sealer: sealerIn(raw["judging_mode"]),
     aiStandsIn: raw["ai_stands_in"] === true,
@@ -378,8 +377,8 @@ function sponsorshipOf(raw: unknown): Sponsorship {
 /**
  * Who the judging mode names as its sealer.
  *
- * `Easy` carries the address; `Strict` carries nothing, because there is no
- * service standing between the judge and the chain in that mode. Read off the
+ * `Easy` carries the address; `Strict` carries nothing, because nobody may
+ * stand in for the judges in that mode. Read off the
  * tagged union rather than from a settings file, since the document is what the
  * contract will check the signature against.
  */

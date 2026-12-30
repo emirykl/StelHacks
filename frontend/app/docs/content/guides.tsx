@@ -21,7 +21,7 @@ export function Organizers() {
         items={[
           {
             title: "Write the rules",
-            text: "In Draft, set the tracks, the prize for each place, the rubric and its weights, the schedule, the judges, the community share and any discretion you may need later. You can save a draft and come back.",
+            text: "In Draft, set the tracks, the prize for each place, the rubric and its weights, the schedule, the judges and any discretion you may need later. You can save a draft and come back.",
           },
           {
             title: "Lock them",
@@ -37,11 +37,11 @@ export function Organizers() {
           },
           {
             title: "Screen, then judge",
-            text: "Judging opens once submissions close. Judges score, under seal.",
+            text: "Judging opens once submissions close. The judges review the projects and choose the winners.",
           },
           {
-            title: "Reveal, finalize and pay",
-            text: "Move each stage on once its deadline passes. The contract computes the ranking, and each place is paid out from the vault.",
+            title: "Winners are paid",
+            text: "Once the judges agree on every track, the winners are announced and paid from the vault automatically.",
           },
         ]}
       />
@@ -78,25 +78,25 @@ export function Judges() {
         you.
       </p>
 
-      <H2 id="scoring">Scoring</H2>
+      <H2 id="panel">The judging panel</H2>
 
       <Steps
         items={[
           {
-            title: "Choose how to review",
-            text: "Manual review shows each project with its scoresheet. AI review reads every project first and ranks them against the same rubric, then you score them yourself.",
+            title: "Read the projects",
+            text: "Every project in your track is listed in the order of the AI review, the first ten at the top. Open one to see its links, every judge's scores and notes, and the AI's reasons for each criterion.",
           },
           {
-            title: "Score your projects",
-            text: "Score each project against the rubric before judging closes. Your card is encrypted in your browser and sealed until the reveal. Once the deadline passes, no card can be added.",
+            title: "Score the ones you want",
+            text: "Give points for each criterion and leave a note for the other judges. You can change your score while judging is open, and you do not have to score every project.",
           },
           {
-            title: "Keep your receipt",
-            text: "You get a signed receipt for your card. It proves your card was in the tree that was counted.",
+            title: "Select the winners",
+            text: "Choose a project for each place, in any order you like, and sign the list. The other judges of the track are asked to accept or refuse it.",
           },
           {
-            title: "Watch the reveal",
-            text: "Every card opens at once, yours included, and anyone can check it against the committed root.",
+            title: "Answer a colleague's list",
+            text: "You get a notification and an email when another judge has selected winners. Once more than half agree, the track is decided. If the list is refused, the winners are selected again.",
           },
         ]}
       />
@@ -104,17 +104,17 @@ export function Judges() {
       <H2 id="ai-review">AI review</H2>
 
       <p>
-        AI review is optional and has two modes. <strong>Quick first</strong> reads each
-        project&apos;s write up, technical overview, README and repository structure, ranks them,
-        and lets you choose how many go on to a deep review or to you. <strong>Deep from the
-        start</strong> reads the source code of every project straight away. It is the most
-        thorough and the slowest.
+        The AI scores every project on the criteria in the rules, then reads the source code of the
+        best ones. Start it yourself, or leave it: if nobody does, it runs on its own. Its scores are
+        shown to the judges and the organizer only.
       </p>
 
-      <p>
-        Either way the AI does not remove any project or choose a winner. Every project stays in
-        the list, and the only scores that count are the ones you sign.
-      </p>
+      <Callout tone="warning" title="If no winners are chosen">
+        <p>
+          When judging closes without agreed winners in a track, the order of the AI review applies to
+          it. You are reminded before that happens.
+        </p>
+      </Callout>
 
       <Callout title="Your signature carries weight">
         <p>
@@ -123,7 +123,7 @@ export function Judges() {
         </p>
       </Callout>
 
-      <Cards slugs={["sealed-judging", "discretion"]} />
+      <Cards slugs={["judging", "discretion"]} />
     </>
   );
 }
@@ -134,7 +134,7 @@ export function Builders() {
       <H2 id="read-first">Read the rules first</H2>
 
       <p>
-        The prize, the rubric, the community share and the deadlines are fixed by the time
+        The prize, the rubric and the deadlines are fixed by the time
         registration opens. Everything is on the hackathon&apos;s Details tab. Results shows how many
         places are rewarded and what each one pays.
       </p>
@@ -166,7 +166,7 @@ export function Builders() {
       <H2 id="if-disqualified">If you are disqualified</H2>
 
       <p>
-        A disqualification comes with a reason on chain and an appeal window. The ranking waits
+        A disqualification comes with a reason on chain and an appeal window. The result waits
         until every open case is resolved.
       </p>
 
@@ -194,7 +194,7 @@ export function Sponsors() {
 
       <p>
         A hackathon accepts contributions only if its locked rules allow them, from the moment
-        registration opens until the reveal. A contribution made after the build has started still
+        registration opens until the winners of the track are decided. A contribution made after the build has started still
         reaches the winners; the page says so before you sign, because the teams chose their work
         when the prize was smaller.
       </p>

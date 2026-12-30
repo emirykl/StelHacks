@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Callout, Cards, H2, Terms } from "../ui";
+import { Callout, Cards, H2, Steps, Terms } from "../ui";
 
 export function Constitution() {
   return (
@@ -55,10 +55,9 @@ export function Lifecycle() {
     ["Draft", "The organizer writes the rules. Nothing is binding and anything can still change."],
     ["Funding", "The rules are locked. The prize goes into the vault, and registration cannot open until the whole prize table is there."],
     ["Open", "The event runs. People apply, teams form and projects come in."],
-    ["Screening", "The organizer clears spam and rule breaches before a single score exists to sway the decision."],
-    ["Judging", "Judges score every project, under seal."],
-    ["Reveal", "Every scorecard and every ballot opens at once."],
-    ["Finalization", "The contract computes the ranking from the locked formula. It accepts no ranking from anywhere else."],
+    ["Screening", "The organizer clears spam and rule breaches before judging starts."],
+    ["Judging", "Judges review the projects and choose the winners of each track."],
+    ["Finalization", "The winners are final. It lasts until payouts open, usually a few minutes."],
     ["Settlement", "The vault pays the winners, one place at a time."],
     ["Completed", "Nothing can change. The page is the record."],
   ];
@@ -71,7 +70,7 @@ export function Lifecycle() {
 
       <p>
         The hackathon page uses plainer names for some of these stages. Screening appears as
-        Eligibility review, Finalization as Ranking, Settlement as Paying out and Completed as
+        Eligibility review, Finalization as Results, Settlement as Paying out and Completed as
         Finished. They refer to the same stages. New hackathons pass through Screening in about a
         minute, so their pages go straight from Open to Judging.
       </p>
@@ -89,7 +88,7 @@ export function Lifecycle() {
       <p>
         Cancelled is the only way off that line. Before submissions open, the organizer alone can
         cancel. After that, a cancellation needs the judge threshold declared before the lock, and
-        once the ranking exists nobody can cancel. The vault is emptied: sponsors are paid back
+        once the winners are final nobody can cancel. The vault is emptied: sponsors are paid back
         first and in full, and the rest, platform fee included, returns to the organizer.
       </p>
 
@@ -120,7 +119,7 @@ export function PrizeVault() {
       <H2 id="payout">Payout</H2>
 
       <p>
-        Once the ranking is final, each prize is paid one place at a time, and each team member's
+        Once the winners are final, each prize is paid one place at a time, and each team member's
         share is a separate transfer. A wallet that cannot receive the asset, for example one
         without a USDC trustline, holds up only its own payment and never anybody else's.
       </p>
@@ -145,49 +144,51 @@ export function PrizeVault() {
   );
 }
 
-export function SealedJudging() {
+export function Judging() {
   return (
     <>
-      <H2 id="why-seal">Why seal anything</H2>
+      <H2 id="who-decides">Who decides</H2>
 
       <p>
-        A score that can be read before the others are in becomes a signal people react to.
-        Judges anchor on each other, and teams lobby the judge who is behind. Sealing means
-        nobody, including the organizer, sees any score until all of them open together.
+        The judges named in the locked rules choose the winners of each track. They work in a shared
+        panel where they see each other&apos;s scores and notes, and the AI review of every project.
+        Scores help them talk it through. They do not bind the result, and they are never published.
       </p>
 
-      <H2 id="how">How it works</H2>
+      <H2 id="agreeing">Agreeing on the winners</H2>
 
-      <ul>
-        <li>
-          A judge's scorecard is encrypted in the browser with a time lock that opens only after the
-          judging deadline frozen on chain.
-        </li>
-        <li>
-          When the judging window closes, all the scorecards are committed as one Merkle root. Only
-          the root goes on chain.
-        </li>
-        <li>
-          At the reveal, every card is published with its inclusion proof. The contract refuses any
-          card that does not sit under the committed root.
-        </li>
-      </ul>
-
-      <H2 id="receipt">Your receipt</H2>
-
-      <p>
-        Every judge keeps a signed receipt for their card. It proves the card was in the tree that
-        was counted. If a card is missing at the reveal, the receipt shows it was left out.
-      </p>
-
-      <H2 id="modes">Judging modes</H2>
-
-      <Terms
-        rows={[
-          ["Easy", "The mode every hackathon uses today. A sealer service collects the encrypted cards and commits the root. Its address is named in the locked rules, so everybody knows who holds that role before the event starts."],
-          ["Strict", "Planned. Judges would commit for themselves, with no sealer involved. It is not yet available when creating a hackathon."],
+      <Steps
+        items={[
+          {
+            title: "One judge selects the winners",
+            text: "They choose a project for each rewarded place in the track and sign the list with their wallet.",
+          },
+          {
+            title: "The other judges answer",
+            text: "They are notified on the site and by email, and accept or refuse the list.",
+          },
+          {
+            title: "More than half have to agree",
+            text: "Three judges need two, two judges need both, and a judge alone on a track decides alone. If too many refuse, the winners are selected again.",
+          },
         ]}
       />
+
+      <H2 id="nobody-chose">If the judges choose nobody</H2>
+
+      <p>
+        Judges are reminded before judging closes. If a track still has no agreed winners by then, the
+        order of the AI review applies to it, so a prize is never left waiting. The page says so when
+        that happens.
+      </p>
+
+      <H2 id="on-chain">What goes on chain</H2>
+
+      <p>
+        Each proposed list, every judge&apos;s answer and the final winners. The contract accepts them
+        only from the judges in the locked rules, and it accepts the AI&apos;s order only after judging
+        has closed and only for a track nobody decided.
+      </p>
 
       <Cards slugs={["ranking", "judges"]} />
     </>
@@ -197,29 +198,18 @@ export function SealedJudging() {
 export function Ranking() {
   return (
     <>
-      <H2 id="formula">The formula</H2>
+      <H2 id="finalize">Final results</H2>
 
       <p>
-        Each project&apos;s score is its judges&apos; scores, weighted by the rubric in the
-        constitution. The contract computes it in full precision and only
-        the interface rounds, because a fraction dropped twice is enough to decide a close result.
+        As soon as every track has its winners, the result can be finalized, even before the judging
+        deadline. It waits while a disqualification case is still open. Once it is final, it cannot
+        change and the event can no longer be cancelled.
       </p>
 
-      <H2 id="ties">Ties</H2>
+      <H2 id="shown">What is shown</H2>
 
       <p>
-        Ties are broken by a chain of rules declared before the lock: the higher judge score, the
-        higher score on a named criterion, in whatever order the
-        organizer chose. Every chain ends with submission order, which always separates two
-        projects, so a tie is settled by a rule everybody could read in advance. The proof page
-        names the step that decided it.
-      </p>
-
-      <H2 id="finalize">Finalizing</H2>
-
-      <p>
-        The ranking can only be finalized after the reveal, and not while a disqualification case
-        is still open. Once it is final, it cannot change and the event can no longer be cancelled.
+        The winners of each track, their place and their prize. Scores stay with the judges.
       </p>
 
       <H2 id="split">Team prizes</H2>

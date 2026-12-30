@@ -31,15 +31,14 @@ import type { Rules } from "../../../lib/rules";
  * event at all, so listing them told a visitor about two steps they had never
  * been able to take part in and could no longer watch.
  */
-const WALK = [2, 3, 4, 5, 6, 7, 8] as const;
+const WALK = [2, 3, 4, 6, 7, 8] as const;
 
 /** What each stage is called to somebody who does not read the contract. */
 const SPOKEN: Record<number, string> = {
   2: "Open",
   3: "Eligibility review",
   4: "Judging",
-  5: "Reveal",
-  6: "Ranking",
+  6: "Results",
   7: "Paying out",
   8: "Finished",
 };
@@ -47,8 +46,7 @@ const SPOKEN: Record<number, string> = {
 /**
  * The moment that ends a stage, or absent when nothing but a person ends it.
  *
- * Reveal, ranking and settlement have no deadline in the rules: they end when
- * the organizer computes the ranking, opens settlement and closes the event.
+ * The stages after judging have no deadline in the rules: they end by themselves.
  * Those stages get no countdown because there is no honest number to show.
  */
 function deadlineOf(phase: number, rules: Rules): number | null {
@@ -154,7 +152,8 @@ export function Progress({ phase, rules }: { phase: number | null; rules: Rules 
      it and the event reads as being judged. */
   const screened = screens(rules.schedule);
   const walk = screened ? WALK : WALK.filter((step) => step !== 3);
-  const here = phase === 3 && !screened ? 4 : phase;
+  /* Reveal only exists on contracts from before judges chose the winners. */
+  const here = phase === 5 || (phase === 3 && !screened) ? 4 : phase;
 
   const deadline = deadlineOf(here, rules);
   const left = deadline === null || now === null ? null : deadline - now;
@@ -203,7 +202,7 @@ export function Progress({ phase, rules }: { phase: number | null; rules: Rules 
             ) : (
               /* The deadline has gone but the contract has not been told. Said
                  plainly, because the alternative is a page that looks stuck. */
-              <>Deadline passed &middot; waiting on the organizer</>
+              <>Deadline passed &middot; moving on shortly</>
             )}
           </p>
         )}

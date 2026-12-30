@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 
 import { HowItWorks, Introduction, Quickstart } from "./get-started";
-import { Constitution, Lifecycle, PrizeVault, Ranking, SealedJudging } from "./concepts";
+import { Constitution, Lifecycle, PrizeVault, Ranking, Judging } from "./concepts";
 import { Builders, Judges, Organizers, Sponsors, Teams } from "./guides";
 import { Data, Discretion, Verify } from "./trust";
 import { Contracts, Faq, Fees, Glossary } from "./resources";
@@ -14,7 +14,7 @@ export const CONTENT: Record<string, ComponentType> = {
   constitution: Constitution,
   lifecycle: Lifecycle,
   "prize-vault": PrizeVault,
-  "sealed-judging": SealedJudging,
+  judging: Judging,
   ranking: Ranking,
   organizers: Organizers,
   judges: Judges,

@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState } from "react";
 
 import { CommitButton } from "../components/commit-button";
 import { Button } from "../components/primitives";
-import { SubRosaSeal } from "../components/sub-rosa";
 import { TagField } from "../components/tag-field";
 import { ZoneSelect, zoneHere } from "../organize/zone-picker";
 import { ImagePicker } from "./image-picker";
@@ -129,7 +128,6 @@ export function Wizard({
      costs a project its place for something the team did not do, and the
      organizer who wants a human verdict and nothing else can say so here, in
      the rules every entrant reads. */
-  const [aiStandsIn, setAiStandsIn] = useState(true);
   /* Whose clock the dates are written on. Changing it keeps the hours as typed
      and changes the moments they stand for. */
   const [zone, setZone] = useState(zoneHere);
@@ -356,7 +354,6 @@ export function Wizard({
         setRequires(rules.requires);
         setOpenRegistration(rules.openRegistration);
         setVisibility(asVisibility(rules.visibility));
-        setAiStandsIn(rules.aiStandsIn);
 
         setTracks(
           rules.tracks.map((track) => ({
@@ -508,10 +505,6 @@ export function Wizard({
       setOpenRegistration(was.openRegistration);
     }
 
-    if (typeof was.aiStandsIn === "boolean") {
-      setAiStandsIn(was.aiStandsIn);
-    }
-
     if (typeof was.visibility === "number") {
       setVisibility(asVisibility(was.visibility));
     }
@@ -550,7 +543,6 @@ export function Wizard({
           allowance,
           requires,
           openRegistration,
-          aiStandsIn,
           visibility,
           name,
           tagline,
@@ -577,7 +569,6 @@ export function Wizard({
     zone,
     requires,
     openRegistration,
-    aiStandsIn,
     visibility,
     name,
     tagline,
@@ -662,8 +653,9 @@ export function Wizard({
       tracks: priced,
       judges: typedJudges.map((address) => ({ address, tracks: [] })),
       judgeQuorum: 1,
-      aiStandsIn,
-      /* Judges alone decide. The contract can still give the crowd a share,
+      /* Always, so prizes are never left waiting on a bench that went quiet. */
+      aiStandsIn: true,
+        /* Judges alone decide. The contract can still give the crowd a share,
          but the ballot behind it is withdrawn until it lets a voter score
          every project on the criteria and refuses a vote for their own team;
          see the roadmap's deferred table. */
@@ -1084,35 +1076,10 @@ export function Wizard({
               <Add onClick={() => setJudges([...judges, ""])}>Add a judge</Add>
             </div>
 
-            {/* Frozen with the rules and shown to every entrant, because it
-                changes who decides: a model in an empty seat is fine if the
-                event said so before anybody entered, and not otherwise. */}
-            <label className="mt-6 flex cursor-pointer items-start gap-3">
-              <input
-                type="checkbox"
-                checked={aiStandsIn}
-                onChange={(event) => setAiStandsIn(event.target.checked)}
-                className="mt-1 h-4 w-4 accent-ink"
-              />
-
-              <span className="text-[1rem] text-ink">
-                If a judge does not score a project, use the AI review&rsquo;s score
-              </span>
-            </label>
-
-            {/* Said while the box is unticked, not discovered at the end.
-                Without a stand in, a project ranks only on the cards judges
-                actually sign, and the contract has no other way to place it. */}
-            {!aiStandsIn && (
-              <p role="alert" className="mt-3 text-[0.9375rem] leading-relaxed text-broken">
-                Projects your judges do not score will not be ranked. If no judge
-                scores, no prize is awarded.
-              </p>
-            )}
-
-            {/* The scorecards are what gets sealed, which is why the seal
-                closes the judges. */}
-            <SubRosaSeal className="mt-6" />
+            <p className="mt-5 text-[0.9375rem] leading-relaxed text-ink-soft">
+              The judges choose the winners of each track. If they choose nobody before
+              judging closes, the results of the AI review apply.
+            </p>
           </div>
         </Columns>
       )}
@@ -1791,7 +1758,6 @@ interface Kept {
   allowance: number;
   requires: SubmissionFields;
   openRegistration: boolean;
-  aiStandsIn: boolean;
   /** A `ProjectVisibility` discriminant: public, participants or restricted. */
   visibility: 0 | 1 | 2;
   name: string;

@@ -265,6 +265,11 @@ const meanings: Record<number, string> = {
   5: "this wallet is not on that team",
   43: "the team cannot take that change. It may be full, you may already be on a team, or you may be the last person on it",
   44: "this submission is not eligible",
+  57: "this list does not match the prizes. Choose one different project for each place",
+  58: "the winners of this track are already decided, or another judge's list is waiting for answers",
+  59: "this list has changed since you opened it. Reload and look at the new one",
+  72: "you have already answered this list",
+  4: "this wallet is not a judge of this track",
   88: "this contribution was refused. The hackathon may not accept sponsors now, or the amount may be under its minimum",
 };
 
@@ -312,6 +317,8 @@ const verdicts: Record<string, string> = {
      deployed with, and asking it for the newer call lands here. */
   "non-existent contract function":
     "This hackathon runs an older version of the contract that does not support this action.",
+  "WasmVm, MissingValue":
+    "This hackathon runs an older version of the contract that does not support this action.",
 };
 
 /**
@@ -336,6 +343,16 @@ export const arg = {
   async u32(value: number): Promise<Arg> {
     const { nativeToScVal } = await import("@stellar/stellar-sdk/base");
     return { value: nativeToScVal(value, { type: "u32" }) };
+  },
+
+  async u32s(values: readonly number[]): Promise<Arg> {
+    const { nativeToScVal, xdr } = await import("@stellar/stellar-sdk/base");
+    return { value: xdr.ScVal.scvVec(values.map((value) => nativeToScVal(value, { type: "u32" }))) };
+  },
+
+  async bool(value: boolean): Promise<Arg> {
+    const { nativeToScVal } = await import("@stellar/stellar-sdk/base");
+    return { value: nativeToScVal(value, { type: "bool" }) };
   },
 
   async symbol(value: string): Promise<Arg> {

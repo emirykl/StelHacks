@@ -23,7 +23,7 @@ export interface Entry {
   /** Hex, no prefix. What the contract pinned about this project. */
   digest: string;
   members: string[];
-  /** Set once the organizer has struck it out during screening. */
+  /** Out of the running: struck out by the organizer, or disqualified. An open case is not out yet. */
   invalid: boolean;
 }
 
@@ -113,15 +113,10 @@ export async function entriesOf(
           track?: unknown;
           uri?: unknown;
           metadata_hash?: unknown;
+          status?: unknown;
         };
 
-        const [roster, disqualified] = await Promise.all([
-          withRoster ? ask("team_by_id", id).catch(() => null) : null,
-          /* Not an error state. The contract refuses this when no case was ever
-             opened, which is the ordinary condition of an entry nobody has
-             questioned. */
-          ask("disqualification", id).catch(() => null),
-        ]);
+        const roster = withRoster ? await ask("team_by_id", id).catch(() => null) : null;
 
         const members = roster as { members?: unknown } | null;
 
@@ -131,7 +126,7 @@ export async function entriesOf(
           uri: String(entry.uri ?? ""),
           digest: hex(entry.metadata_hash),
           members: Array.isArray(members?.members) ? members.members.map(String) : [],
-          invalid: disqualified !== null,
+          invalid: Number(entry.status ?? 0) !== 0,
         };
       },
     ),

@@ -10,9 +10,7 @@ import { cachedRulesFor } from "./cached-chain";
  * it shows on anybody's profile, not only your own, and it does not change
  * when somebody switches wallets in an extension.
  *
- * A placing is read from `results`, which holds the whole ranking the contract
- * computed, not only the paid places. Coming 400th is a result too, and the
- * person who came 400th is entitled to read it.
+ * A placing is read from `results`, which holds the winners the contract pays.
  */
 
 export interface Entered {
@@ -34,8 +32,6 @@ export interface Placing {
   logoUrl: string | null;
   track: string;
   rank: number;
-  /** How many projects the contract ranked on this track. */
-  of: number;
   /** What the contract paid for this place, in stroops, or null when nothing moved. */
   paid: bigint | null;
   /** The token it was paid in, from the frozen rules. */
@@ -179,13 +175,6 @@ export async function recordOf(profileId: string): Promise<ProfileRecord> {
   const theirs = new Set((teams ?? []).map((row) => `${row.contract_id}:${row.team_id}`));
   const placed = ((results.data ?? []) as Record<string, unknown>[]);
 
-  const counts = new Map<string, number>();
-
-  for (const row of placed) {
-    const key = `${row["contract_id"]}:${row["track"]}`;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-
   const paid = new Map<string, bigint>();
 
   for (const row of payments.data ?? []) {
@@ -214,7 +203,6 @@ export async function recordOf(profileId: string): Promise<ProfileRecord> {
           logoUrl: text(hackathon["logo_url"]),
           track,
           rank,
-          of: counts.get(`${id}:${track}`) ?? rank,
           paid: paid.get(`${id}:${track}:${rank}`) ?? null,
           asset: text(phases.get(id)?.prize_asset),
         },

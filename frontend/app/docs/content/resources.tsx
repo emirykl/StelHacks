@@ -73,9 +73,9 @@ export function Contracts() {
         rows={[
           [<Code key="a">publish</Code>, "Lists a locked, funded hackathon. No signature needed."],
           [<Code key="b">advance_phase</Code>, "Moves to the next stage once the deadline has passed. Anyone can call it."],
-          [<Code key="c">reveal_score</Code>, "Publishes a sealed scorecard with its inclusion proof."],
-          [<Code key="d">reveal_ballot</Code>, "Publishes a sealed ballot with its inclusion proof."],
-          [<Code key="e">finalize_results</Code>, "Computes the ranking from the locked formula."],
+          [<Code key="c">propose_winners</Code>, "A judge selects the winners of a track."],
+          [<Code key="d">answer_winners</Code>, "Another judge accepts or refuses that list."],
+          [<Code key="e">finalize_results</Code>, "Makes the result final once every track is decided. Anyone can call it."],
           [<Code key="f">settle_prize</Code>, "Pays one member's share of one place."],
         ]}
       />
@@ -120,18 +120,17 @@ export function Faq() {
       <H2 id="judging">Judging</H2>
 
       <Question q="Can judges see each other's scores?">
-        No. Every scorecard is sealed until the reveal, and they all open together.
+        Yes. The judges share one panel and decide together. Nobody else sees the scores, and they are never published.
       </Question>
 
       <Question q="Does the AI decide who wins?">
-        No. AI pre-review only orders submissions for judges. It never removes a project and plays no
-        part in the ranking.
+        Only if the judges choose nobody. The AI review helps them compare projects, and its order
+        applies to a track that still has no agreed winners when judging closes.
       </Question>
 
       <Question q="What happens if I miss the judging deadline?">
-        Scores can only be submitted while judging is open. Once the deadline passes the page tells
-        you so, and a late card cannot be added, because it would not be under the root that was
-        committed.
+        The results of the AI review apply to every track that has no agreed winners. You are reminded
+        by notification and email before that happens.
       </Question>
 
       <H2 id="teams">Teams and prizes</H2>
@@ -185,12 +184,8 @@ export function Glossary() {
           ["Vault", "The prize-vault contract that holds the prize and pays the winners."],
           ["Track", "A prize category with its own places and amounts."],
           ["Rubric", "The criteria judges score against, each with a weight."],
-          ["Split", "How much of the result comes from judges and how much from the community."],
-          ["Sealed", "Encrypted and committed, unreadable to anybody until the reveal."],
-          ["Merkle root", "One hash that commits to every scorecard or ballot at once."],
-          ["Receipt", "A judge's proof that their card was in the counted set."],
-          ["Screening", "The stage where spam and rule breaches are cleared, before any score."],
-          ["Sealer", "In Easy mode, the named service that commits scorecards."],
+          ["Screening", "The stage where spam and rule breaches are cleared, before judging."],
+          ["AI review", "An automatic reading of every project against the rubric, shown to the judges."],
           ["Trustline", "A Stellar account's permission to hold an asset such as USDC."],
           ["Captain", "The team member who can admit others. Gets an equal share."],
         ]}

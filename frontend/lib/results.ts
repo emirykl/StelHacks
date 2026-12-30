@@ -1,14 +1,10 @@
 /**
- * The ranking and the payments, read from the contract.
+ * The winners and the payments, read from the contract.
  *
- * This is the part the whole product is an argument about, so it is read from
- * the one place that computed it. The contract ranks from the revealed scores
- * itself and refuses a ranking from anywhere else; showing our database's copy
- * here would quietly reintroduce the thing being ruled out.
- *
- * Every placement carries which step of the tie break decided it, because a
- * result that says only "second" invites the question this is supposed to
- * answer.
+ * Read from the one place that pays from them: showing our database's copy here
+ * would quietly reintroduce the thing being ruled out. Hackathons from before
+ * judges chose the winners also hold scores, and those are left where they are:
+ * no score is shown outside the judges' panel.
  */
 
 const rpcUrl = process.env["NEXT_PUBLIC_STELLAR_RPC_URL"];
@@ -17,12 +13,6 @@ const passphrase = process.env["NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE"];
 export interface Placement {
   team: number;
   rank: number;
-  /** Held at full precision, as the contract holds it. Only display rounds. */
-  finalScore: number;
-  judgeAverage: number;
-  community: number;
-  /** Which step of the tie break chain settled this position. */
-  decidedBy: number;
   /** Whether this position's prize has been handed over. */
   paid: boolean;
   members: string[];
@@ -32,20 +22,6 @@ export interface Results {
   track: string;
   places: Placement[];
 }
-
-/**
- * Which step separated two projects on the same score.
- *
- * Straight scoring is the ordinary case and needs no explanation; the rest are
- * the interesting ones, and naming them is the point of recording it.
- */
-export const decisions = [
-  "on score",
-  "on the judges' score",
-  "on one criterion",
-  "on the community vote",
-  "on who submitted first",
-] as const;
 
 export async function resultsOf(contractId: string, tracks: string[]): Promise<Results[]> {
   if (rpcUrl === undefined || passphrase === undefined) {
@@ -113,10 +89,6 @@ export async function resultsOf(contractId: string, tracks: string[]): Promise<R
           return {
             team,
             rank,
-            finalScore: Number(placement["final_score"] ?? 0),
-            judgeAverage: Number(placement["judge_average"] ?? 0),
-            community: Number(placement["community"] ?? 0),
-            decidedBy: Number(placement["decided_by"] ?? 0),
             paid: paid === true,
             members: Array.isArray(members?.members) ? members.members.map(String) : [],
           };

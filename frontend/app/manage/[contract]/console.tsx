@@ -6,7 +6,6 @@ import { Button, ButtonLink } from "../../components/primitives";
 import { CommitButton } from "../../components/commit-button";
 import { useWallet } from "../../components/wallet-context";
 import { arg, send } from "../../../lib/send";
-import { rootHeldFor } from "../../../lib/judge";
 import { runningOf, type Running } from "../../../lib/running";
 import { journeyOf, PHASES, phaseName, screens, stepOf } from "../../../lib/phase";
 import { PRIZE_ASSETS, units } from "../../../lib/money";
@@ -21,7 +20,6 @@ import { Schedule } from "./schedule";
 import { Panel, type View } from "./panel";
 import { Screening } from "./screening";
 import { rulesFor, type Rules } from "../../../lib/rules";
-import { rootsOf } from "../../../lib/roots";
 import { titleOf } from "../../../lib/words";
 import { Failure } from "../../components/toast";
 
@@ -80,40 +78,18 @@ export function Console({
   const [applicants, setApplicants] = useState<Applicant[] | null>(null);
   const [entries, setEntries] = useState<Entry[] | null>(null);
 
-  /*
-    Whether judging has been sealed, which is the one thing standing between
-    this panel and a hackathon nobody can ever rank.
-
-    A root can only be published while the contract is in Judging. Leaving that
-    phase without one is not a stage ending early, it is a door closing: the
-    cards stay in the collection service with nowhere on chain to put them. The
-    clock service already refuses to advance past Judging for this reason, and
-    this panel offers the same call by hand — so it has to know the same fact,
-    or the manual button quietly does what the automatic one is written to
-    prevent.
-  */
-  const [sealed, setSealed] = useState<boolean | null>(null);
-
   const reread = useCallback(async () => {
-    /* All three together. The setup screen reads what is about to be frozen off
+    /* Both together. The setup screen reads what is about to be frozen off
        the rules and what is still owed off the state, and showing one against a
        stale copy of the other is how a deposit figure ends up disagreeing with
        the prize table beside it. */
-    const [state, written, roots] = await Promise.all([
+    const [state, written] = await Promise.all([
       runningOf(contractId),
       rulesFor(contractId),
-      rootsOf(contractId).catch(() => ({ scores: null, ballots: null })),
     ]);
 
     setRunning(state);
     setRules(written);
-    /* Ballots only when the rules run a community vote at all, the same
-       condition the clock applies. Waiting on a root that was never going to
-       exist would hold every event that scores the ordinary way. */
-    setSealed(
-      roots.scores !== null &&
-        ((written?.communityBps ?? 0) === 0 || roots.ballots !== null),
-    );
   }, [contractId]);
 
   useEffect(() => {
@@ -400,8 +376,6 @@ export function Console({
               running={state}
               rules={rules}
               contractId={contractId}
-              address={wallet?.address ?? null}
-              sealed={sealed}
             />
           )}
         </div>
@@ -421,11 +395,11 @@ export function Console({
         */}
         {judgeToo && (
             <div className="mt-7 flex flex-wrap items-center gap-5 border-t border-rule pt-7">
-              <ButtonLink href={`/judge/${contractId}`}>Score the projects</ButtonLink>
+              <ButtonLink href={`/judge/${contractId}`}>Go judging</ButtonLink>
 
               <p className="max-w-[32rem] text-[0.9375rem] leading-relaxed text-ink-soft">
-                The rules name this wallet as a judge. Your cards are wanted
-                before you close the window above.
+                You are also a judge here. Score the projects and select the winners
+                before judging closes.
               </p>
             </div>
           )}
@@ -473,16 +447,15 @@ function opens(phase: number): string {
     case 3:
       return "Judging opens next.";
     default:
-      return "The scores are revealed next.";
+      return "The winners are announced next. If the judges chose nobody, the AI review's results apply.";
   }
 }
 
 /**
  * The deadline a stage ends on, or nothing when it ends on an action instead.
  *
- * Only three stages close on the clock. The reveal ends when the ranking is
- * computed and settlement ends when everything owed is paid, so neither has a
- * moment to wait for and neither should have a button held shut against one.
+ * Only three stages close on the clock, and judging also ends early once the
+ * judges have decided every track.
  */
 function waitsFor(phase: number, rules: Rules | null): number | null {
   if (rules === null) {
@@ -573,114 +546,6 @@ function Fact({ name, children }: { name: string; children: React.ReactNode }) {
 }
 
 /** The overview's own column, so its parts space like the other tabs' do. */
-/**
- * Judging is over and no root is on chain, which is two different situations.
- *
- * The panel used to call both of them "your judges have not handed their cards
- * in yet", from evidence that says nothing of the sort: a missing root means
- * only that nothing has been published, and the service that holds the cards
- * was never asked. An organizer whose judge had scored an hour earlier was
- * being told their judge had not turned up.
- *
- * So the service is asked. It answers with the root it would publish, or with
- * nothing when it truly holds no cards, and those two get different sentences.
- *
- * The button exists for the events frozen before the constitution named the
- * service as their sealer. The contract asks the named address to authorize the
- * root, so on those the service cannot publish it and the organizer can — but
- * only this page can put the two halves together, because the root is the
- * service's and the key is theirs.
- */
-function Sealing({
-  contractId,
-  rules,
-  address,
-}: {
-  contractId: string;
-  rules: Rules | null;
-  address: string | null;
-}) {
-  const [root, setRoot] = useState<string | null | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
-  const [why, setWhy] = useState<string | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-
-    void rootHeldFor(contractId).then((found) => alive && setRoot(found));
-
-    return () => {
-      alive = false;
-    };
-  }, [contractId]);
-
-  /* Only the wallet the document names. Offering it to anybody else would be
-     offering a call the contract refuses, on the one stage where a refusal is
-     hard to tell from a hackathon that is simply not ready. */
-  const ours = address !== null && rules?.sealer === address;
-
-  async function publish() {
-    if (root === null || root === undefined || address === null) {
-      return;
-    }
-
-    setBusy(true);
-    setWhy(null);
-
-    const bytes = Uint8Array.from(root.match(/../g)!.map((pair) => parseInt(pair, 16)));
-    const outcome = await send(
-      contractId,
-      "publish_score_root",
-      [await arg.bytes32(bytes)],
-      address,
-    );
-
-    setBusy(false);
-
-    if (!outcome.ok) {
-      setWhy(outcome.why ?? "The wallet refused it.");
-    }
-  }
-
-  return (
-    <div className="grid gap-3">
-      <p className="text-[1.125rem] text-ink">
-        {root === undefined
-          ? "The judging deadline has passed."
-          : root === null
-            ? "The judging deadline has passed, and no cards have been handed in."
-            : "The judging deadline has passed. The cards are in and their root is not on chain yet."}
-      </p>
-
-      <p className="max-w-[40rem] text-[1rem] leading-relaxed text-ink-soft">
-        Nothing moves on until it is, and that is deliberate: the scores can only
-        be put on chain while this stage is open, so closing it now would leave
-        the hackathon with no way to ever be ranked. The window stays open for as
-        long as it takes.{" "}
-        {root === null &&
-          (rules !== null && rules.judges === 1
-            ? "Your judge has not handed a card in yet."
-            : "Your judges have not handed their cards in yet.")}
-        {root !== null &&
-          root !== undefined &&
-          (ours
-            ? "This hackathon named your wallet as its sealer, so publishing it is your signature."
-            : "The collection service publishes it on its own, usually within a minute.")}
-      </p>
-
-      {root !== null && root !== undefined && ours && (
-        <div className="mt-1">
-          <Button disabled={busy} onClick={() => void publish()}>
-            {busy ? "Signing" : "Publish the score root"}
-          </Button>
-        </div>
-      )}
-
-      <Failure why={why} />
-    </div>
-  );
-}
-
 function Overview({ children }: { children: React.ReactNode }) {
   return <div className="space-y-6">{children}</div>;
 }
@@ -704,17 +569,11 @@ function Next({
   running,
   rules,
   contractId,
-  address,
-  sealed,
 }: {
   running: Running & { phase: number };
   /** The frozen rules, for the deadline this stage is waiting on. */
   rules: Rules | null;
   contractId: string;
-  /** The connected wallet, which is what decides whether a move is offered. */
-  address: string | null;
-  /** Whether judging's roots are on chain, or null while that is still unread. */
-  sealed: boolean | null;
 }) {
   /* Its own clock, so a stage whose deadline passes while somebody is looking
      at the page unlocks without them reloading it. Half a minute is finer than
@@ -726,25 +585,6 @@ function Next({
 
     return () => window.clearInterval(tick);
   }, []);
-
-  /*
-    Reveal, and nothing to press.
-
-    This was the organizer's one remaining move, on the argument that nothing on
-    chain knows whether the judges are finished. The collection service does: it
-    holds every sealed card, no more can arrive once the root is published, and
-    it ranks as soon as it has put them all on chain. Asking the organizer to
-    confirm that was asking them to agree with a service they cannot see.
-  */
-  if (running.phase === 5) {
-    return (
-      <p className="max-w-[40rem] text-[1rem] leading-relaxed text-ink-soft">
-        The scores are being opened and the contract ranks from them using the
-        formula that was locked. It takes a minute or so, and it will not accept
-        a ranking from anywhere else.
-      </p>
-    );
-  }
 
   /*
     Finalization, and then settlement. Two stages with nothing to press in
@@ -765,8 +605,7 @@ function Next({
   if (running.phase === 6) {
     return (
       <p className="max-w-[40rem] text-[1rem] leading-relaxed text-ink-soft">
-        The ranking is settled. Paying opens by itself once the safety window in
-        the rules has run out, and the winners are paid from the results page.
+        The winners are decided. Paying opens by itself within a few minutes.
       </p>
     );
   }
@@ -801,19 +640,6 @@ function Next({
     */
     if (waiting !== null && now < waiting) {
       return null;
-    }
-
-    /*
-      Judging, with nothing sealed.
-
-      This is the one deadline whose passing is not a cue to move on. A root can
-      only be published while the contract is in Judging, so advancing without
-      one strands the hackathon for good: the cards sit in the collection
-      service with nowhere to put them, and nothing can ever be ranked. The
-      clock waits for the root, and so this shows who it is waiting on.
-    */
-    if (running.phase === 4 && sealed === false) {
-      return <Sealing contractId={contractId} rules={rules} address={address} />;
     }
 
     /*
@@ -866,9 +692,9 @@ function headline(running: Running & { phase: number }, funded: boolean): string
     case 4:
       return "Judging";
     case 5:
-      return "Work out who won";
+      return "Winners";
     case 6:
-      return "Open settlement";
+      return "Winners decided";
     case 7:
       return "Pay and close";
     default:

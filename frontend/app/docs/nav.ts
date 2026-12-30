@@ -57,7 +57,7 @@ export const GROUPS: DocGroup[] = [
         slug: "lifecycle",
         title: "Lifecycle",
         summary: "The stages a hackathon passes through, and what each one opens.",
-        keywords: "phases stages draft funding open screening judging reveal settlement",
+        keywords: "phases stages draft funding open screening judging settlement",
       },
       {
         slug: "prize-vault",
@@ -66,15 +66,15 @@ export const GROUPS: DocGroup[] = [
         keywords: "money usdc deposit payout escrow",
       },
       {
-        slug: "sealed-judging",
-        title: "Sealed judging",
-        summary: "Scorecards nobody can read until all of them open at once.",
-        keywords: "judges scores merkle seal reveal receipt",
+        slug: "judging",
+        title: "Judging",
+        summary: "How the judges choose the winners, and what happens if they do not.",
+        keywords: "judges scores winners agree ai review",
       },
       {
         slug: "ranking",
-        title: "Ranking and payouts",
-        summary: "How the contract computes the winners and pays every team member.",
+        title: "Results and payouts",
+        summary: "What happens once the winners are decided, and how every team member is paid.",
         keywords: "results ties winners split prize settle",
       },
     ],
@@ -91,8 +91,8 @@ export const GROUPS: DocGroup[] = [
       {
         slug: "judges",
         title: "For judges",
-        summary: "Score under seal, with or without the AI review, and keep your receipt.",
-        keywords: "judge scorecard ai review receipt",
+        summary: "Review projects with your colleagues and the AI, and choose the winners.",
+        keywords: "judge score ai review winners",
       },
       {
         slug: "builders",

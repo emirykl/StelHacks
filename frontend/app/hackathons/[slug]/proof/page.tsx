@@ -6,8 +6,7 @@ import { findHackathon } from "../../../../lib/chain";
 import { explorerFor } from "../../../../lib/explorer";
 import { countHackers } from "../../../../lib/hackers";
 import { cardsOf } from "../../../../lib/project";
-import { decisions, resultsOf, tracksOf } from "../../../../lib/results";
-import { rootsOf } from "../../../../lib/roots";
+import { resultsOf, tracksOf } from "../../../../lib/results";
 import { entriesOf } from "../../../../lib/submissions";
 import { titleOf } from "../../../../lib/words";
 
@@ -24,10 +23,7 @@ import { titleOf } from "../../../../lib/words";
  * about the event, and the whole argument this page makes is that nothing here
  * depends on us at all.
  *
- * Nothing sealed appears. Before the reveal the scorecards and the ballots are
- * digests nobody can open, including us, and a page that showed a placeholder
- * where they will be would be inviting a reader to watch a space. It shows the
- * root instead, which is the thing that will prove them.
+ * No score appears. The judges choose the winners and only those are announced.
  */
 
 export const dynamic = "force-dynamic";
@@ -43,11 +39,10 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
   const contract = hackathon.contract_id;
   const tracks = await tracksOf(contract);
 
-  const [entries, cards, results, roots, hackers] = await Promise.all([
+  const [entries, cards, results, hackers] = await Promise.all([
     entriesOf(contract, false),
     cardsOf(contract),
     resultsOf(contract, tracks),
-    rootsOf(contract),
     countHackers(contract),
   ]);
 
@@ -105,7 +100,6 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
                   </>
                 )}
                 <Line label="Judges" value={String(rules.judges)} plain />
-                <Line label="Scorecards a project needs" value={String(rules.judgeQuorum)} plain />
               </>
             )}
           </Section>
@@ -153,7 +147,7 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
                       {cards[entry.team]?.title ?? `Team ${entry.team}`}
                       {entry.invalid && (
                         <span className="ml-2 text-[0.875rem] font-normal text-ink-faint">
-                          ruled out in screening
+                          taken out of the running
                         </span>
                       )}
                     </p>
@@ -169,26 +163,9 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
             )}
           </Section>
 
-          <Section title="The sealed work">
-            <Line
-              label="Scorecard root"
-              said="One digest committing to every scorecard, published while they were all still unreadable. A judge holding a receipt can prove theirs is under it."
-              value={roots.scores}
-              waiting="The judging window has not closed yet."
-            />
-            {rules !== null && rules.communityBps > 0 && (
-              <Line
-                label="Ballot root"
-                said="The same for the community vote."
-                value={roots.ballots}
-                waiting="The vote has not closed yet."
-              />
-            )}
-          </Section>
-
           <Section title="The result">
             {ranked.length === 0 ? (
-              <Empty>No ranking has been computed yet.</Empty>
+              <Empty>No winners have been announced yet.</Empty>
             ) : (
               ranked.map((result) => (
                 <div key={result.track} className="grid gap-3">
@@ -208,8 +185,7 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
                         </span>
 
                         <span className="text-[0.875rem] text-ink-soft">
-                          decided {decisions[place.decidedBy] ?? "on score"}
-                          {place.paid && " · prize paid"}
+                          {place.paid ? "prize paid" : ""}
                         </span>
                       </li>
                     ))}

@@ -136,14 +136,8 @@ export function Failure({ why }: { why: string | null | undefined }) {
   return null;
 }
 
-/* Contract and service errors arrive in their own vocabulary. The ones a person
-   meets often are said again in words that tell them what happened. */
 function readable(why: string): string {
   const said = why.trim();
-
-  if (/sealed-input deadline has already passed/i.test(said)) {
-    return "Judging has closed, so scores can no longer be submitted.";
-  }
 
   return said.charAt(0).toUpperCase() + said.slice(1);
 }

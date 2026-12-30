@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 
 import type { AiPanel, AiReview, AiRun, Stage } from "../../../lib/ai-review";
-import { canWrite, linkedToAccount, organizerOf } from "../../../lib/authority";
+import { judgeAccess } from "../../../lib/judge-access";
 import { phaseOf } from "../../../lib/running";
-import { rulesFor } from "../../../lib/rules";
-import { currentUser, serverClient } from "../../../lib/supabase/server";
+import { read, write } from "../../../lib/service-db";
 
 /**
  * The AI pre review, for the people judging an event.
@@ -22,15 +21,13 @@ import { currentUser, serverClient } from "../../../lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-const url = process.env["NEXT_PUBLIC_SUPABASE_URL"];
-const serviceRole = process.env["SUPABASE_SERVICE_ROLE_KEY"];
-
-/** Screening and Judging: after submissions close, before the reveal. */
+/** Screening and Judging: after submissions close, before the result. */
 const REVIEWABLE = new Set([3, 4]);
 
 export async function GET(request: Request) {
   const contract = new URL(request.url).searchParams.get("contract") ?? "";
-  const access = await accessOf(contract);
+  const seat = await judgeAccess(contract);
+  const { access } = seat;
 
   if (access !== "granted") {
     return NextResponse.json({ access } satisfies AiPanel);
@@ -110,20 +107,18 @@ export async function POST(request: Request) {
   }
 
   const contract = String(body.contract ?? "");
-  const access = await accessOf(contract);
+  const seat = await judgeAccess(contract);
 
-  if (access === "signed-out") {
+  if (seat.access === "signed-out") {
     return NextResponse.json({ error: "sign in first" }, { status: 401 });
   }
 
-  if (access === "denied") {
+  if (seat.access === "denied") {
     return NextResponse.json(
       { error: "only this hackathon's judges and organizer can use the AI review" },
       { status: 403 },
     );
   }
-
-  const user = await currentUser();
 
   if (body.action === "shortlist") {
     const size = body.size === null ? null : Number(body.size);
@@ -135,7 +130,7 @@ export async function POST(request: Request) {
     const saved = await write("ai_review_settings?on_conflict=contract_id", {
       contract_id: contract,
       shortlist_size: size,
-      updated_by: user?.id ?? null,
+      updated_by: seat.userId,
     }, "resolution=merge-duplicates,return=minimal");
 
     return saved.ok
@@ -149,7 +144,7 @@ export async function POST(request: Request) {
 
   /* Only once submissions have closed, because a review of a project that can
      still change is a review of something that was never submitted; and only
-     until the reveal, after which there is nothing left for it to help with. */
+     until the result, after which there is nothing left for it to help with. */
   const phase = await phaseOf(contract);
 
   if (phase === null || !REVIEWABLE.has(phase)) {
@@ -172,7 +167,7 @@ export async function POST(request: Request) {
     contract_id: contract,
     stage: body.stage,
     teams,
-    requested_by: user?.id ?? null,
+    requested_by: seat.userId,
   }, "return=minimal");
 
   /* The index allowing one run in flight per event answers a second press
@@ -187,79 +182,4 @@ export async function POST(request: Request) {
   return queued.ok
     ? NextResponse.json({ ok: true })
     : NextResponse.json({ error: "the review could not be queued" }, { status: 502 });
-}
-
-/**
- * Whether the signed in account may see this event's AI review.
- *
- * A judge named in the frozen rules, the organizer the contract records, or
- * platform staff. The first two are checked against every wallet the account
- * has proved it holds, because a judge's key is the one the rules name, not
- * whichever wallet happens to be connected.
- */
-async function accessOf(contract: string): Promise<AiPanel["access"]> {
-  if (contract.length !== 56 || !canWrite()) {
-    return "denied";
-  }
-
-  const user = await currentUser();
-
-  if (user === null) {
-    return "signed-out";
-  }
-
-  const [rules, organizer, staff] = await Promise.all([
-    rulesFor(contract).catch(() => null),
-    organizerOf(contract),
-    isStaff(),
-  ]);
-
-  if (staff) {
-    return "granted";
-  }
-
-  const allowed = [...(rules?.judgeAddresses ?? []), ...(organizer === null ? [] : [organizer])];
-  const held = await Promise.all(allowed.map((address) => linkedToAccount(address, user.id)));
-
-  return held.some(Boolean) ? "granted" : "denied";
-}
-
-async function isStaff(): Promise<boolean> {
-  const db = await serverClient();
-
-  if (db === null) {
-    return false;
-  }
-
-  const { data } = await db.rpc("is_staff");
-
-  return data === true;
-}
-
-async function read(path: string): Promise<Record<string, unknown>[]> {
-  const answer = await fetch(`${url}/rest/v1/${path}`, {
-    headers: { apikey: serviceRole!, Authorization: `Bearer ${serviceRole!}` },
-    cache: "no-store",
-  }).catch(() => null);
-
-  if (answer === null || !answer.ok) {
-    return [];
-  }
-
-  const rows = (await answer.json().catch(() => [])) as unknown;
-
-  return Array.isArray(rows) ? (rows as Record<string, unknown>[]) : [];
-}
-
-function write(path: string, row: Record<string, unknown>, prefer: string): Promise<Response> {
-  return fetch(`${url}/rest/v1/${path}`, {
-    method: "POST",
-    headers: {
-      apikey: serviceRole!,
-      Authorization: `Bearer ${serviceRole!}`,
-      "Content-Type": "application/json",
-      Prefer: prefer,
-    },
-    body: JSON.stringify(row),
-  });
 }

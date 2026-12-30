@@ -5,9 +5,8 @@ An end to end verifiable hackathon platform implemented on Stellar and Soroban.
 The platform executes the complete lifecycle of a hackathon on chain. An
 organizer defines the competition rules, freezes them as a hashed document and
 deposits the prize into a smart contract vault. Participants register, form teams
-and submit entries. Judges score under seal, and the eligible electorate votes
-under seal. When the windows close, the contract derives the ranking from the
-frozen formula and the vault disburses the prize to the winning wallets. Each
+and submit entries. The judges named in the rules choose the winners of each
+track and sign for them, and the vault disburses the prize to the winning wallets. Each
 step produces a permanent public record.
 
 Positioning statement: **No black swans.** The result follows from rules
@@ -42,7 +41,7 @@ rather than removed.
 3. [Authority model](#authority-model)
 4. [System architecture](#system-architecture)
 5. [Contract layer](#contract-layer)
-6. [Sealed collection protocol](#sealed-collection-protocol)
+6. [Choosing the winners](#choosing-the-winners)
 7. [Funding and sponsorship](#funding-and-sponsorship)
 8. [Discretionary powers](#discretionary-powers)
 9. [Settlement and redemption](#settlement-and-redemption)
@@ -103,8 +102,7 @@ stateDiagram-v2
     Funding --> Open: publish
     Open --> Screening: advance_phase
     Screening --> Judging: advance_phase
-    Judging --> Reveal: advance_phase
-    Reveal --> Finalization: finalize_results
+    Judging --> Finalization: finalize_results
     Finalization --> Settlement: open_settlement
     Settlement --> Completed: complete
     Draft --> Cancelled: cancel
@@ -112,12 +110,11 @@ stateDiagram-v2
     Open --> Cancelled: resolve_cancellation
     Screening --> Cancelled: resolve_cancellation
     Judging --> Cancelled: resolve_cancellation
-    Reveal --> Cancelled: resolve_cancellation
     Completed --> [*]
     Cancelled --> [*]
 ```
 
-Only three phases end on the clock. The remainder end when the work that closes
+Two phases end on the clock. The remainder end when the work that closes
 them is performed, which is why `advance_phase` refuses any phase without a
 closing deadline.
 
@@ -127,8 +124,7 @@ closing deadline.
 | Funding to Open | `publish`, or `set_up` | Vault balance is not below `required_funding` |
 | Open to Screening | `advance_phase` | The submission deadline has passed |
 | Screening to Judging | `advance_phase` | The screening deadline has passed |
-| Judging to Reveal | `advance_phase` | The judging deadline has passed |
-| Reveal to Finalization | `finalize_results` | No disqualification case is unresolved; the ranking is derived and stored |
+| Judging to Finalization | `finalize_results` | Every track with entries has its winners, and no disqualification case is unresolved |
 | Finalization to Settlement | `open_settlement` | The declared safety window has elapsed since finalization |
 | Settlement to Completed | `complete` | Every payable position is settled and the platform fee is discharged |
 | Any running phase to Cancelled | `cancel`, or `resolve_cancellation` | See [Discretionary powers](#discretionary-powers) |
@@ -144,17 +140,15 @@ service exists to submit it, not to decide it.
 | 1 | Funding | Deposits, full funding verification | Publication while underfunded |
 | 2 | Open | Registration, team formation, submission | Any change affecting the result |
 | 3 | Screening | Invalidation, opening a disqualification | Interference with scoring |
-| 4 | Judging | Sealed scoring, sealed community voting | Disclosure of any score or tally |
-| 5 | Reveal | Simultaneous disclosure of all entries | Modification of any score |
-| 6 | Finalization | Derivation of the ranking by the contract | Assignment of a winner by any caller |
+| 4 | Judging | Proposing, accepting and refusing winners; invalidation in a track still undecided | A winner chosen by anybody but the judges, before the deadline |
+| 5 | Reveal | Retired; kept so that indexes of earlier contracts still read correctly | Entry |
+| 6 | Finalization | None; the winners are final | Any change to the result |
 | 7 | Settlement | Disbursement to the ranked positions | Interference with the result |
 | 8 | Completed | None; the record is permanent | All modification |
 | 9 | Cancelled | Execution of the declared cancellation policy | Cancellation outside that policy |
 
-Two phases carry two windows each, because the underlying activities overlap.
-Phase `Open` carries the registration window and the submission window. Phase
-`Judging` carries the scoring window and the community vote window. Each window
-is gated by its own timestamps in addition to the phase.
+Phase `Open` carries two windows, registration and submission, each gated by its
+own timestamps in addition to the phase.
 
 ## Authority model
 
@@ -169,9 +163,9 @@ The governing rule of the system is stated as follows.
 | Prize asset, amounts, vault balance, each payment | Prize copy and receipt formatting |
 | Team membership, with shares fixed as equal by rule | Team display names and avatars |
 | Submission digest, URI, timestamp, track | Title, description, repository, video, screenshots |
-| Sealed roots, disclosed scores, ballots, tallies | Long form written judge feedback |
+| Each proposed list of winners and every answer to it | The judges' scores and notes, and the AI review, readable by the bench and the organizer only |
 | Reason digest for each discretionary act | The reason text itself |
-| Final ranking and the tie break step applied | Search indexes, leaderboards, analytics |
+| The final winners of each track | Search indexes, leaderboards, analytics |
 
 Two invariants follow, and both are enforced by tests rather than by convention.
 
@@ -205,11 +199,11 @@ services.
 ```mermaid
 flowchart TD
     web["Web application<br/>Next.js App Router, four surfaces"]
-    sdk["TypeScript SDK<br/>digests, signatures, proofs, ranking"]
+    sdk["TypeScript SDK<br/>digests, events, contract calls"]
     db[("Supabase<br/>Postgres, Auth, Storage, RLS")]
     chain["Stellar / Soroban<br/>hackathon-core + prize-vault"]
     indexer["Indexer<br/>events into Postgres"]
-    sealer["Sealer<br/>sealed entries and the root over them"]
+    sealer["Sealer<br/>the AI order where judges chose nobody"]
     clock["Clock<br/>submits due phase transitions"]
 
     web --> sdk
@@ -217,15 +211,15 @@ flowchart TD
     sdk -->|"signs and submits"| chain
     chain -->|"emits events"| indexer
     indexer -->|"derived rows"| db
-    sealer -->|"ciphertext at rest"| db
-    sealer -->|"publishes roots and discloses entries"| chain
+    db -->|"AI reviews"| sealer
+    sealer -->|"stands in after the deadline"| chain
     clock -->|"a call open to any caller"| chain
 ```
 
 | Service | Function | Authority held |
 |:--|:--|:--|
 | `indexer` | Transforms Soroban events into queryable rows and rebuilds projections from the durable log | None; holds no Stellar key |
-| `sealer` | Accepts sealed scorecards and ballots, publishes the committing digest, discloses entries after the deadline | Its own key, named in the constitution |
+| `sealer` | Has the judges reminded, and hands in the AI review's order for a track they left undecided | Its own key, named in the constitution |
 | `clock` | Submits the transition transaction that a passed deadline requires, since a Soroban contract cannot invoke itself | Fee payment only |
 
 The indexer and the clock run as GitHub Actions workflows, one sweep per run. An
@@ -247,11 +241,11 @@ contract builds.
 The system comprises two contracts.
 
 `hackathon-core` is the authority. It holds the locked constitution, executes the
-lifecycle, records applications, teams, submissions, scorecards and ballots,
-derives the ranking and instructs the vault to disburse. It publishes
-approximately ninety entry points, including `create`, `lock_rules`, `set_up`,
-`publish`, `apply`, `submit_project`, `publish_score_root`, `reveal_score`,
-`publish_ballot_root`, `reveal_ballot`, `finalize_results`, `settle_prize`,
+lifecycle, records applications, teams, submissions and the winners the judges
+agree on, and instructs the vault to disburse. It publishes
+approximately eighty entry points, including `create`, `lock_rules`, `set_up`,
+`publish`, `apply`, `submit_project`, `propose_winners`, `answer_winners`,
+`stand_in`, `finalize_results`, `settle_prize`,
 `settle_platform_fee` and `complete`.
 
 `prize-vault` holds the funds. It accepts deposits from any address in any phase
@@ -266,8 +260,7 @@ Module organization within the core follows the structure of the problem.
 | `contract.rs` | All entry points |
 | `state.rs` | Mutable event state, held separately from the frozen rules |
 | `storage.rs` | Typed storage keys and time to live policy; no raw symbol keys |
-| `merkle.rs` | Sealed trees for scorecards and ballots, with domain separated leaves |
-| `results.rs` | Final scores, the tie break chain and placements |
+| `results.rs` | Proposed winners, the answers to them, and placements |
 | `hashing.rs` | All digests, each computed over a domain tagged payload |
 
 Three properties of the contract layer are normative.
@@ -278,102 +271,54 @@ after the rules were locked would render the lock ineffective. New code therefor
 applies to new events only: each event deploys its own pair of instances, and
 instances already on chain continue to execute the code they were deployed with.
 
-**Full precision scoring.** Weighted totals are retained at the maximum weighted
-scale rather than reduced to a percentage. Reduction would occur twice, and each
-division discards a fraction capable of determining a close result. Rounding is
-performed only at the presentation boundary.
-
 **Versioned constitution.** The document is at version 6. A contract compiled
 against an earlier version rejects a document it does not recognize, which
 prevents a rule set from being reinterpreted after the fact.
 
-The tie break chain is declared in the constitution as an ordered list of rules
-rather than fixed in code. Four rule kinds are available: `JudgeScore`, which
-compares the mean judge score; `Criterion(id)`, which compares the mean score on
-one named criterion; `CommunityScore`, which compares the community weight; and
-`SubmissionOrder`, which compares submission time.
+The document still carries the vote policy, the judge quorum and the tie break
+chain, so that hackathons locked before judges chose the winners stay readable.
+None of the three decides anything in the present contract.
 
-Validation rejects a chain that cannot always produce an order. `SubmissionOrder`
-must occupy the final position and may appear nowhere else, because every other
-rule can come out level a second time and a comparison that stops mid chain has
-no defined winner. No rule may be repeated. A named criterion must carry a weight
-in every track's rubric. `CommunityScore` is refused where the community vote is
-disabled, and an empty chain is refused outright. The step that decided a
-placement is recorded as `DecidedBy` and published with the result.
+## Choosing the winners
 
-## Sealed collection protocol
-
-Scores and ballots are required to be unreadable until the applicable deadline
-and verifiable immediately afterwards. The protocol achieves this without
-requiring participants to rely on the discretion of the operator.
+The judges of a track decide its winners together. Their scores and the AI review
+inform that decision, never bind it, and are not published.
 
 ```mermaid
 sequenceDiagram
-    participant J as Judge or voter client
-    participant S as Sealer
+    participant A as One judge
     participant C as hackathon-core
-    J->>J: sign the plaintext leaf
-    J->>J: encrypt the body for the beacon round at the deadline
-    J->>S: submit the leaf and the ciphertext
-    S->>S: rederive the round and reject any earlier envelope
-    S-->>J: receipt signed by the service key
-    Note over S,C: the applicable window closes
-    S->>C: publish one root over every leaf held
-    S->>S: decrypt the bodies once the beacon exists
-    S->>C: disclose each entry against the published root
-    J->>S: request an inclusion proof
-    S-->>J: proof under the published root
+    participant B as The other judges
+    participant S as Sealer
+    A->>C: propose_winners(track, teams)
+    B->>C: answer_winners(track, round, agrees)
+    Note over C: more than half agree, the track is decided
+    Note over C: too many refuse, the list is dropped and another is proposed
+    Note over S,C: the judging deadline passes
+    S->>C: stand_in(track, AI order), only where nothing was decided
+    C->>C: finalize_results
 ```
 
-**Confidentiality.** The client encrypts each private body for the first Drand
-beacon round at or after the judging deadline frozen in the constitution. The
-service independently derives that round and rejects any envelope addressed to an
-earlier one. Until the beacon exists, the database, the organizer and the service
-role process hold ciphertext only. Row level security constitutes an additional
-boundary and is not the basis of the confidentiality claim.
+**Majority.** A list is accepted once more than half of the judges assigned to the
+track agree, the judge who proposed it included. A judge alone on a track decides
+alone; of two, both must agree. An answer names the round it is for, so agreement
+cannot be carried over to a list nobody saw.
 
-**Integrity.** The judge or voter signs the plaintext leaf before encryption, and
-the tree commits to that same leaf. A body altered after submission no longer
-corresponds to its signature or to its commitment.
+**Completeness.** A list names as many distinct standing entries as the track pays
+places, or every standing entry when there are fewer.
 
-**Non repudiation of receipt.** Each intake returns a receipt signed by the
-service key, covering the leaf and the time of arrival. The timestamp is inside
-the signature and cannot subsequently be moved to assert that an entry was late.
+**The stand in.** Where the rules allow it, the address named in the constitution
+may hand in the AI review's order. The contract accepts it only after the judging
+deadline and only for a track that is still undecided, and records that the AI
+decided it. Judges are reminded beforehand.
 
-**Detectability of omission.** A verifying receipt for which no inclusion proof
-exists under the published root establishes that the entry was dropped. The check
-is available to any party, and an adversarial test in the sealer suite exercises
-it against a deliberately dishonest service.
+**Early close.** `finalize_results` requires no authorization and succeeds as soon
+as every track with entries is decided, so payment does not wait for a deadline
+that no longer serves a purpose.
 
-**Residual trust assumption.** Availability. The service can refuse an entry or
-omit one detectably. It cannot inspect scores before the deadline and therefore
-cannot censor selectively on the basis of their contents. The assumption is
-documented rather than concealed.
-
-**Community ballot format.** A ballot is an allocation rather than a single mark.
-Each eligible wallet is allocated a number of points and distributes them across
-a bounded number of projects, spending the full allocation or none of it. The
-defaults are ten points across at most three projects, `DEFAULT_VOTE_POWER` and
-`DEFAULT_MAX_CHOICES`. Both are set per event in `VotePolicy`, subject to an
-upper bound of one thousand points and to the requirement that the allocation is
-not smaller than the number of projects it may be spread across, since fewer
-points than projects describes a distribution no voter could make. Support for
-the voter's own project is permitted.
-
-The bounds reside in the constitution rather than in the interface because they
-determine an outcome. An organizer able to raise the allocation during the window
-would transfer influence to wallets that had not yet voted, and one able to lower
-it would reduce ballots already cast. `validate_ballot` refuses any ballot that
-does not correspond to what was frozen.
-
-**Electorate.** The registration deadline fixes the electorate. An application
-carries a vote only where it was approved at or before that timestamp, which is
-enforced in `may_vote`. Without this an organizer could approve additional
-accounts on the morning of the vote and thereby determine the result. Each
-disclosed ballot carries its full distribution rather than a total, so support
-originating from a project's own members is visible to any party replaying the
-log. The rationale for the format, including the decision to permit self support,
-is recorded as decision 25 in `docs/decisions.md`.
+**Residual trust assumption.** The winners are the judges' opinion. What the chain
+proves is who signed for them, that the bench was fixed in advance and that nobody
+else could choose.
 
 ## Funding and sponsorship
 
@@ -403,8 +348,8 @@ hold. They are evaluated in `open_to_sponsors`.
    wall records one line per contribution.
 3. The recorded sponsorship count is below `MAX_SPONSORSHIPS`, which bounds the
    list that a cancellation must traverse within a single invocation.
-4. **The phase is `Open`, `Screening`, `Judging` or `Reveal`**, that is, indexes
-   2 through 5: published and not yet ranked.
+4. **The phase is `Open`, `Screening` or `Judging`**, and the winners of the track
+   concerned are not yet decided.
 
 The two boundaries of that window are deliberate.
 
@@ -415,10 +360,9 @@ do not cover. After publication, each deposit increases the pool and the
 obligation by the same amount within the same invocation, so the vault covers its
 obligations at every instant.
 
-The upper boundary is finalization. A contribution directed at a position whose
+The upper boundary is the decision on the track. A contribution directed at a position whose
 winner is already known would be a contribution directed at a named person. The
-window therefore closes when the ranking is derived, which is why phases
-`Judging` and `Reveal` remain open to sponsors while `Finalization` does not.
+window therefore closes track by track, as soon as its winners are agreed.
 
 The interface applies the identical window. `canSponsor` in
 `frontend/lib/sponsor.ts` requires that the rules enabled top ups and that the
@@ -464,10 +408,10 @@ published before the lock, a deadline that has already passed cannot be extended
 and the whole schedule is revalidated afterwards, so a submission window pushed
 past the screening round is refused. A reason digest is required.
 
-**Disqualification.** Available from screening through the reveal. It requires a
+**Disqualification.** Available during screening and judging. It requires a
 reason digest, grants the affected team an appeal window, and requires the
 announced judging threshold to resolve. `finalize_results` refuses to run while
-any case remains unresolved, so the ranking waits for the process rather than
+any case remains unresolved, so the result waits for the process rather than
 preceding it.
 
 **Cancellation.** `cancel` is available to the organizer alone, and only in
@@ -484,7 +428,7 @@ organizer.
 **Settlement pause.** Where the constitution selects the safety window mode,
 `pause_settlement` and `resume_settlement` are available to the organizer in
 `Finalization` and `Settlement`, each requiring a reason digest. The power
-suspends disbursement and nothing else. Scores cannot be altered under any of
+suspends disbursement and nothing else. The winners cannot be altered under any of
 these paths.
 
 ## Settlement and redemption
@@ -497,7 +441,7 @@ correctness requirement rather than a convenience: a Stellar account holding no
 trustline for the prize asset cannot receive it, and a transfer that fails takes
 the entire transaction with it, so a single unprepared member would otherwise
 block their teammates. Paid individually, each blocks only themselves. The call
-requires no signature, because the ranking is settled, the amounts come from the
+requires no signature, because the winners are settled, the amounts come from the
 frozen prize table, the split is arithmetic and the recipients come from the
 team, leaving nothing for any party to decide.
 
@@ -519,7 +463,7 @@ on this repository.
 |:--|:--|
 | The rules | Hash the published constitution and compare the digest against the value stored by the contract |
 | The prize | Read the vault balance from the ledger; the vault is a public account |
-| The ranking | Rederive it from the disclosed scorecards and ballots; the SDK performs this from chain data alone |
+| The winners | Read each track's winners, who proposed them and how many judges agreed; the SDK example compares them with the stored result |
 | Each payment | Each disbursement is a ledger transaction addressed to the receiving wallet |
 
 ```mermaid
@@ -538,11 +482,8 @@ cd sdk
 npx tsx examples/verify-result.ts C<contract id> payments
 ```
 
-The example retrieves the rules and establishes that they are the rules that were
-locked, reads every input from which the ranking was derived, rederives the
-ranking in the contract's own integer arithmetic and compares the two. A
-divergence establishes that the published ranking is not the ranking that the
-published data produces.
+The example retrieves the rules, establishes that they are the rules that were
+locked, and prints the winners of the track together with who decided them.
 
 Three implementation decisions support that procedure.
 
@@ -579,8 +520,7 @@ produce an allegation against an organizer.
 
 Each event additionally publishes a consolidated record at
 `/hackathons/[slug]/proof`: the rules and their digest, the funds and their
-destinations, the responsible parties, each entry's digest, both sealed roots and
-the final ranking, with every value traceable on a block explorer and readable
+destinations, the responsible parties, each entry's digest and the final winners, with every value traceable on a block explorer and readable
 without authentication.
 
 ## Repository structure
@@ -588,12 +528,12 @@ without authentication.
 ```
 StelHacks/
 ├── contracts/          Soroban contracts, Rust workspace
-│   ├── hackathon-core/ Authority: rules, lifecycle, ranking, settlement
+│   ├── hackathon-core/ Authority: rules, lifecycle, winners, settlement
 │   └── prize-vault/    Funds: deposits from any address, disbursement on instruction
 ├── backend/            Data layer and long lived services
 │   ├── supabase/       Schema as ordered migrations, and role tests over HTTP
 │   ├── indexer/        Soroban events into Postgres
-│   ├── sealer/         Sealed scorecards and ballots, and the root over them
+│   ├── sealer/         The AI order where the judges chose nobody
 │   └── clock/          Submits due phase transitions
 ├── frontend/           Next.js App Router application, four surfaces
 ├── sdk/                TypeScript SDK, shared by the services and the browser
@@ -643,7 +583,7 @@ stellar contract build                    # wasm artifacts
 
 ```bash
 npm install
-npm test          # digests, merkle, signing, events, ranking, published specification
+npm test          # digests, events, published specification
 npm run check     # type checking, including the examples
 npm run bindings  # regenerate bindings from the compiled wasm
 ```

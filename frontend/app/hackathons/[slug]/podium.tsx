@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
  * A results table gives every place the same row, which is right for a document
  * and wrong for the moment somebody opens this page. Winning is not one more
  * value in a column, and a reader looking for who won should not have to
- * compare percentages to find out.
+ * search for it.
  *
  * First is centre and tallest, second to its left, third to its right, the
  * arrangement anybody has seen since they were a child, so it reads before it
@@ -26,8 +26,6 @@ export interface Spot {
   /** Null while nobody holds the place yet. */
   name: string | null;
   image: string | null;
-  /** The line under the name: a score, or that it is still to come. */
-  detail: ReactNode;
   /** What the place pays, when the prize table pays it. */
   prize?: ReactNode;
   paid?: boolean;
@@ -111,16 +109,12 @@ function Step({ spot }: { spot: Spot }) {
       </div>
 
       <p
-        className={`mt-3 w-full truncate text-center font-semibold ${
+        className={`mb-3 mt-3 w-full truncate text-center font-semibold ${
           spot.name === null ? "text-ink-faint" : "text-ink"
         } ${first ? "text-[1.0625rem]" : "text-[0.9375rem]"}`}
       >
         {spot.name ?? "To be announced"}
       </p>
-
-      <div className="mb-3 mt-0.5 text-center text-[0.8125rem] text-ink-soft tabular">
-        {spot.detail}
-      </div>
 
       <div
         className={`flex w-full flex-col items-center justify-start gap-1 rounded-t-[0.875rem] pt-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.5)] ${medal.block} ${medal.height}`}
@@ -165,9 +159,7 @@ export function Rest({ spots }: { spots: Spot[] }) {
             {spot.name ?? "To be announced"}
           </span>
 
-          {spot.name !== null && (
-            <span className="text-[0.8125rem] text-ink-soft tabular">{spot.detail}</span>
-          )}
+          {spot.paid === true && <span className="label text-verified">paid</span>}
 
           {spot.prize !== undefined && (
             <span className="flex items-center gap-1 text-[0.9375rem] font-semibold text-ink tabular">

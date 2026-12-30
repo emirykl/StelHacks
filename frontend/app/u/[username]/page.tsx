@@ -314,10 +314,8 @@ function EnteredCard({ entry }: { entry: Entered }) {
   );
 }
 
-/** A placing: which hackathon, which track, and where they finished out of how many. */
+/** A placing: which hackathon, which track, and where they finished. */
 function Achievement({ placing }: { placing: Placing }) {
-  const podium = placing.rank <= 3;
-
   return (
     <Link
       href={`/hackathons/${placing.slug}?tab=results`}
@@ -341,7 +339,7 @@ function Achievement({ placing }: { placing: Placing }) {
         <span className="block truncate text-[1rem] font-semibold text-ink">{placing.name}</span>
 
         <span className="block truncate text-[0.875rem] text-ink-soft">
-          {podium ? `${ordinal(placing.rank)} place` : `${ordinal(placing.rank)} of ${placing.of}`} ·{" "}
+          {ordinal(placing.rank)} place ·{" "}
           {titleOf(placing.track)}
           {placing.paid !== null && ` · ${amountOf(placing.paid)} ${codeOf(placing.asset)}`}
         </span>

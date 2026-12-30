@@ -8,9 +8,9 @@ export function Introduction() {
       <p>
         StelHacks runs hackathons on <strong>Stellar</strong>. Every event is a pair of Soroban
         contracts. The rules are hashed and frozen before anybody signs up, the prize sits in a
-        vault nobody can withdraw from, and the contract computes the winners from the formula
-        that was announced. You do not have to trust us, the organizer or the judges. You can
-        check what happened yourself.
+        vault nobody can withdraw from, and the winners
+        are signed on chain by the judges the rules named. You do not have to trust us or the
+        organizer. You can check what happened yourself.
       </p>
 
       <H2 id="why">Why it exists</H2>
@@ -18,8 +18,7 @@ export function Introduction() {
       <p>
         On most platforms the result is a post. The organizer collects scores in a spreadsheet,
         announces the winners and sends the prize later, if at all. Nobody outside can tell whether
-        the rubric was the one advertised, whether a late score was added, or whether the money was
-        ever there.
+        the judges really chose those winners, or whether the money was ever there.
       </p>
 
       <p>StelHacks moves each of those steps somewhere it can be checked:</p>
@@ -27,8 +26,8 @@ export function Introduction() {
       <ul>
         <li>The rules are frozen into a document whose digest anyone can compare.</li>
         <li>The prize must be fully deposited before registration can open.</li>
-        <li>Judge scores stay sealed until every one of them opens at once.</li>
-        <li>The ranking is computed on chain, and the vault pays each winner directly.</li>
+        <li>The winners are chosen by the judges named in the rules, and each one signs.</li>
+        <li>The vault pays each winner directly, with nobody in between.</li>
       </ul>
 
       <H2 id="what-you-get">What StelHacks gives you</H2>
@@ -44,8 +43,8 @@ export function Introduction() {
             text: "Registration stays closed until the whole prize table is in the vault.",
           },
           {
-            title: "Sealed scores",
-            text: "Nobody sees a score before the reveal, so no judge scores tactically.",
+            title: "Judges who sign",
+            text: "More than half of a track's judges have to agree on its winners, each with their own wallet.",
           },
           {
             title: "Payouts to every member",
@@ -120,7 +119,7 @@ export function Quickstart() {
       <Callout title="You need a wallet">
         <p>
           Everything that counts is signed by your wallet: applying, joining a team, submitting and
-          voting. There is no custodial wallet, and nobody signs on your behalf.
+          judging. There is no custodial wallet, and nobody signs on your behalf.
         </p>
       </Callout>
 
@@ -145,7 +144,7 @@ export function HowItWorks() {
         items={[
           {
             title: "hackathon-core",
-            text: "The authority. It holds the locked rules, runs the stages, records submissions, scorecards and ballots, computes the ranking and tells the vault when to pay.",
+            text: "The authority. It holds the locked rules, runs the stages, records submissions and the winners the judges agree on, and tells the vault when to pay.",
           },
           {
             title: "prize-vault",
@@ -165,9 +164,9 @@ export function HowItWorks() {
       <H2 id="stages">Stages that only move forward</H2>
 
       <p>
-        A hackathon moves through nine <Link href="/docs/lifecycle">stages</Link>, one at a time and
+        A hackathon moves through eight <Link href="/docs/lifecycle">stages</Link>, one at a time and
         never back. Each stage opens exactly one door: funding, then registration, then screening,
-        judging, reveal and payout. The contract refuses to skip a stage.
+        judging and payout. The contract refuses to skip a stage.
       </p>
 
       <Steps
@@ -175,10 +174,9 @@ export function HowItWorks() {
           { title: "Draft", text: "The organizer writes the rules. Anything can still change." },
           { title: "Funding", text: "The rules are locked and the full prize goes into the vault." },
           { title: "Open", text: "People apply, teams form and projects come in." },
-          { title: "Screening", text: "Spam and rule breaches are cleared before any score exists." },
-          { title: "Judging", text: "Judges score every project, under seal." },
-          { title: "Reveal", text: "Every scorecard and ballot opens at once." },
-          { title: "Finalization", text: "The contract computes the ranking from the locked formula." },
+          { title: "Screening", text: "Spam and rule breaches are cleared before judging." },
+          { title: "Judging", text: "Judges review the projects and choose the winners." },
+          { title: "Finalization", text: "The winners are final and payouts are about to open." },
           { title: "Settlement", text: "The vault pays each winner directly." },
           { title: "Completed", text: "Nothing can change. The page is the record." },
         ]}

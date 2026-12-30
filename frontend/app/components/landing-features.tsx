@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import styles from "../page.module.css";
-import { SubRosaSeal } from "./sub-rosa";
 
 /**
  * The five panels, four of them with a drawing.
@@ -36,13 +35,10 @@ const features = [
   },
   {
     label: "Judging",
-    title: "SEALED JURY.",
-    accent: "OPEN RESULT.",
-    description: "Judges score on the published criteria. The ranking is computed onchain.",
+    title: "JUDGES DECIDE.",
+    accent: "WINNERS ANNOUNCED.",
+    description: "Judges review every project, agree on the winners and sign their decision onchain.",
     art: "/landing/judge.jpeg",
-    /* The one panel that credits somebody else. A scorecard stays shut until
-       the deadline, and that is Sub Rosa's time lock rather than ours. */
-    sealed: true,
   },
   {
     label: "Escrow",
@@ -57,7 +53,6 @@ const features = [
   accent: string;
   description: string;
   art: string | null;
-  sealed?: boolean;
 }[];
 
 /** Native scrolling pins one viewport while its feature panels advance. */
@@ -146,13 +141,6 @@ export function LandingFeatures() {
                 <div className={styles.featureWords}>
                   <h2 className={styles.sectionTitle}>{feature.title}<br /><span>{feature.accent}</span></h2>
                   <p className={styles.featureDescription}>{feature.description}</p>
-
-                  {/* `in` rather than a flag on all five: only one panel owes
-                      anybody a credit, and four fields reading false would say
-                      the other four were candidates for one. */}
-                  {"sealed" in feature && (
-                    <SubRosaSeal on="night" className={styles.featureCredit} />
-                  )}
                 </div>
 
                 {/* The alt is empty because every one of these draws the

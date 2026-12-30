@@ -3,10 +3,9 @@
 import { useEffect, useState } from "react";
 
 import { Button } from "../../components/primitives";
-import { SpecRow, SpecRows, SpecValue } from "../../components/spec";
 import { useWallet } from "../../components/wallet-context";
 import { arg, send, type Sent } from "../../../lib/send";
-import { decisions, resultsOf, tracksOf, type Results } from "../../../lib/results";
+import { resultsOf, tracksOf, type Results } from "../../../lib/results";
 import { rulesFor, type Tier } from "../../../lib/rules";
 import { codeOf, units } from "../../../lib/money";
 import { TokenMark } from "../../components/token";
@@ -21,10 +20,8 @@ import { Failure } from "../../components/toast";
 /**
  * Who won, and whether they have been paid.
  *
- * The whole product is an argument about this section, so every number in it
- * comes from the contract that computed it. Each place also says which step of
- * the tie break settled it: a result that says only "second" invites exactly
- * the question this is meant to answer.
+ * The winners the judges chose, read from the contract that pays them. No score
+ * is shown to anybody but the judges.
  *
  * Paying is here rather than on a page of its own because this is where the
  * result is: handing out the prizes is the last reading of the board, not a
@@ -58,11 +55,8 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
   /*
     Which places the frozen rules actually pay.
 
-    The board lists every team the contract ranked, which is the point of it:
-    coming fortieth is a result and a team that entered deserves to read theirs.
-    But `settle_prize` only knows about positions in the prize table, so an
-    unpaid row was offering a button that could only fail, on the row belonging
-    to the people least in the mood for it.
+    Hackathons from before judges chose the winners ranked every team, and
+    `settle_prize` only knows about positions in the prize table.
   */
   const [payable, setPayable] = useState<Set<string>>(new Set());
 
@@ -420,9 +414,6 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
               {results.map((result) => {
                 const code = codeOf(prizeAsset);
                 const spots: Spot[] = result.places
-                  .filter(
-                    (place) => place.rank <= 3 || payable.has(`${result.track}-${place.rank}`),
-                  )
                   .map((place) => {
                     const tier = tiers.find(
                       (each) => each.track === result.track && each.rank === place.rank,
@@ -432,7 +423,6 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
                       rank: place.rank,
                       name: names.get(place.team)?.name ?? `Team ${place.team}`,
                       image: names.get(place.team)?.logoUrl ?? null,
-                      detail: percent(place.finalScore),
                       prize: tier === undefined ? undefined : <Prize amount={tier.amount} code={code} />,
                       paid: place.paid,
                     };
@@ -454,43 +444,6 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
           </Reveal>
         </div>
 
-        <div className="mt-6 grid gap-6">
-          {results.map((result) => (
-            <section
-              key={result.track}
-              className="rounded-[1.25rem] bg-paper p-8 ring-1 ring-rule sm:p-10"
-            >
-              <h3 className="text-[1.3125rem] text-ink">{titleOf(result.track)}</h3>
-
-              <div className="mt-6">
-                <SpecRows>
-                  {result.places.map((place) => (
-                    <SpecRow
-                      key={place.rank}
-                      index={ordinal(place.rank)}
-                      label={names.get(place.team)?.name ?? `team ${place.team}`}
-                      mark
-                    >
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                          <SpecValue size="lg">{percent(place.finalScore)}</SpecValue>
-
-                          <span className="label text-ink-faint">
-                            {decisions[place.decidedBy] ?? "on score"}
-                          </span>
-
-                          {place.paid && <span className="label text-verified">paid</span>}
-                        </div>
-
-                      </div>
-                    </SpecRow>
-                  ))}
-                </SpecRows>
-              </div>
-            </section>
-          ))}
-        </div>
-
         {/* Only ever a failure now. What went right is said by the board
             itself: the rows say paid and the card asking for the payment is
             gone, which is a better confirmation than a transaction hash. */}
@@ -498,24 +451,6 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
       </div>
     </section>
   );
-}
-
-/**
- * The score, rounded only here.
- *
- * The contract holds weighted totals at full scale, which is a criterion out of
- * a hundred multiplied by ten thousand basis points: a perfect card is a
- * million, not a hundred. Dividing by anything else prints a real score as
- * eighty six hundred percent, which is how this was caught.
- *
- * The contract keeps that scale on purpose, because dividing down to a
- * percentage twice drops a fraction that decides close results. This is the one
- * place that rounds, and it rounds for reading rather than for arithmetic.
- */
-const MAX_WEIGHTED_SCORE = 1_000 * 10_000;
-
-function percent(score: number): string {
-  return `${((score / MAX_WEIGHTED_SCORE) * 100).toFixed(1)}%`;
 }
 
 /**
@@ -551,7 +486,6 @@ function Places({ tiers, code }: { tiers: Tier[]; code: string }) {
                     rank: tier.rank,
                     name: null,
                     image: null,
-                    detail: null,
                     prize: <Prize amount={tier.amount} code={code} />,
                   }));
 

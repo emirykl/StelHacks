@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+
+import type { Pick } from "./picks";
+import { noticesDue } from "./winner-notices";
+
+const DAY = 86_400;
+
+function due(pick: Partial<Pick> | null, left: number, more: { aiStandsIn?: boolean; tracks?: string[] } = {}) {
+  return noticesDue({
+    contract: "C1",
+    hackathon: "Demo",
+    now: 1_000_000,
+    closes: 1_000_000 + left,
+    aiStandsIn: more.aiStandsIn ?? true,
+    bench: [
+      { judge: "ana", tracks: ["payments"] },
+      { judge: "ben", tracks: ["payments"] },
+      { judge: "cem", tracks: ["defi"] },
+    ],
+    tracks: more.tracks ?? ["payments"],
+    picks:
+      pick === null
+        ? {}
+        : {
+            payments: {
+              track: "payments", round: 1, proposedBy: "ana", teams: [1], agreed: 1, refused: 0,
+              status: "open", answered: ["ana"], ...pick,
+            },
+          },
+    nameOf: (judge) => judge.toUpperCase(),
+  });
+}
+
+describe("telling judges about winners", () => {
+  /* The judge who wrote the list already agrees with it, and a judge of another
+     track has no say in this one. */
+  it("asks only the judges of that track who have not answered", () => {
+    const [notice, ...rest] = due({}, 5 * DAY);
+
+    expect(rest).toEqual([]);
+    expect(notice!.to).toEqual(["ben"]);
+    expect(notice!.detail).toContain("ANA has selected");
+    expect(notice!.letter).toBeDefined();
+  });
+
+  /* Two lists sharing a name would leave the second one unannounced. */
+  it("counts every new list as news", () => {
+    expect(due({ round: 2 }, 5 * DAY)[0]!.once).not.toBe(due({ round: 1 }, 5 * DAY)[0]!.once);
+  });
+
+  it("asks the whole bench to choose again after a refusal, and says what happens otherwise", () => {
+    const [notice] = due({ status: "refused" }, 5 * DAY);
+
+    expect(notice!.to).toEqual(["ana", "ben"]);
+    expect(notice!.detail).toContain("AI review will apply");
+  });
+
+  /* A judge reached with four minutes left needs one reminder, not four. */
+  it("sends only the closest reminder", () => {
+    expect(due(null, 4 * 60).map((one) => one.heading)).toEqual(["Judging closes in 5 minutes"]);
+    expect(due(null, 20 * 3_600).map((one) => one.heading)).toEqual(["Judging closes in 24 hours"]);
+  });
+
+  it("stays quiet once a track is decided, or when it has no projects", () => {
+    expect(due({ status: "agreed" }, 60)).toEqual([]);
+    expect(due(null, 60, { tracks: [] })).toEqual([]);
+  });
+
+  /* The promise must not be made where the rules do not keep it. */
+  it("does not promise the AI result where the rules leave it out", () => {
+    expect(due(null, 60, { aiStandsIn: false })[0]!.detail).not.toContain("AI");
+  });
+});

@@ -4,13 +4,12 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState, type ReactNode } from "react";
 
 /**
- * The moment the seals come off, played once.
+ * The moment the winners are announced, played once.
  *
- * Everything under here was decided weeks earlier and sat as a digest nobody
- * could read — the scorecards, the ballots, the order they imply. Then a phase
- * changes and all of it opens at once. That is the one genuinely dramatic thing
- * this product does, and a page that simply had the answer already on it when
- * you arrived would throw the drama away.
+ * Nobody outside the judges' panel knows anything until the winners are
+ * announced. That is the one genuinely dramatic thing this product does, and a
+ * page that simply had the answer already on it when you arrived would throw
+ * the drama away.
  *
  * So the result arrives rather than appearing. The seal breaks, the cat comes
  * through it, and the board rises underneath. About a second and a half, once
@@ -143,7 +142,7 @@ function Seal() {
             animate={{ opacity: [0, 1, 1, 0] }}
             transition={{ duration: 1.15, times: [0, 0.35, 0.75, 1] }}
           >
-            The seals are open
+            The winners are here
           </motion.p>
         </motion.div>
       )}

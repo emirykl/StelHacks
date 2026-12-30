@@ -12,7 +12,7 @@ export type Recommendation = "PASS" | "MANUAL_REVIEW" | "LOW_PRIORITY";
 
 export interface AiCriterion {
   criterion: string;
-  /** Zero to a hundred, the contract's per criterion scale. */
+  /** Tenths of a point, zero to a thousand, the same scale a judge scores on. */
   score: number;
   reason: string;
   evidence: string[];
@@ -62,7 +62,7 @@ export type AiPanel =
       reviews: AiReview[];
     };
 
-/** The contract's scale for a whole card: a thousand tenths times ten thousand. */
+/** The scale of a whole card: a thousand tenths times ten thousand. */
 const MAX_WEIGHTED_SCORE = 1_000 * 10_000;
 
 /**
@@ -126,4 +126,38 @@ export function startedRun(
   seen: readonly string[],
 ): AiRun | null {
   return runs.find((run) => run.stage === stage && !seen.includes(run.id)) ?? null;
+}
+
+/**
+ * Every project's best reading: the deep one where there is one, the quick one
+ * otherwise. A reading without a score only stands in when there is no other.
+ */
+export function bestReviews(reviews: readonly AiReview[]): Map<number, AiReview> {
+  const best = new Map<number, AiReview>();
+
+  for (const review of reviews) {
+    const held = best.get(review.team);
+
+    if (
+      held === undefined ||
+      (review.totalScore !== null && (held.totalScore === null || review.stage === "deep"))
+    ) {
+      best.set(review.team, review);
+    }
+  }
+
+  return best;
+}
+
+/**
+ * The projects in the AI review's order, best first and unscored last.
+ *
+ * The collection service hands in an undecided track by the same rule
+ * (`orderOf` in `backend/sealer/src/ai.ts`). The list a judge is warned about
+ * has to be the list that is then used, so the two change together.
+ */
+export function aiOrder(teams: readonly number[], best: ReadonlyMap<number, AiReview>): number[] {
+  const total = (team: number) => best.get(team)?.totalScore ?? -1;
+
+  return [...teams].sort((a, b) => total(b) - total(a) || a - b);
 }

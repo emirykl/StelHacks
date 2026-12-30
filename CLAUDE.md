@@ -43,7 +43,7 @@ The SDK runs from `sdk/`, and its suite reads the built wasm, so
 `stellar contract build` has to have run first.
 
 ```bash
-npm test                                  # digests, merkle, signing, events, ranking
+npm test                                  # digests, events, the published interface
 npm run check                             # types, including the examples
 npm run bindings                          # regenerate from the wasm
 ```
@@ -68,8 +68,8 @@ shims first. If `which cargo` does not print a path under
 Two contracts, deliberately few.
 
 **`hackathon-core`** is the authority. It holds the locked constitution, runs
-the lifecycle, records submissions, scorecards and ballots, computes the
-ranking, and tells the vault when to pay.
+the lifecycle, records submissions and the winners the judges agree on, and tells
+the vault when to pay.
 
 **`prize-vault`** holds the money. It takes deposits from anyone at any phase
 and pays out only when the core instance it was bound to at creation says so.
@@ -83,8 +83,7 @@ Inside the core, the module layout follows the shape of the problem:
 | `contract.rs` | Every entry point |
 | `state.rs` | What changes while the event runs, kept outside the frozen rules |
 | `storage.rs` | Typed keys and TTL; no raw symbol keys anywhere |
-| `merkle.rs` | Sealed scorecards and ballots, with domain separated leaves |
-| `results.rs` | Final scores, the tie break chain, placements |
+| `results.rs` | Proposed winners, the judges' answers, placements |
 | `hashing.rs` | Every digest, each over a domain tagged payload |
 | `test/` | Tests driven through the generated client |
 
@@ -102,10 +101,9 @@ functions and enum variants land in the same commit as the code that uses them.
 Two `#![allow(dead_code)]` were added during this build and both were removed
 within a milestone.
 
-**Scores keep full precision.** Weighted totals are held at
-`MAX_WEIGHTED_SCORE` scale rather than divided to a percentage, because the
-division would happen twice and each one drops a fraction that decides close
-results. Only the interface rounds.
+**Scores are never public.** What judges and the AI give a project stays in the
+judges' panel (`/api/judge-scores`, `/api/ai-review`). They are held in tenths of a
+point and only the interface rounds. See decision 30.
 
 **Deferred work is written down.** `docs/roadmap.md` has a "Deferred, not
 dropped" table. Anything postponed goes there with what is missing and what it
@@ -127,8 +125,8 @@ each have their own suite, coverage sits above ninety percent on every file, and
 both contracts are on testnet with their addresses and wasm hashes in
 `docs/deployments.md`.
 
-M11 is done: `sdk/` holds the TypeScript SDK, which hashes, signs, decodes
-events and rederives a ranking from chain data alone. M12, Supabase, is next and
+M11 is done: `sdk/` holds the TypeScript SDK, which hashes the rules,
+decodes events and reads a result back from the chain. M12, Supabase, is next and
 is the first milestone needing an account rather than only code.
 
 ## The cross language contract

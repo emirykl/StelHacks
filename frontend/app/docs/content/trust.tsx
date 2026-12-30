@@ -20,8 +20,8 @@ export function Discretion() {
       <H2 id="disqualification">Disqualification</H2>
 
       <p>
-        A case can be opened at any point from Screening through the Reveal. It needs the judge
-        threshold from the locked rules, the team gets an appeal window, and the ranking cannot be
+        A case can be opened at any point during Screening and Judging. It needs the judge
+        threshold from the locked rules, the team gets an appeal window, and the result cannot be
         finalized while any case is open.
       </p>
 
@@ -30,7 +30,7 @@ export function Discretion() {
       <Terms
         rows={[
           ["Draft and Funding", "The organizer can cancel alone."],
-          ["Open to Reveal", "Only under the cancellation policy declared before the lock, with the judge threshold."],
+          ["Open to Judging", "Only under the cancellation policy declared before the lock, with the judge threshold."],
           ["Finalization onward", "Not possible. Once winners exist, their prize is theirs."],
         ]}
       />
@@ -72,7 +72,7 @@ export function Data() {
           ["Wallet links", "Which addresses you proved you hold, by signing a challenge."],
           ["Presentation", "Hackathon banners, logos, descriptions and project pages."],
           ["Teams", "Pending invitations and requests to join. Membership itself is on chain."],
-          ["Sealed work", "Scorecards and ballots, as time-lock ciphertext nobody can open before the judging deadline, us included."],
+          ["Judging", "The judges' scores and notes and the AI review. Visible to the judges, the organizer and our staff, and never published."],
           ["Notifications", "Notes about things that happened to you, visible only to you."],
           ["Organizer applications", "What you told us when applying, visible to you and our reviewers."],
         ]}
@@ -102,7 +102,7 @@ export function Verify() {
       <p>
         Every hackathon has a proof page at <strong>/hackathons/&lt;slug&gt;/proof</strong>. It shows,
         on one page, the locked rules and their digest, the money in the vault, who is responsible
-        for what, every entry, the roots of the sealed work and the result.
+        for what, every entry and the result.
       </p>
 
       <H2 id="checks">What to check</H2>
@@ -122,24 +122,21 @@ export function Verify() {
             text: "Each submission is pinned on chain with a hash of what was handed in.",
           },
           {
-            title: "The sealed work",
-            text: "After the reveal, every scorecard and ballot should sit under the Merkle root committed when judging closed.",
-          },
-          {
             title: "The result",
-            text: "Recompute the ranking from the revealed cards and ballots with the locked formula, then follow each payout transaction to the winners' wallets.",
+            text: "Read each track's winners from the contract, see which judges signed for them, and follow each payout transaction to the winners' wallets.",
           },
         ]}
       />
 
       <Callout title="Where the trust remains">
         <p>
-          In Easy judging mode a sealer service commits the scorecards. Its address is named in the
-          locked rules, and signed receipts with inclusion proofs make any omission visible.
+          The judges decide, so you trust the people the rules name. If they choose nobody, one
+          address named in the locked rules hands in the AI review&apos;s order, and it can do so only
+          after judging has closed.
         </p>
       </Callout>
 
-      <Cards slugs={["contracts", "sealed-judging"]} />
+      <Cards slugs={["contracts", "judging"]} />
     </>
   );
 }

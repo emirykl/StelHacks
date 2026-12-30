@@ -663,6 +663,39 @@ sent once per person, and a late round sends only the closest reminder.
 
 ---
 
+## 30. The judges choose the winners, and no score is ever published
+
+**Decision.** Replaces the sealed scorecards of decisions 27 and 28 and the score
+bound order of decision 29. A judge selects a project for every rewarded place of
+their track and signs the list. The other judges of that track accept or refuse
+it. More than half agreeing decides the track, one judge alone decides alone, and
+a refused list is replaced by another. What judges and the AI score is kept off
+the chain and shown to the bench and the organizer only. A track with no agreed
+winners at the judging deadline takes the AI review's order, and judges are
+warned of that by notification and email.
+
+**Why.** Asked for on 31 December 2026. An institution announces who won, not the
+marks behind it, and published marks invite every team to argue with a number. It
+also made a judge write marks they did not believe to reach the order they wanted.
+Dealing projects out to a large bench stops being a question too: nobody owes a
+card, so each judge scores what they want to.
+
+**What it costs.** The result can no longer be recomputed by a stranger. What can
+be checked is who the judges were before anybody entered, which of them signed,
+and that nobody else could choose. When the AI stands in, that order comes from
+our service: the contract limits when it may arrive, not what it says, and its
+scores are visible to the judges for comparison.
+
+**Around it.** With nothing left to seal, the time lock, the Merkle roots, the
+receipts and the reveal stage are gone. Phase 5 keeps its number so older
+contracts still read correctly. Judging ends as soon as every track is decided.
+An organizer may take an entry out until its track is decided, and a sponsor can
+no longer add to a track whose winners are known. Scoring needs a linked wallet
+rather than a signature, because a score decides nothing; selecting and answering
+are signed, because they do.
+
+---
+
 ## Still open
 
 - Team structure: maximum size, who sets the in team prize shares, whether one

@@ -409,9 +409,8 @@ function Judging({ rules, criteria }: { rules: Rules; criteria: CriterionWords }
           anybody entered, and fair only because they could read it first. */}
       {rules.aiStandsIn && (
         <p className="mt-5 border-t border-rule pt-4 text-[0.9375rem] leading-relaxed text-ink-soft">
-          If a judge has not scored a project when judging closes, the AI
-          review&rsquo;s scores, sealed on chain before the close, count in that
-          judge&rsquo;s place. Judges who scored keep their own.
+          The judges choose the winners. If they choose nobody before judging closes,
+          the results of the AI review apply.
         </p>
       )}
     </>
