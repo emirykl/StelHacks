@@ -8,14 +8,12 @@
 use soroban_sdk::testutils::Address as _;
 use soroban_sdk::{symbol_short, vec, Address, BytesN, Env, String, Symbol, Vec};
 
-use crate::ballot::VoteChoice;
 use crate::constitution::{
     Constitution, Criterion, DiscretionPolicy, ExtensionPolicy, JudgeAssignment, JudgingMode,
     PlatformFee, PrizeTier, ProjectVisibility, RefundRoute, RegistrationPolicy, Schedule,
     SettlementMode, SponsorshipPolicy, TeamPolicy, TieBreakRule, Track, VotePolicy,
     CONSTITUTION_VERSION, DEFAULT_MAX_CHOICES, DEFAULT_VOTE_POWER,
 };
-use crate::scorecard::{CriterionScore, Scorecard};
 use crate::submission::{SubmissionMetadata, SubmissionRequirements};
 
 pub const HOUR: u64 = 60 * 60;
@@ -28,6 +26,8 @@ pub const DAY: u64 = 24 * HOUR;
 /// fixture below is read by the TypeScript SDK as well, and a value that
 /// differs between the two runs would make the whole comparison meaningless.
 pub const CANONICAL_PRIZE_ASSET: &str = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+/// The captain the project submitted event names.
+pub const CANONICAL_CAPTAIN: &str = "GDWL4D6IKDN4OQIA5PISXXN7TCT3Q7S45SXAKHHEONCUCHDHV2CXUVJ4";
 pub const CANONICAL_SEALER: &str = "GAF6IFHHU3QF3LFFDYCJ3WDB3JFLUWF73LBLWF3UK3GK5GXHH7PHWQWY";
 pub const CANONICAL_JUDGES: [&str; 3] = [
     "GA3A3NY4VLTTUPJCJSTJ457KAOXKPZ3PQER4M2F5TQRFG5TTNEOBQZ3K",
@@ -36,8 +36,6 @@ pub const CANONICAL_JUDGES: [&str; 3] = [
 ];
 pub const CANONICAL_FEE_COLLECTOR: &str =
     "GAMX62ZD4FWIKMWGVPEDR6WNL2TYTPQMO2ZJEAZUAON7VCZ5G2GWDF7W";
-pub const CANONICAL_VOTER: &str = "GDWL4D6IKDN4OQIA5PISXXN7TCT3Q7S45SXAKHHEONCUCHDHV2CXUVJ4";
-
 /// A schedule with room between its deadlines, so a test that moves one by a
 /// day is not immediately refused for running into the next.
 pub fn sample_schedule() -> Schedule {
@@ -266,39 +264,6 @@ pub fn canonical_constitution(env: &Env) -> Constitution {
             max_total_seconds_per_deadline: 2 * DAY,
         },
     }
-}
-
-/// The scorecard both languages turn into a leaf.
-pub fn canonical_scorecard(env: &Env) -> Scorecard {
-    Scorecard {
-        judge: Address::from_str(env, CANONICAL_JUDGES[0]),
-        team: 1,
-        scores: vec![
-            env,
-            CriterionScore {
-                criterion: symbol_short!("technical"),
-                score: 82,
-            },
-            CriterionScore {
-                criterion: symbol_short!("novelty"),
-                score: 64,
-            },
-        ],
-    }
-}
-
-/// The ballot both languages turn into a leaf.
-///
-/// Two choices of different weights rather than one of ten, because a single
-/// choice would hash the same whether or not the encoding carried the count and
-/// the order, and those are exactly the two things a second implementation gets
-/// wrong.
-pub fn canonical_ballot(env: &Env) -> Vec<VoteChoice> {
-    vec![
-        env,
-        VoteChoice { team: 2, weight: 7 },
-        VoteChoice { team: 5, weight: 3 },
-    ]
 }
 
 /// A complete project submission, carrying every link the organizer can ask

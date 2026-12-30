@@ -226,28 +226,23 @@ mod test {
     }
 
     #[test]
-    fn screening_and_judging_hold_the_same_line() {
-        let screening = state_at(Phase::Screening);
-        assert_eq!(
-            screening.advance(schedule().screening_closes_at - 1),
-            Err(Error::DeadlineNotReached)
-        );
-        assert_eq!(
-            screening
-                .advance(schedule().screening_closes_at)
-                .unwrap()
-                .phase,
-            Phase::Judging
-        );
+    fn screening_holds_the_same_line() {
+        let state = state_at(Phase::Screening);
+        let deadline = schedule().screening_closes_at;
 
-        let judging = state_at(Phase::Judging);
+        assert_eq!(state.advance(deadline - 1), Err(Error::DeadlineNotReached));
+        assert_eq!(state.advance(deadline).unwrap().phase, Phase::Judging);
+    }
+
+    /// Judges who have agreed have nothing left to wait for.
+    #[test]
+    fn judging_ends_when_the_winners_are_chosen_and_not_on_its_date() {
+        let state = state_at(Phase::Judging);
+        let deadline = schedule().judging_closes_at;
+
         assert_eq!(
-            judging.advance(schedule().judging_closes_at - 1),
-            Err(Error::DeadlineNotReached)
-        );
-        assert_eq!(
-            judging.advance(schedule().judging_closes_at).unwrap().phase,
-            Phase::Reveal
+            state.advance(deadline - 1).unwrap().phase,
+            Phase::Finalization
         );
     }
 
@@ -265,7 +260,7 @@ mod test {
 
     #[test]
     fn advancing_carries_the_schedule_and_the_pause_along() {
-        let mut state = state_at(Phase::Reveal);
+        let mut state = state_at(Phase::Judging);
         state.settlement_paused = true;
 
         let advanced = state.advance(0).unwrap();

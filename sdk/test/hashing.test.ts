@@ -3,22 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { toHex } from "../src/hex.js";
-import {
-  ballotLeaf,
-  encode,
-  hashConstitution,
-  hashSubmissionMetadata,
-  scorecardLeaf,
-  aiScorecardLeaf,
-} from "../src/hashing.js";
-import { node } from "../src/merkle.js";
-import {
-  canonicalBallot,
-  canonicalConstitution,
-  canonicalMetadata,
-  canonicalScorecard,
-  VOTER,
-} from "./canonical.js";
+import { encode, hashConstitution, hashSubmissionMetadata } from "../src/hashing.js";
+import { canonicalConstitution, canonicalMetadata } from "./canonical.js";
 
 /**
  * The digests the Rust contract tests assert against, read from the same files.
@@ -109,37 +95,5 @@ describe("the submission digest", () => {
     expect(toHex(hashSubmissionMetadata(canonicalMetadata()))).not.toBe(
       toHex(hashConstitution(canonicalConstitution())),
     );
-  });
-});
-
-describe("sealed leaves", () => {
-  /**
-   * What a judge checks their own inclusion proof against. If this moved, every
-   * judge holding a receipt from before the change would find their proof no
-   * longer verified, with nothing to tell them why.
-   */
-  it("puts a scorecard where the contract puts it", () => {
-    expect(toHex(scorecardLeaf(canonicalScorecard()))).toBe(fixture("scorecard-leaf.sha256"));
-  });
-
-  /* The collection service builds the AI root here and the contract opens it
-     there. If they disagreed, every empty seat would stay empty. */
-  it("puts the canonical scorecard at the AI leaf the contract expects", () => {
-    expect(toHex(aiScorecardLeaf(canonicalScorecard()))).toBe(fixture("ai-scorecard-leaf.sha256"));
-  });
-
-  it("puts a ballot where the contract puts it", () => {
-    expect(toHex(ballotLeaf(VOTER, canonicalBallot()))).toBe(fixture("ballot-leaf.sha256"));
-  });
-
-  /**
-   * The two leaves, combined, reach the committed root. This ties the domain
-   * tags, the encodings and the pair ordering together in one value, which is
-   * the thing an inclusion proof actually depends on.
-   */
-  it("combines into the root the contract computed", () => {
-    const combined = node(scorecardLeaf(canonicalScorecard()), ballotLeaf(VOTER, canonicalBallot()));
-
-    expect(toHex(combined)).toBe(fixture("merkle-root.sha256"));
   });
 });

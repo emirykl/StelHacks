@@ -91,7 +91,6 @@ fn an_approval_lets_someone_in() {
         fixture.client.registration(&who).status,
         ApplicationStatus::Approved
     );
-    assert!(fixture.client.may_vote(&who));
 }
 
 /// An open event is the one an organizer cannot express by working faster.
@@ -110,7 +109,6 @@ fn an_open_hackathon_admits_everybody_the_moment_they_apply() {
         fixture.client.registration(&who).status,
         ApplicationStatus::Approved
     );
-    assert!(fixture.client.may_vote(&who));
 }
 
 /// The admission has to be a decision and not just a status, because
@@ -183,7 +181,6 @@ fn a_refusal_is_recorded_with_the_reason_that_was_given() {
     let registration = fixture.client.registration(&who);
     assert_eq!(registration.status, ApplicationStatus::Rejected);
     assert_eq!(registration.reason, reason(&fixture));
-    assert!(!fixture.client.may_vote(&who));
 }
 
 #[test]
@@ -416,7 +413,6 @@ fn someone_approved_after_the_deadline_takes_part_but_does_not_vote() {
         fixture.client.registration(&who).status,
         ApplicationStatus::Approved
     );
-    assert!(!fixture.client.may_vote(&who));
 }
 
 #[test]

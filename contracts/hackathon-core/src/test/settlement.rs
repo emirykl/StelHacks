@@ -1,20 +1,16 @@
 //! The chain the product's submission threshold asks for, end to end:
-//! rules locked, judging sealed, ranking derived, money paid.
+//! rules locked, winners agreed, money paid.
 //!
 //! Everything here runs against both contracts with a real token, so a passing
 //! test means a hackathon actually settled rather than that the pieces compile
 //! next to each other.
 
 use soroban_sdk::testutils::{Address as _, Ledger};
-use soroban_sdk::{symbol_short, vec, Address, BytesN, String, Symbol, Vec};
+use soroban_sdk::{symbol_short, Address, BytesN, String, Symbol, Vec};
 
-use crate::constitution::JudgingMode;
 use crate::errors::Error;
-use crate::hashing::scorecard_leaf;
 use crate::phase::Phase;
-use crate::results::DecidedBy;
-use crate::scorecard::{CriterionScore, Scorecard};
-use crate::test::{build_tree, Fixture};
+use crate::test::Fixture;
 
 use prize_vault::PrizeVaultClient;
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
@@ -29,29 +25,28 @@ struct Settled {
 }
 
 impl Settled {
-    /// Two teams enter the payments track, the judges prefer the first, the
-    /// scorecards are sealed and opened, and the ranking is closed.
+    /// Two teams enter the payments track, the judges agree on the first ahead
+    /// of the second, and the result is closed.
     fn through_finalization() -> Settled {
-        let settled = Settled::through_reveal();
-        settled.fixture.client.finalize_results();
+        let settled = Settled::through_judging();
+        settled.close();
 
         settled
     }
 
-    /// The same hackathon carried as far as the reveal, with every scorecard
-    /// opened and the ranking still to be closed. This is the last moment a
+    /// The same hackathon with judging open and nothing chosen yet, while a
     /// disqualification can still change who wins.
-    fn through_reveal() -> Settled {
-        Settled::through_reveal_with(1)
+    fn through_judging() -> Settled {
+        Settled::through_judging_with(1)
     }
 
     /// The same, with every team holding `size` people.
-    fn through_reveal_with(size: u32) -> Settled {
-        Settled::through_reveal_from(Fixture::funded_and_open(), size)
+    fn through_judging_with(size: u32) -> Settled {
+        Settled::through_judging_from(Fixture::funded_and_open(), size)
     }
 
     /// The same, standing on a hackathon some test has already set up.
-    fn through_reveal_from(fixture: Fixture, size: u32) -> Settled {
+    fn through_judging_from(fixture: Fixture, size: u32) -> Settled {
         let env = fixture.env.clone();
         let schedule = fixture.client.state().schedule;
 
@@ -62,63 +57,7 @@ impl Settled {
         teams.push_back(Self::enter(&fixture, 1, size));
         teams.push_back(Self::enter(&fixture, 2, size));
 
-        env.ledger()
-            .set_timestamp(schedule.submission_closes_at + 1);
-        fixture.client.advance_phase();
-        env.ledger().set_timestamp(schedule.screening_closes_at + 1);
-        fixture.client.advance_phase();
-
-        // The first team scores better with every judge.
-        let mut cards = Vec::new(&env);
-        for index in 0..2u32 {
-            let judge = fixture
-                .client
-                .constitution()
-                .judges
-                .get(index)
-                .unwrap()
-                .judge;
-            cards.push_back(Self::scorecard(
-                &fixture,
-                &judge,
-                teams.get(0).unwrap(),
-                90,
-                90,
-            ));
-            cards.push_back(Self::scorecard(
-                &fixture,
-                &judge,
-                teams.get(1).unwrap(),
-                40,
-                40,
-            ));
-        }
-        let third = fixture.client.constitution().judges.get(2).unwrap().judge;
-        cards.push_back(Self::scorecard(
-            &fixture,
-            &third,
-            teams.get(0).unwrap(),
-            80,
-            80,
-        ));
-        cards.push_back(Self::scorecard(
-            &fixture,
-            &third,
-            teams.get(1).unwrap(),
-            50,
-            50,
-        ));
-
-        let proofs = Self::seal(&fixture, &cards);
-
-        env.ledger().set_timestamp(schedule.judging_closes_at + 1);
-        fixture.client.advance_phase();
-
-        for index in 0..cards.len() {
-            fixture
-                .client
-                .reveal_score(&cards.get(index).unwrap(), &proofs.get(index).unwrap());
-        }
+        fixture.close_submissions();
 
         let vault_address = fixture.client.vault();
         let vault = PrizeVaultClient::new(&env, &vault_address);
@@ -140,19 +79,18 @@ impl Settled {
     /// The same hackathon with a sponsor standing behind first place in the
     /// payments track, carried to an open settlement.
     ///
-    /// The contribution lands during the reveal, which is the last moment the
-    /// window allows and the one worth testing: a sponsor who arrived while the
-    /// scorecards were already public still cannot have known who would win,
-    /// because the ranking is not computed until `finalize_results`.
+    /// The contribution lands during judging, which is the last stretch the
+    /// window allows and the one worth testing: nothing has been chosen, so the
+    /// sponsor still cannot know who would win.
     fn open_sponsored(amount: i128) -> Settled {
-        Settled::sponsored_and_opened(Settled::through_reveal(), amount)
+        Settled::sponsored_and_opened(Settled::through_judging(), amount)
     }
 
     /// A free hackathon, sponsored by `amount` and taken to settlement.
     fn free_sponsored(amount: i128) -> Settled {
         let free = Fixture::funded_and_open_with(|rules| rules.platform_fee.bps = 0);
 
-        Settled::sponsored_and_opened(Settled::through_reveal_from(free, 1), amount)
+        Settled::sponsored_and_opened(Settled::through_judging_from(free, 1), amount)
     }
 
     fn sponsored_and_opened(settled: Settled, amount: i128) -> Settled {
@@ -173,7 +111,7 @@ impl Settled {
             &BytesN::from_array(&env, &[5u8; 32]),
         );
 
-        settled.fixture.client.finalize_results();
+        settled.close();
 
         let hold = 24 * 60 * 60;
         let now = settled.fixture.client.state().finalized_at + hold;
@@ -185,8 +123,8 @@ impl Settled {
 
     /// The same, with every team holding `size` people.
     fn open_with(size: u32) -> Settled {
-        let settled = Settled::through_reveal_with(size);
-        settled.fixture.client.finalize_results();
+        let settled = Settled::through_judging_with(size);
+        settled.close();
         let hold = 24 * 60 * 60;
         let now = settled.fixture.client.state().finalized_at + hold;
 
@@ -226,44 +164,18 @@ impl Settled {
         team
     }
 
-    fn scorecard(fixture: &Fixture, judge: &Address, team: u32, a: u32, b: u32) -> Scorecard {
-        Scorecard {
-            judge: judge.clone(),
-            team,
-            scores: vec![
-                &fixture.env,
-                CriterionScore {
-                    criterion: symbol_short!("technical"),
-                    score: a,
-                },
-                CriterionScore {
-                    criterion: symbol_short!("novelty"),
-                    score: b,
-                },
-            ],
-        }
-    }
-
-    /// Builds a tree over however many scorecards there are and seals it.
-    fn seal(fixture: &Fixture, cards: &Vec<Scorecard>) -> Vec<Vec<BytesN<32>>> {
-        let env = &fixture.env;
-
-        let mut leaves = Vec::new(env);
-        for index in 0..cards.len() {
-            leaves.push_back(scorecard_leaf(env, &cards.get(index).unwrap()));
+    /// The judges choosing every project still standing, in the order they were
+    /// entered, and the result closing on it.
+    fn close(&self) {
+        let mut winners = Vec::new(&self.fixture.env);
+        for team in self.teams.iter() {
+            if self.fixture.client.submission(&team).is_valid() {
+                winners.push_back(team);
+            }
         }
 
-        let (root, proofs) = build_tree(env, &leaves);
-
-        let schedule = fixture.client.state().schedule;
-        env.ledger().set_timestamp(schedule.judging_closes_at);
-
-        match fixture.client.constitution().judging_mode {
-            JudgingMode::Easy(_) => fixture.client.publish_score_root(&root),
-            JudgingMode::Strict => panic!("the sample hackathon runs the easy mode"),
-        }
-
-        proofs
+        self.fixture.choose(&payments(), &winners);
+        self.fixture.client.finalize_results();
     }
 
     fn captain(&self, team: u32) -> Address {
@@ -296,7 +208,7 @@ fn payments() -> Symbol {
 }
 
 #[test]
-fn the_ranking_puts_the_better_scored_project_first() {
+fn the_result_is_the_order_the_judges_agreed_on() {
     let settled = Settled::through_finalization();
     let ranking = settled.fixture.client.ranking(&payments());
 
@@ -309,12 +221,7 @@ fn the_ranking_puts_the_better_scored_project_first() {
     assert_eq!(winner.team, settled.teams.get(0).unwrap());
     assert_eq!(winner.rank, 1);
     assert_eq!(runner_up.rank, 2);
-    assert!(winner.final_score > runner_up.final_score);
-    assert_eq!(
-        runner_up.decided_by,
-        DecidedBy::Score,
-        "they were separated on the score itself, not on a tie break"
-    );
+    assert_eq!(runner_up.team, settled.teams.get(1).unwrap());
 }
 
 /// The window buys time to stop a payout after a bug is found; until it runs
@@ -670,17 +577,23 @@ mod disqualification {
         assert!(settled.fixture.client.resolve_disqualification(&team));
     }
 
-    /// The winner is removed after every scorecard is already open, which is
-    /// the case that matters: the scores stay exactly where they were and the
-    /// ranking is rebuilt without the entry rather than around it.
+    /// The winner is removed after the judges had already agreed on it, which
+    /// is the case that matters: the agreement goes with the entry, and nothing
+    /// is paid until the judges choose again without it.
     #[test]
     fn a_disqualified_project_never_reaches_the_ranking() {
-        let settled = Settled::through_reveal();
+        let settled = Settled::through_judging();
         let removed = settled.teams.get(0).unwrap();
         let survivor = settled.teams.get(1).unwrap();
 
+        settled.fixture.choose(&payments(), &settled.teams);
         open_and_uphold(&settled, removed);
-        settled.fixture.client.finalize_results();
+
+        assert_eq!(
+            settled.fixture.client.try_finalize_results().err(),
+            Some(Ok(Error::WinnersNotChosen))
+        );
+        settled.close();
 
         let ranking = settled.fixture.client.ranking(&payments());
 
@@ -698,10 +611,11 @@ mod disqualification {
     /// undone once the result is final.
     #[test]
     fn the_result_cannot_close_while_a_case_is_still_open() {
-        let settled = Settled::through_reveal();
+        let settled = Settled::through_judging();
         let team = settled.teams.get(0).unwrap();
         let reason = BytesN::from_array(&settled.fixture.env, &[9u8; 32]);
 
+        settled.fixture.choose(&payments(), &settled.teams);
         settled.fixture.client.open_disqualification(&team, &reason);
 
         assert_eq!(
@@ -733,7 +647,7 @@ mod disqualification {
     /// being a penalty in itself.
     #[test]
     fn a_case_that_failed_costs_the_team_nothing() {
-        let settled = Settled::through_reveal();
+        let settled = Settled::through_judging();
         let accused = settled.teams.get(0).unwrap();
         let reason = BytesN::from_array(&settled.fixture.env, &[9u8; 32]);
 
@@ -757,7 +671,7 @@ mod disqualification {
 
         assert!(!settled.fixture.client.resolve_disqualification(&accused));
 
-        settled.fixture.client.finalize_results();
+        settled.close();
 
         let ranking = settled.fixture.client.ranking(&payments());
 
@@ -924,7 +838,7 @@ mod no_award {
     /// again and the hackathon still completed as if the vault were settled.
     #[test]
     fn a_withheld_track_returns_what_sponsors_added_to_them() {
-        let settled = Settled::through_reveal();
+        let settled = Settled::through_judging();
         let env = settled.fixture.env.clone();
         let organizer = settled.fixture.organizer.clone();
 
@@ -941,7 +855,7 @@ mod no_award {
             &BytesN::from_array(&env, &[5u8; 32]),
         );
 
-        settled.fixture.client.finalize_results();
+        settled.close();
         settled
             .fixture
             .client

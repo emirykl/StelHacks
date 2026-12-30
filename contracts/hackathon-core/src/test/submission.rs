@@ -217,8 +217,7 @@ fn an_entry_cannot_be_ruled_out_twice() {
     );
 }
 
-/// Screening happens before any scorecard exists, so a judge's opinion can
-/// never be the thing that shapes it.
+/// A team still revising its entry has not finished saying what it is.
 #[test]
 fn screening_cannot_run_while_projects_are_still_arriving() {
     let entered = Entered::new();

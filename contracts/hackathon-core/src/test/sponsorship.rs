@@ -247,40 +247,35 @@ fn nothing_can_be_sponsored_before_the_doors_open() {
 
 /// The far end of it, and the one that matters.
 ///
-/// Money arriving after the ranking is closed is money aimed at a person rather
-/// than at a position, and a sponsor who could wait until the winner was known
-/// would be paying a name.
+/// Money arriving after a track has its winners is money aimed at a person
+/// rather than at a position, and a sponsor who could wait until the winner was
+/// known would be paying a name.
 #[test]
-fn nothing_can_be_sponsored_once_the_ranking_is_closed() {
+fn nothing_can_be_sponsored_once_a_track_has_its_winners() {
     let fixture = open();
-    let schedule = fixture.client.state().schedule;
     let sponsor = sponsor_holding(&fixture, 1_050);
 
-    // Carried to the reveal, where a contribution is still welcome.
-    fixture
-        .env
-        .ledger()
-        .set_timestamp(schedule.submission_closes_at + 1);
-    fixture.client.advance_phase();
-    fixture
-        .env
-        .ledger()
-        .set_timestamp(schedule.screening_closes_at + 1);
-    fixture.client.advance_phase();
-    fixture
-        .env
-        .ledger()
-        .set_timestamp(schedule.judging_closes_at + 1);
-    fixture.client.advance_phase();
+    during_the_event(&fixture);
+    let team = fixture.enter(&payments());
+    fixture.close_submissions();
 
-    assert_eq!(fixture.client.phase(), Phase::Reveal);
+    // Judging, where a contribution is still welcome.
     fixture
         .client
         .sponsor_tier(&sponsor, &payments(), &1, &1_000, &note(&fixture));
 
-    fixture.client.finalize_results();
+    fixture.choose(&payments(), &soroban_sdk::vec![&fixture.env, team]);
 
     let late = sponsor_holding(&fixture, 1_050);
+    assert_eq!(
+        fixture
+            .client
+            .try_sponsor_tier(&late, &payments(), &1, &1_000, &note(&fixture))
+            .err(),
+        Some(Ok(Error::SponsorshipRefused))
+    );
+
+    fixture.client.finalize_results();
     assert_eq!(
         fixture
             .client
@@ -934,10 +929,7 @@ mod tracks {
     use soroban_sdk::{vec, Vec};
 
     use crate::constitution::PrizeTier;
-    use crate::hashing::scorecard_leaf;
-    use crate::scorecard::{CriterionScore, Scorecard};
     use crate::sponsorship::TrackStatus;
-    use crate::test::build_tree;
 
     use soroban_sdk::String;
 
@@ -1307,7 +1299,6 @@ mod tracks {
     fn a_sponsored_track_is_judged_by_the_borrowed_bench_and_pays_its_winner() {
         let fixture = open();
         let env = fixture.env.clone();
-        let schedule = fixture.client.state().schedule;
         during_the_event(&fixture);
 
         let sponsor = accepted(&fixture);
@@ -1326,59 +1317,18 @@ mod tracks {
             &String::from_str(&env, "ipfs://cid"),
         );
 
-        env.ledger()
-            .set_timestamp(schedule.submission_closes_at + 1);
-        fixture.client.advance_phase();
-        env.ledger().set_timestamp(schedule.screening_closes_at + 1);
-        fixture.client.advance_phase();
+        fixture.close_submissions();
 
         /* The judges the constitution assigned to the borrowed track, and
         nobody else. The sponsor never named one and could not have. */
-        let mut cards = Vec::new(&env);
-        for index in 0..3u32 {
-            let judge = fixture
-                .client
-                .constitution()
-                .judges
-                .get(index)
-                .unwrap()
-                .judge;
-
-            cards.push_back(Scorecard {
-                judge,
-                team,
-                scores: vec![
-                    &env,
-                    CriterionScore {
-                        criterion: symbol_short!("technical"),
-                        score: 90,
-                    },
-                    CriterionScore {
-                        criterion: symbol_short!("novelty"),
-                        score: 80,
-                    },
-                ],
-            });
-        }
-
-        let mut leaves = Vec::new(&env);
-        for index in 0..cards.len() {
-            leaves.push_back(scorecard_leaf(&env, &cards.get(index).unwrap()));
-        }
-        let (root, proofs) = build_tree(&env, &leaves);
-
-        env.ledger().set_timestamp(schedule.judging_closes_at);
-        fixture.client.publish_score_root(&root);
-
-        env.ledger().set_timestamp(schedule.judging_closes_at + 1);
-        fixture.client.advance_phase();
-
-        for index in 0..cards.len() {
+        assert_eq!(
             fixture
                 .client
-                .reveal_score(&cards.get(index).unwrap(), &proofs.get(index).unwrap());
-        }
-
+                .try_propose_winners(&sponsor, &extra(), &vec![&env, team])
+                .err(),
+            Some(Ok(Error::NotJudge))
+        );
+        fixture.choose(&extra(), &vec![&env, team]);
         fixture.client.finalize_results();
 
         // The sponsored track was ranked alongside the frozen ones.
@@ -1407,20 +1357,12 @@ mod tracks {
     fn an_empty_sponsored_track_returns_its_bounty_to_the_sponsor() {
         let fixture = open();
         let env = fixture.env.clone();
-        let schedule = fixture.client.state().schedule;
         during_the_event(&fixture);
 
         let sponsor = accepted(&fixture);
         let organizer = fixture.organizer.clone();
 
-        env.ledger()
-            .set_timestamp(schedule.submission_closes_at + 1);
-        fixture.client.advance_phase();
-        env.ledger().set_timestamp(schedule.screening_closes_at + 1);
-        fixture.client.advance_phase();
-        env.ledger().set_timestamp(schedule.judging_closes_at + 1);
-        fixture.client.advance_phase();
-
+        fixture.close_submissions();
         fixture.client.finalize_results();
 
         let hold = 24 * 60 * 60;

@@ -2,20 +2,17 @@ use soroban_sdk::{
     contract, contractimpl, contracttype, vec, Address, BytesN, Env, Map, String, Symbol, Vec,
 };
 
-use crate::ballot::{validate_ballot, VoteChoice};
 use crate::constitution::{
-    total_prize_amount, validate_prize_tiers, Constitution, Deadline, PrizeTier, TeamPolicy,
-    TieBreakRule, Track, FEE_THRESHOLD, FEE_TOTAL_BPS, PLATFORM_FEE_BPS, PLATFORM_FEE_COLLECTOR,
+    total_prize_amount, validate_prize_tiers, Constitution, Deadline, PrizeTier, TeamPolicy, Track,
+    FEE_THRESHOLD, FEE_TOTAL_BPS, PLATFORM_FEE_BPS, PLATFORM_FEE_COLLECTOR,
 };
 use crate::errors::Error;
 use crate::events;
-use crate::hashing::{self, hash_constitution};
-use crate::merkle;
+use crate::hashing::hash_constitution;
 use crate::organizers::OrganizingTeam;
 use crate::phase::Phase;
-use crate::results::{self, Candidate, NoAwardCase, Placement};
+use crate::results::{NoAwardCase, Placement, WinnerPick};
 use crate::roster::{Registration, Team};
-use crate::scorecard::{CriterionScore, CriterionTally, ScoreTally, Scorecard};
 use crate::sponsorship::{Split, SponsorTrack, Sponsorship, TrackStatus, MAX_SPONSORSHIPS};
 use crate::state::{CancellationCase, ExtensionUsage, HackathonState};
 use crate::storage;
@@ -258,7 +255,7 @@ impl HackathonCore {
     // # What a sponsor is buying, and what they are not
     //
     // A bigger prize for whoever wins that position. Not a say in who that is:
-    // the ranking is computed from scorecards and ballots that this call
+    // the winners are chosen by judges this call
     // cannot reach, and a sponsor learns who they paid at the same moment
     // everybody else does. The window closes at finalization for exactly that
     // reason — money arriving after the ranking is known would be money aimed
@@ -281,7 +278,7 @@ impl HackathonCore {
     ) -> Result<i128, Error> {
         sponsor.require_auth();
 
-        let constitution = Self::open_to_sponsors(&env, amount)?;
+        let constitution = Self::open_to_sponsors(&env, &track, amount)?;
 
         /* The frozen table or a sponsored track's own, because a position a
         sponsor opened can be topped up by the next sponsor along. */
@@ -351,7 +348,7 @@ impl HackathonCore {
     ) -> Result<i128, Error> {
         sponsor.require_auth();
 
-        let constitution = Self::open_to_sponsors(&env, amount)?;
+        let constitution = Self::open_to_sponsors(&env, &track, amount)?;
         let tiers = Self::tiers_of(&env, &track)?;
         let (shares, before) = Self::shares_of(&env, &track, &tiers, amount, split)?;
 
@@ -409,7 +406,7 @@ impl HackathonCore {
             total = total.checked_add(amount).ok_or(Error::SponsorshipRefused)?;
         }
 
-        let constitution = Self::open_to_sponsors(&env, total)?;
+        let constitution = Self::open_to_sponsors(&env, &track, total)?;
         let mut before = 0i128;
 
         for (rank, _) in amounts.iter() {
@@ -492,7 +489,7 @@ impl HackathonCore {
     // Both sponsorship paths ask the same three questions, and two copies of
     // three questions is how a rule ends up enforced on one path and quietly
     // not on the other.
-    fn open_to_sponsors(env: &Env, amount: i128) -> Result<Constitution, Error> {
+    fn open_to_sponsors(env: &Env, track: &Symbol, amount: i128) -> Result<Constitution, Error> {
         let constitution = storage::load_constitution(env)?;
 
         if !constitution.sponsorship.top_ups_allowed || amount < constitution.sponsorship.min_bounty
@@ -515,16 +512,18 @@ impl HackathonCore {
           obligation by the same amount in the same invocation, so the vault
           covers what it owes at every instant.
 
-          The far end is finalization, for the reason above: a contribution
-          aimed at a position whose winner is already known is aimed at a
-          person.
+          The far end is the track's own winners, for the reason above: a
+          contribution aimed at a position whose winner is already known is
+          aimed at a person. A track can be decided while another is still
+          being judged, so the phase alone does not say it.
         */
         let phase = storage::load_state(env)?.phase;
-        if !matches!(
-            phase,
-            Phase::Open | Phase::Screening | Phase::Judging | Phase::Reveal
-        ) {
+        if !matches!(phase, Phase::Open | Phase::Screening | Phase::Judging) {
             return Err(Error::WrongPhase);
+        }
+
+        if storage::load_pick(env, track).is_some_and(|pick| pick.is_decided()) {
+            return Err(Error::SponsorshipRefused);
         }
 
         Ok(constitution)
@@ -694,7 +693,7 @@ impl HackathonCore {
         }
 
         /* A name already in use would make two different competitions answer to
-        one identifier, and every ranking, scorecard and payment in this
+        one identifier, and every list of winners and payment in this
         contract is keyed by that identifier. */
         if constitution.track(&id).is_some() || storage::has_sponsor_track(&env, &id) {
             return Err(Error::SponsorshipRefused);
@@ -892,7 +891,7 @@ impl HackathonCore {
     /// The rubric a track is scored against.
     //
     // A sponsor track borrows one rather than bringing one, so this is where
-    // the borrowing happens. Every scorecard check goes through here instead
+    // the borrowing happens. Every judge check goes through here instead
     // of reaching into `constitution.tracks`, because a sponsored track is not
     // in that list and cannot be put there.
     fn rubric_of(env: &Env, constitution: &Constitution, id: &Symbol) -> Result<Track, Error> {
@@ -915,59 +914,6 @@ impl HackathonCore {
     // track whose judges were assigned by name would need names the frozen
     // judge list does not contain, which is another way of saying the sponsor
     // would be appointing them.
-    /// Counts the AI review's scores for every judge who owed a project a
-    /// scorecard and never gave one.
-    //
-    // Judge by judge, not project by project. A bench of three where two
-    // scored keeps both of their verdicts and only the empty seat is filled,
-    // so a judge who did the work is never outvoted by the model standing in
-    // for one who did not. A judge who recused owed nothing and is left
-    // empty, because filling their seat would undo the recusal. A project the
-    // AI never scored gains nothing, which leaves it where the rules without
-    // this clause would have left it.
-    //
-    // Run once, at finalization, because that is the first moment the
-    // missing seats are known: before it a judge's card can still be opened.
-    fn seat_the_ai(env: &Env, constitution: &Constitution) {
-        for team_id in 1..=storage::team_count(env) {
-            let submission = match storage::load_submission(env, team_id) {
-                Ok(submission) if submission.is_valid() => submission,
-                _ => continue,
-            };
-
-            let card = match storage::load_ai_card(env, team_id) {
-                Some(card) => card,
-                None => continue,
-            };
-
-            let weighted = match Self::rubric_of(env, constitution, &submission.track)
-                .and_then(|track| card.weighted_total(&track))
-            {
-                Ok(weighted) => weighted,
-                Err(_) => continue,
-            };
-
-            for seat in constitution.judges.iter() {
-                let judge = seat.judge;
-
-                if !Self::may_judge(env, constitution, &judge, &submission.track)
-                    || storage::has_recused(env, &judge, team_id)
-                    || storage::has_score(env, team_id, &judge)
-                {
-                    continue;
-                }
-
-                storage::save_score(env, team_id, &judge, weighted);
-
-                for entry in card.scores.iter() {
-                    storage::bump_criterion_tally(env, team_id, &entry.criterion, entry.score);
-                }
-
-                events::ai_stood_in(env, &judge, team_id, weighted);
-            }
-        }
-    }
-
     fn may_judge(env: &Env, constitution: &Constitution, judge: &Address, id: &Symbol) -> bool {
         constitution.judges_track(judge, &Self::bench_for(env, constitution, id))
     }
@@ -1470,12 +1416,9 @@ impl HackathonCore {
 
         let revised = storage::has_submission(&env, team_id);
         let submission = if revised {
-            storage::load_submission(&env, team_id)?.revise(
-                track.clone(),
-                metadata_hash.clone(),
-                uri,
-                now,
-            )
+            let held = storage::load_submission(&env, team_id)?;
+            storage::count_entry_out(&env, &held.track);
+            held.revise(track.clone(), metadata_hash.clone(), uri, now)
         } else {
             Submission::new(
                 &env,
@@ -1487,6 +1430,7 @@ impl HackathonCore {
             )
         };
 
+        storage::count_entry_in(&env, &track);
         storage::save_submission(&env, &submission);
         events::project_submitted(&env, team_id, &track, &metadata_hash, revised);
 
@@ -1495,11 +1439,14 @@ impl HackathonCore {
 
     /// Rules an entry out of the running, on the record.
     //
-    // This is the screening round: spam, an empty repository, the wrong track,
-    // code written before the event. It runs before any scorecard exists, so a
-    // judge's opinion can never be the thing that shapes it, and it belongs to
-    // the organizer rather than to a collaborator because it is a judgement
-    // about the work rather than about who gets in the door.
+    // Spam, an empty repository, the wrong track, code written before the
+    // event. It belongs to the organizer rather than to a collaborator because
+    // it is a judgement about the work rather than about who gets in the door.
+    //
+    // It closes when the track has its winners. An organizer who could still
+    // remove an entry then would hold a veto over the judges, one winner at a
+    // time. Until then a list being answered is put aside with the entry, since
+    // it may name it.
     //
     // The project is not deleted. It keeps its page carrying the reason, which
     // is the difference between a screening round and a disappearance.
@@ -1512,8 +1459,11 @@ impl HackathonCore {
         let organizers = storage::load_organizing_team(&env)?;
         organizers.organizer.require_auth();
 
-        if storage::load_state(&env)?.phase != Phase::Screening {
-            return Err(Error::WrongPhase);
+        Self::require_removal_phase(&env)?;
+
+        let submission = storage::load_submission(&env, team_id)?;
+        if storage::load_pick(&env, &submission.track).is_some_and(|pick| pick.is_decided()) {
+            return Err(Error::PickAlreadyMade);
         }
 
         if let Ok(case) = storage::load_disqualification(&env, team_id) {
@@ -1522,9 +1472,11 @@ impl HackathonCore {
             }
         }
 
-        let ruled_out = storage::load_submission(&env, team_id)?.invalidate(reason.clone())?;
+        let ruled_out = submission.invalidate(reason.clone())?;
 
         storage::save_submission(&env, &ruled_out);
+        storage::count_entry_out(&env, &ruled_out.track);
+        storage::drop_pick(&env, &ruled_out.track);
         events::submission_invalidated(&env, team_id, &reason);
 
         Ok(())
@@ -1540,9 +1492,8 @@ impl HackathonCore {
     // because the lighter route is the one that gives the team no window to
     // answer and asks no judge to agree.
     //
-    // It closes at the reveal. Past that point the ranking is being computed,
-    // and a removal landing after the result is announced would put every
-    // payment back in doubt.
+    // It closes with the result. A removal landing after the winners are final
+    // would put every payment back in doubt.
     //
     // Opening a case removes nothing by itself. The entry stays in the running
     // the entire time the case is open, and only `resolve_disqualification`
@@ -1551,7 +1502,7 @@ impl HackathonCore {
         let organizers = storage::load_organizing_team(&env)?;
         organizers.organizer.require_auth();
 
-        Self::require_disqualification_phase(&env)?;
+        Self::require_removal_phase(&env)?;
 
         if !storage::load_submission(&env, team_id)?.is_valid() {
             return Err(Error::SubmissionNotEligible);
@@ -1663,7 +1614,7 @@ impl HackathonCore {
     // read, and leaving the call to the organizer would let them park a case
     // they had lost.
     pub fn resolve_disqualification(env: Env, team_id: u32) -> Result<bool, Error> {
-        Self::require_disqualification_phase(&env)?;
+        Self::require_removal_phase(&env)?;
 
         let mut case = storage::load_disqualification(&env, team_id)?;
         if case.resolved {
@@ -1686,6 +1637,11 @@ impl HackathonCore {
         if upheld {
             let removed = storage::load_submission(&env, team_id)?.disqualify(case.reason)?;
             storage::save_submission(&env, &removed);
+            storage::count_entry_out(&env, &removed.track);
+
+            /* Winners chosen while this entry stood may name it, or fill a
+            place it left. The bench decides again with it gone. */
+            storage::drop_pick(&env, &removed.track);
         }
 
         events::disqualification_resolved(&env, team_id, upheld, case.approvals);
@@ -1833,7 +1789,7 @@ impl HackathonCore {
         let state = storage::load_state(env)?;
 
         match state.phase {
-            Phase::Open | Phase::Screening | Phase::Judging | Phase::Reveal => Ok(state),
+            Phase::Open | Phase::Screening | Phase::Judging => Ok(state),
             _ => Err(Error::WrongPhase),
         }
     }
@@ -1904,386 +1860,217 @@ impl HackathonCore {
     /// The stretch of the event where a removal can still be opened or settled.
     //
     // It starts when the entries are pinned, because there is nothing to
-    // remove before that, and ends when the ranking closes, because a removal
+    // remove before that, and ends when the result closes, because a removal
     // after the result is announced would reopen every payment behind it.
-    fn require_disqualification_phase(env: &Env) -> Result<(), Error> {
+    fn require_removal_phase(env: &Env) -> Result<(), Error> {
         match storage::load_state(env)?.phase {
-            Phase::Screening | Phase::Judging | Phase::Reveal => Ok(()),
+            Phase::Screening | Phase::Judging => Ok(()),
             _ => Err(Error::WrongPhase),
         }
     }
 
-    /// Steps a judge away from one project.
+    /// Puts one judge's winners for a track in front of the rest of the bench.
     //
-    // The protocol cannot detect that a judge used to work with a team, so the
-    // declaration is theirs to make. What it can do is make the declaration
-    // permanent and public, and stop that judge counting toward the project's
-    // quorum, so a conflict handled honestly looks different from a judge who
-    // simply never got round to scoring.
+    // First to last, in whatever order the judge chose. Nothing here compares
+    // the order with a score, because no score reaches this contract: what the
+    // judges and the AI review wrote is theirs to read while they decide, and
+    // what the chain records is the decision and who stood behind it.
     //
-    // It has to happen before the judging window closes, for the same reason
-    // scores are sealed: a judge who could step away after seeing where a
-    // project stood would be choosing which results to touch.
-    pub fn recuse(env: Env, judge: Address, team_id: u32) -> Result<(), Error> {
-        judge.require_auth();
-
-        let state = storage::load_state(&env)?;
-        if state.phase != Phase::Judging {
-            return Err(Error::WrongPhase);
-        }
-        if env.ledger().timestamp() > state.schedule.judging_closes_at {
-            return Err(Error::DeadlinePassed);
-        }
-
-        let submission = storage::load_submission(&env, team_id)?;
-        let constitution = storage::load_constitution(&env)?;
-
-        if !Self::may_judge(&env, &constitution, &judge, &submission.track) {
-            return Err(Error::NotJudge);
-        }
-
-        if storage::has_recused(&env, &judge, team_id) {
-            return Err(Error::JudgeRecused);
-        }
-
-        storage::save_recusal(&env, &judge, team_id);
-        events::judge_recused(&env, &judge, team_id);
-
-        Ok(())
-    }
-
-    /// Seals every scorecard behind one digest.
+    // The list has to fill every place it can: as many projects as the track
+    // pays, or all of them when fewer entered. A shorter one would send a
+    // place's money back to its funder while a project that could have won it
+    // was standing there, and that is what `open_no_award` is for.
     //
-    // This is the moment the judging window closes in the easy mode. Until it
-    // happens the scorecards live off chain with the collection service; after
-    // it, that service can no longer change any of them, because the root it
-    // published commits to all of them at once.
+    // One list at a time. A judge who disagrees answers no rather than writing
+    // over what others have already agreed to; only the judge who proposed it
+    // may replace a list still being answered. Each new list starts from no
+    // answers, so nobody is ever counted as agreeing to one they did not see.
     //
-    // Only the address the constitution named may call this, and only once.
-    // A second root would let the sealer replace the whole set after seeing
-    // what the first one produced.
-    pub fn publish_score_root(env: Env, root: BytesN<32>) -> Result<(), Error> {
-        let constitution = storage::load_constitution(&env)?;
-        let sealer = constitution
-            .judging_mode
-            .sealer()
-            .ok_or(Error::WrongJudgingMode)?;
-
-        sealer.require_auth();
-
-        let state = storage::load_state(&env)?;
-        if state.phase != Phase::Judging {
-            return Err(Error::WrongPhase);
-        }
-        if env.ledger().timestamp() < state.schedule.judging_closes_at {
-            return Err(Error::DeadlineNotReached);
-        }
-        if storage::has_score_root(&env) {
-            return Err(Error::RootAlreadyPublished);
-        }
-
-        storage::save_score_root(&env, &root);
-        events::score_root_published(&env, &root);
-
-        Ok(())
-    }
-
-    /// Opens one sealed scorecard.
-    //
-    // Anyone may call this and it needs no signature, because the proof is the
-    // authorization: a scorecard that does not sit under the published root is
-    // refused, and one that does was written by the judge it names before the
-    // window closed. That is what lets a participant open every scorecard
-    // themselves rather than waiting for somebody to publish them.
-    pub fn reveal_score(
+    // Proposing counts as agreeing. A bench of one therefore decides here.
+    pub fn propose_winners(
         env: Env,
-        scorecard: Scorecard,
-        proof: Vec<BytesN<32>>,
-    ) -> Result<u32, Error> {
-        if storage::load_state(&env)?.phase != Phase::Reveal {
-            return Err(Error::WrongPhase);
-        }
+        judge: Address,
+        track: Symbol,
+        teams: Vec<u32>,
+    ) -> Result<bool, Error> {
+        judge.require_auth();
+        Self::require_judging(&env)?;
 
-        let root = storage::load_score_root(&env)?;
-        let leaf = hashing::scorecard_leaf(&env, &scorecard);
-
-        if !merkle::verify(&env, &root, &leaf, &proof) {
-            return Err(Error::ProofDoesNotMatchRoot);
-        }
-
-        if storage::has_score(&env, scorecard.team, &scorecard.judge) {
-            return Err(Error::ScorecardAlreadyRecorded);
-        }
-
-        let submission = storage::load_submission(&env, scorecard.team)?;
         let constitution = storage::load_constitution(&env)?;
-
-        if !Self::may_judge(&env, &constitution, &scorecard.judge, &submission.track) {
+        if !Self::may_judge(&env, &constitution, &judge, &track) {
             return Err(Error::NotJudge);
         }
 
-        // A judge who stepped away is not counted, even if the sealer included
-        // their card. Otherwise the recusal would be cosmetic.
-        if storage::has_recused(&env, &scorecard.judge, scorecard.team) {
-            return Err(Error::JudgeRecused);
+        let mut round = 1;
+        if let Some(held) = storage::load_pick(&env, &track) {
+            if held.is_decided() || (held.is_open() && held.proposed_by != Some(judge.clone())) {
+                return Err(Error::PickAlreadyMade);
+            }
+            round = held.round + 1;
         }
 
-        let track = Self::rubric_of(&env, &constitution, &submission.track)?;
-        let weighted = scorecard.weighted_total(&track)?;
+        Self::check_winners(&env, &track, &teams)?;
 
-        storage::save_score(&env, scorecard.team, &scorecard.judge, weighted);
+        let mut pick = WinnerPick::proposed(round, judge.clone(), teams.clone());
+        storage::save_pick_answer(&env, &track, round, &judge);
+        pick.settle(Self::bench_size(&env, &constitution, &track));
+        storage::save_pick(&env, &track, &pick);
 
-        // The per criterion tallies are what the tie break chain reads when it
-        // is asked to separate two projects on a single criterion, which the
-        // blended weighted total can no longer answer.
-        for entry in scorecard.scores.iter() {
-            storage::bump_criterion_tally(&env, scorecard.team, &entry.criterion, entry.score);
+        events::winners_proposed(&env, &track, &judge, round, &teams);
+        if pick.is_decided() {
+            events::winners_chosen(&env, &track, &teams, false);
         }
 
-        events::score_revealed(&env, &scorecard.judge, scorecard.team, weighted);
-
-        Ok(weighted)
+        Ok(pick.is_decided())
     }
 
-    /// Seals the AI review's scorecards behind one digest.
+    /// Agrees or disagrees with the list a judge proposed.
     //
-    // Only for an event whose rules let the AI stand in, only by the sealer
-    // the rules named, only once, and only while judging is still open. The
-    // deadline is the point: published after the close, the scores could be
-    // written knowing which judges had gone missing and what their absence
-    // would decide.
-    pub fn publish_ai_root(env: Env, root: BytesN<32>) -> Result<(), Error> {
+    // The round is part of the call so that an answer can only land on the
+    // list it was given to. Without it, a signature made while reading one list
+    // could arrive after that list was replaced and approve another.
+    //
+    // More than half of the track's judges decide it. One judge who cannot be
+    // reached therefore stops nothing, and no single judge pays anybody alone
+    // unless they are the whole bench. A list that can no longer gather enough
+    // is closed at once, so the next one does not wait on the last answers.
+    pub fn answer_winners(
+        env: Env,
+        judge: Address,
+        track: Symbol,
+        round: u32,
+        agrees: bool,
+    ) -> Result<bool, Error> {
+        judge.require_auth();
+        Self::require_judging(&env)?;
+
+        let constitution = storage::load_constitution(&env)?;
+        if !Self::may_judge(&env, &constitution, &judge, &track) {
+            return Err(Error::NotJudge);
+        }
+
+        let mut pick = storage::load_pick(&env, &track).ok_or(Error::NotFound)?;
+        if pick.round != round || !pick.is_open() {
+            return Err(Error::PickNotOpen);
+        }
+        if storage::has_pick_answer(&env, &track, round, &judge) {
+            return Err(Error::AlreadySigned);
+        }
+
+        storage::save_pick_answer(&env, &track, round, &judge);
+        if agrees {
+            pick.agreed += 1;
+        } else {
+            pick.refused += 1;
+        }
+        pick.settle(Self::bench_size(&env, &constitution, &track));
+        storage::save_pick(&env, &track, &pick);
+
+        events::winners_answered(&env, &track, &judge, round, agrees);
+        if pick.is_decided() {
+            events::winners_chosen(&env, &track, &pick.teams, false);
+        }
+
+        Ok(pick.is_decided())
+    }
+
+    /// Settles a track its judges left undecided, in the AI review's order.
+    //
+    // Only for an event whose frozen rules say the AI stands in, only by the
+    // collection service those rules named, and only once the judging window
+    // has shut. Until then the bench can still decide, and a list already
+    // agreed is out of reach here for good.
+    //
+    // The order is taken on the service's word. Its scores stay off chain with
+    // the judges' own, so what a reader can check is that the bench had its
+    // whole window and did not use it, and the event says the AI decided.
+    pub fn stand_in(env: Env, track: Symbol, teams: Vec<u32>) -> Result<(), Error> {
         let constitution = storage::load_constitution(&env)?;
         if !constitution.ai_stands_in {
             return Err(Error::WrongJudgingMode);
         }
 
-        let sealer = constitution
+        constitution
             .judging_mode
             .sealer()
-            .ok_or(Error::WrongJudgingMode)?;
+            .ok_or(Error::WrongJudgingMode)?
+            .require_auth();
 
-        sealer.require_auth();
-
-        let state = storage::load_state(&env)?;
-        if state.phase != Phase::Judging {
-            return Err(Error::WrongPhase);
-        }
-        if env.ledger().timestamp() >= state.schedule.judging_closes_at {
-            return Err(Error::DeadlinePassed);
-        }
-        if storage::has_ai_root(&env) {
-            return Err(Error::RootAlreadyPublished);
-        }
-
-        storage::save_ai_root(&env, &root);
-        events::ai_root_published(&env, &root);
-
-        Ok(())
-    }
-
-    /// Opens the AI review's sealed scorecard for one project.
-    //
-    // Like a judge's, anyone may open it and the proof is the authorization.
-    // It names the sealer as its author, because that is who produced it: a
-    // card claiming to be a judge's would let the AI's verdict pass for a
-    // human one in every place that reads a judge's score.
-    pub fn reveal_ai_score(
-        env: Env,
-        scorecard: Scorecard,
-        proof: Vec<BytesN<32>>,
-    ) -> Result<u32, Error> {
-        if storage::load_state(&env)?.phase != Phase::Reveal {
-            return Err(Error::WrongPhase);
-        }
-
-        let root = storage::load_ai_root(&env)?;
-        let leaf = hashing::ai_scorecard_leaf(&env, &scorecard);
-
-        if !merkle::verify(&env, &root, &leaf, &proof) {
-            return Err(Error::ProofDoesNotMatchRoot);
-        }
-
-        let constitution = storage::load_constitution(&env)?;
-        if constitution.judging_mode.sealer() != Some(scorecard.judge.clone()) {
-            return Err(Error::ScorecardInvalid);
-        }
-
-        if storage::load_ai_card(&env, scorecard.team).is_some() {
-            return Err(Error::ScorecardAlreadyRecorded);
-        }
-
-        let submission = storage::load_submission(&env, scorecard.team)?;
-        let track = Self::rubric_of(&env, &constitution, &submission.track)?;
-        let weighted = scorecard.weighted_total(&track)?;
-
-        storage::save_ai_card(&env, &scorecard);
-        events::ai_score_revealed(&env, scorecard.team, weighted);
-
-        Ok(weighted)
-    }
-
-    /// Seals every community ballot behind one digest.
-    //
-    // The same address that seals the scorecards seals the ballots, and for
-    // the same reason: the crowd votes in a single action off chain, and
-    // asking two hundred people to come back and reveal would lose most of
-    // them. What the sealer cannot do is drop a ballot without the voter who
-    // cast it being able to prove the omission.
-    pub fn publish_ballot_root(env: Env, root: BytesN<32>) -> Result<(), Error> {
-        let constitution = storage::load_constitution(&env)?;
-        if !constitution.community_vote_enabled() {
-            return Err(Error::CommunityVoteDisabled);
-        }
-
-        let sealer = constitution
-            .judging_mode
-            .sealer()
-            .ok_or(Error::WrongJudgingMode)?;
-        sealer.require_auth();
-
-        let state = storage::load_state(&env)?;
-        if state.phase != Phase::Judging {
-            return Err(Error::WrongPhase);
-        }
-        if env.ledger().timestamp() < state.schedule.community_vote_closes_at {
+        let state = Self::require_judging(&env)?;
+        if env.ledger().timestamp() < state.schedule.judging_closes_at {
             return Err(Error::DeadlineNotReached);
         }
-        if storage::has_ballot_root(&env) {
-            return Err(Error::RootAlreadyPublished);
+
+        let mut round = 1;
+        if let Some(held) = storage::load_pick(&env, &track) {
+            if held.is_decided() {
+                return Err(Error::PickAlreadyMade);
+            }
+            round = held.round + 1;
         }
 
-        storage::save_ballot_root(&env, &root);
-        events::ballot_root_published(&env, &root);
+        Self::check_winners(&env, &track, &teams)?;
+        storage::save_pick(&env, &track, &WinnerPick::by_ai(round, teams.clone()));
+        events::winners_chosen(&env, &track, &teams, true);
 
         Ok(())
     }
 
-    /// Opens one sealed ballot and counts it.
+    /// Closes the result once every track that has projects has its winners.
     //
-    // Three gates stand between a sealed ballot and the tally. The voter has
-    // to have been approved before registration closed, so an organizer cannot
-    // admit an electorate once they know what it would decide. They cannot
-    // have been counted before, so one wallet spends its power once. And the
-    // ballot has to be the shape the rules froze: every point placed, across
-    // no more projects than the document allows.
+    // It does not wait for the judging window. When the bench has agreed on
+    // every track there is nothing left for the clock to protect, and making
+    // the winners wait for a date is making them wait for nothing.
     //
-    // A voter may back their own team. That is a deliberate loosening of an
-    // earlier refusal, and it is not free: a team of five can place fifty
-    // points on itself, so a project's own members are a visible part of its
-    // total rather than something the contract quietly removes. The event
-    // carries the whole ballot, which is what lets a reader separate the two.
+    // Anyone may call it: every condition is on chain and nothing is accepted
+    // from the caller.
     //
-    // A choice naming a project that screening ruled out is dropped rather
-    // than taken as a reason to refuse the ballot. The voter chose while that
-    // project was still standing, and the alternative — voiding every ballot
-    // that happened to name it — would let one disqualification silently
-    // delete the rest of somebody's vote.
-    //
-    // Like the scorecard reveal, this needs no signature: the proof is what
-    // authorizes it.
-    pub fn reveal_ballot(
-        env: Env,
-        voter: Address,
-        choices: Vec<VoteChoice>,
-        proof: Vec<BytesN<32>>,
-    ) -> Result<(), Error> {
-        let state = storage::load_state(&env)?;
-        if state.phase != Phase::Reveal {
-            return Err(Error::WrongPhase);
-        }
-
-        let root = storage::load_ballot_root(&env)?;
-        let leaf = hashing::ballot_leaf(&env, &voter, &choices);
-
-        if !merkle::verify(&env, &root, &leaf, &proof) {
-            return Err(Error::ProofDoesNotMatchRoot);
-        }
-
-        if storage::has_ballot_counted(&env, &voter) {
-            return Err(Error::BallotAlreadyCounted);
-        }
-
-        if !storage::load_registration(&env, &voter)?
-            .may_vote(state.schedule.registration_closes_at)
-        {
-            return Err(Error::VoterNotEligible);
-        }
-
+    // A winner with a disqualification case still open holds it back. Closing
+    // around an entry whose standing is undecided would settle the case by
+    // timing, and there is no way back once the result is final. Only winners
+    // are asked about, because no other entry is about to be paid.
+    pub fn finalize_results(env: Env) -> Result<(), Error> {
+        let state = Self::require_judging(&env)?;
         let constitution = storage::load_constitution(&env)?;
-        validate_ballot(&choices, &constitution.vote)?;
 
-        /* Marked before the points are placed, so a ballot whose every choice
-        turns out to be ruled out still uses the wallet up. */
-        storage::mark_voted(&env, &voter);
-
-        for choice in choices.iter() {
-            // Loading it is also what proves the team exists: a ballot naming a
-            // project nobody entered is refused here rather than counted into
-            // a total for a team that was never created.
-            if storage::load_submission(&env, choice.team)?.is_valid() {
-                storage::add_vote_weight(&env, choice.team, choice.weight);
+        /* The frozen tracks, then the ones sponsors opened. A track left out
+        here has no placement for its positions to pay. */
+        let mut tracks: Vec<Symbol> = Vec::new(&env);
+        for track in constitution.tracks.iter() {
+            tracks.push_back(track.id);
+        }
+        for id in storage::sponsor_track_ids(&env).iter() {
+            if Self::is_running_sponsor_track(&env, &id) {
+                tracks.push_back(id);
             }
         }
 
-        events::ballot_counted(&env, &voter, &choices);
+        for track in tracks.iter() {
+            let mut ranking: Vec<Placement> = Vec::new(&env);
 
-        Ok(())
-    }
+            /* A track nobody entered has nothing to decide. Its places go back
+            to whoever funded them once the claim period runs out. */
+            if storage::entry_count(&env, &track) > 0 {
+                let pick = storage::load_pick(&env, &track)
+                    .filter(|pick| pick.is_decided())
+                    .ok_or(Error::WinnersNotChosen)?;
 
-    /// Computes the ranking and closes the result.
-    //
-    // Nothing is accepted from the caller. The contract reads the revealed
-    // scorecards, the counted ballots and the locked formula, and works the
-    // order out itself, which is the difference between a result anybody can
-    // reproduce and a result somebody announced.
-    //
-    // Every project that was ruled out in screening, or that never reached the
-    // judge quorum, is left out of the ranking rather than placed last. Those
-    // are different situations from a project that was judged and came last,
-    // and the page shows which one applies.
-    //
-    // A disqualification case still open holds this call back. Closing the
-    // ranking around an entry whose standing is undecided would force the
-    // outcome one way while the team still had time to answer, and there is no
-    // way back once the result is final.
-    pub fn finalize_results(env: Env) -> Result<(), Error> {
-        let state = storage::load_state(&env)?;
-        if state.phase != Phase::Reveal {
-            return Err(Error::WrongPhase);
-        }
+                for (index, team) in pick.teams.iter().enumerate() {
+                    if let Ok(case) = storage::load_disqualification(&env, team) {
+                        if !case.resolved {
+                            return Err(Error::DisqualificationUnresolved);
+                        }
+                    }
 
-        for team_id in 1..=storage::team_count(&env) {
-            if let Ok(case) = storage::load_disqualification(&env, team_id) {
-                if !case.resolved {
-                    return Err(Error::DisqualificationUnresolved);
+                    ranking.push_back(Placement {
+                        team,
+                        rank: index as u32 + 1,
+                    });
                 }
             }
-        }
 
-        let constitution = storage::load_constitution(&env)?;
-
-        if constitution.ai_stands_in {
-            Self::seat_the_ai(&env, &constitution);
-        }
-
-        for track in constitution.tracks.iter() {
-            let ranking = Self::rank_track(&env, &constitution, &track.id)?;
-            storage::save_ranking(&env, &track.id, &ranking);
-            events::track_ranked(&env, &track.id, ranking.len());
-        }
-
-        /* And the ones sponsors opened. A track that is ranked nowhere has no
-        placement for its position to pay, so leaving these out would strand
-        every bounty a sponsor brought. */
-        for id in storage::sponsor_track_ids(&env).iter() {
-            if !Self::is_running_sponsor_track(&env, &id) {
-                continue;
-            }
-
-            let ranking = Self::rank_track(&env, &constitution, &id)?;
-            storage::save_ranking(&env, &id, &ranking);
-            events::track_ranked(&env, &id, ranking.len());
+            storage::save_ranking(&env, &track, &ranking);
+            events::track_ranked(&env, &track, ranking.len());
         }
 
         let mut closed = state.advance(env.ledger().timestamp())?;
@@ -2291,6 +2078,61 @@ impl HackathonCore {
 
         storage::save_state(&env, &closed);
         events::results_finalized(&env, closed.finalized_at);
+
+        Ok(())
+    }
+
+    /// The list in front of a track's judges, or the one they settled on.
+    pub fn winners(env: Env, track: Symbol) -> Result<WinnerPick, Error> {
+        storage::load_pick(&env, &track).ok_or(Error::NotFound)
+    }
+
+    /// Whether this judge has answered the list now in front of them.
+    pub fn has_answered(env: Env, track: Symbol, judge: Address) -> bool {
+        match storage::load_pick(&env, &track) {
+            Some(pick) => storage::has_pick_answer(&env, &track, pick.round, &judge),
+            None => false,
+        }
+    }
+
+    fn require_judging(env: &Env) -> Result<HackathonState, Error> {
+        let state = storage::load_state(env)?;
+        if state.phase != Phase::Judging {
+            return Err(Error::WrongPhase);
+        }
+
+        Ok(state)
+    }
+
+    fn bench_size(env: &Env, constitution: &Constitution, track: &Symbol) -> u32 {
+        constitution.judges_on_track(&Self::bench_for(env, constitution, track))
+    }
+
+    /// Rejects a list that could not be paid out as it stands.
+    //
+    // The length is checked against a running count of standing entries rather
+    // than by walking every team, so choosing winners costs the same at three
+    // hundred projects as at three.
+    fn check_winners(env: &Env, track: &Symbol, teams: &Vec<u32>) -> Result<(), Error> {
+        let places = Self::tiers_of(env, track)?.len();
+        let entered = storage::entry_count(env, track);
+
+        if teams.is_empty() || teams.len() != places.min(entered) {
+            return Err(Error::WinnersInvalid);
+        }
+
+        for (index, team) in teams.iter().enumerate() {
+            let submission = storage::load_submission(env, team)?;
+            if submission.track != *track {
+                return Err(Error::WinnersInvalid);
+            }
+            if !submission.is_valid() {
+                return Err(Error::SubmissionNotEligible);
+            }
+            if teams.iter().skip(index + 1).any(|other| other == team) {
+                return Err(Error::WinnersInvalid);
+            }
+        }
 
         Ok(())
     }
@@ -2620,8 +2462,8 @@ impl HackathonCore {
 
     /// Returns a position that never had a winner.
     //
-    // A track nobody entered, or one whose entries all fell short of the
-    // quorum, still has a prize sitting against it, and a vault that can never
+    // A track nobody entered, or one whose entries all were ruled
+    // out, still has a prize sitting against it, and a vault that can never
     // empty is a vault whose balance stops meaning anything. This is the whole
     // position at once because there is no team to split it between.
     //
@@ -2887,189 +2729,6 @@ impl HackathonCore {
         storage::load_ranking(&env, &track)
     }
 
-    /// Whether a project gathered the scorecards its track's quorum asks for.
-    pub fn meets_quorum(env: Env, team_id: u32) -> Result<bool, Error> {
-        let constitution = storage::load_constitution(&env)?;
-        if !constitution.vote.judge_score_counts() {
-            return Ok(true);
-        }
-
-        Ok(storage::load_score_tally(&env, team_id).count >= constitution.judge_quorum)
-    }
-
-    /// Builds one track's ranking from what was revealed.
-    fn rank_track(
-        env: &Env,
-        constitution: &Constitution,
-        track: &Symbol,
-    ) -> Result<Vec<Placement>, Error> {
-        let top_votes = storage::top_vote_weight(env);
-        let quorum_binds = constitution.vote.judge_score_counts();
-
-        let mut ordered: Vec<Candidate> = Vec::new(env);
-
-        for team_id in 1..=storage::team_count(env) {
-            let submission = match storage::load_submission(env, team_id) {
-                Ok(submission) => submission,
-                Err(_) => continue,
-            };
-
-            if &submission.track != track || !submission.is_valid() {
-                continue;
-            }
-
-            let tally = storage::load_score_tally(env, team_id);
-            if quorum_binds && tally.count < constitution.judge_quorum {
-                continue;
-            }
-
-            let community = results::community_score(storage::vote_weight(env, team_id), top_votes);
-            let judge_average = tally.average();
-
-            let candidate = Candidate {
-                team: team_id,
-                final_score: results::final_score(&constitution.vote, judge_average, community),
-                judge_average: judge_average.unwrap_or(0),
-                community,
-                submitted_at: submission.submitted_at,
-                criterion_averages: Self::tie_break_averages(env, constitution, team_id),
-            };
-
-            // Insertion sort. Team counts are in the tens, and a sort a reader
-            // can follow line by line is worth more here than one that would be
-            // faster on data this contract will never see.
-            let mut at = ordered.len();
-            while at > 0 {
-                let above = ordered.get(at - 1).unwrap();
-                if results::compare(&candidate, &above, &constitution.tie_break).0
-                    != core::cmp::Ordering::Greater
-                {
-                    break;
-                }
-                at -= 1;
-            }
-            ordered.insert(at, candidate);
-        }
-
-        let mut ranking: Vec<Placement> = Vec::new(env);
-        for index in 0..ordered.len() {
-            let candidate = ordered.get(index).unwrap();
-
-            let decided_by = if index == 0 {
-                results::DecidedBy::Score
-            } else {
-                let above = ordered.get(index - 1).unwrap();
-                results::compare(&above, &candidate, &constitution.tie_break).1
-            };
-
-            ranking.push_back(Placement {
-                team: candidate.team,
-                rank: index + 1,
-                final_score: candidate.final_score,
-                judge_average: candidate.judge_average,
-                community: candidate.community,
-                decided_by,
-            });
-        }
-
-        Ok(ranking)
-    }
-
-    /// Means for exactly the criteria the tie break chain names.
-    //
-    // Gathering only those keeps the candidate small and makes the comparison
-    // a pure function of what the constitution actually asked for.
-    fn tie_break_averages(
-        env: &Env,
-        constitution: &Constitution,
-        team_id: u32,
-    ) -> Vec<CriterionScore> {
-        let mut averages = Vec::new(env);
-
-        for rule in constitution.tie_break.iter() {
-            if let TieBreakRule::Criterion(id) = rule {
-                let tally = storage::load_criterion_tally(env, team_id, &id);
-                averages.push_back(CriterionScore {
-                    criterion: id,
-                    score: tally.average().unwrap_or(0),
-                });
-            }
-        }
-
-        averages
-    }
-
-    /// The digest sealing the ballots.
-    pub fn ballot_root(env: Env) -> Result<BytesN<32>, Error> {
-        storage::load_ballot_root(&env)
-    }
-
-    /// How many points a project has been given, across every ballot counted.
-    pub fn vote_weight(env: Env, team_id: u32) -> u32 {
-        storage::vote_weight(&env, team_id)
-    }
-
-    /// The largest total any project holds.
-    //
-    // This is the denominator the community score is measured against, so the
-    // project the crowd gave most to scores a hundred and the rest are placed
-    // relative to it.
-    pub fn top_vote_weight(env: Env) -> u32 {
-        storage::top_vote_weight(&env)
-    }
-
-    /// Whether this wallet's ballot has already been counted.
-    pub fn has_voted(env: Env, voter: Address) -> bool {
-        storage::has_ballot_counted(&env, &voter)
-    }
-
-    /// The digest sealing the scorecards.
-    pub fn ai_root(env: Env) -> Result<BytesN<32>, Error> {
-        storage::load_ai_root(&env)
-    }
-
-    pub fn ai_score(env: Env, team_id: u32) -> Result<Scorecard, Error> {
-        storage::load_ai_card(&env, team_id).ok_or(Error::NotFound)
-    }
-
-    pub fn score_root(env: Env) -> Result<BytesN<32>, Error> {
-        storage::load_score_root(&env)
-    }
-
-    /// One judge's weighted total for one project, once revealed.
-    pub fn score(env: Env, team_id: u32, judge: Address) -> Result<u32, Error> {
-        storage::load_score(&env, team_id, &judge)
-    }
-
-    /// A project's revealed scorecards, as a count and a sum.
-    pub fn score_tally(env: Env, team_id: u32) -> ScoreTally {
-        storage::load_score_tally(&env, team_id)
-    }
-
-    /// One criterion's revealed scores for one project.
-    pub fn criterion_tally(env: Env, team_id: u32, criterion: Symbol) -> CriterionTally {
-        storage::load_criterion_tally(&env, team_id, &criterion)
-    }
-
-    /// Whether this judge stepped away from this project.
-    pub fn is_recused(env: Env, judge: Address, team_id: u32) -> bool {
-        storage::has_recused(&env, &judge, team_id)
-    }
-
-    /// How many judges are left to score a project, after recusals.
-    //
-    // This is the number the quorum is measured against, so a project whose
-    // bench emptied out through honest conflicts is visibly short of judges
-    // rather than mysteriously unfinishable.
-    pub fn available_judges(env: Env, team_id: u32) -> Result<u32, Error> {
-        let submission = storage::load_submission(&env, team_id)?;
-        let constitution = storage::load_constitution(&env)?;
-        let bench = Self::bench_for(&env, &constitution, &submission.track);
-        let assigned = constitution.judges_on_track(&bench);
-
-        Ok(assigned.saturating_sub(storage::recusal_count(&env, team_id)))
-    }
-
     /// One team's entry.
     pub fn submission(env: Env, team_id: u32) -> Result<Submission, Error> {
         storage::load_submission(&env, team_id)
@@ -3093,13 +2752,6 @@ impl HackathonCore {
     /// The teams one person belongs to.
     pub fn membership(env: Env, who: Address) -> Vec<u32> {
         storage::load_membership(&env, &who)
-    }
-
-    /// Whether this person may cast a community ballot.
-    pub fn may_vote(env: Env, who: Address) -> Result<bool, Error> {
-        let closes_at = storage::load_state(&env)?.schedule.registration_closes_at;
-
-        Ok(storage::load_registration(&env, &who)?.may_vote(closes_at))
     }
 
     fn require_open_and_approved(env: &Env, who: &Address) -> Result<(), Error> {

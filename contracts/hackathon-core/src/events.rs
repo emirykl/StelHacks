@@ -12,7 +12,6 @@
 
 use soroban_sdk::{contractevent, Address, BytesN, Env, Symbol, Vec};
 
-use crate::ballot::VoteChoice;
 use crate::constitution::Deadline;
 use crate::phase::Phase;
 
@@ -238,99 +237,6 @@ pub fn deadline_extended(
     .publish(env);
 }
 
-/// A judge stepped away from one project.
-//
-// Recorded rather than silent, because a judge quietly not scoring a project
-// and a judge declaring a conflict look identical from outside otherwise.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct JudgeRecused {
-    #[topic]
-    pub judge: Address,
-    pub team: u32,
-}
-
-/// Every scorecard is now sealed behind one digest.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ScoreRootPublished {
-    pub root: BytesN<32>,
-}
-
-/// One scorecard was opened.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ScoreRevealed {
-    #[topic]
-    pub judge: Address,
-    pub team: u32,
-    /// The weighted total, at full precision.
-    pub weighted: u32,
-}
-
-/// The AI review's scorecards are now sealed behind one digest.
-//
-// Published before the judging window closes, so the scores that may stand in
-// for a missing judge were fixed while nobody yet knew which judges would be
-// missing.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AiRootPublished {
-    pub root: BytesN<32>,
-}
-
-/// The AI review's scorecard for one project was opened.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AiScoreRevealed {
-    #[topic]
-    pub team: u32,
-    /// The weighted total, at full precision.
-    pub weighted: u32,
-}
-
-/// The AI review's scores were counted in the seat of a judge who never scored.
-//
-// An event of its own rather than a `ScoreRevealed` naming the judge, because
-// the judge did not write it. Anybody replaying the log can tell a human
-// verdict from a substituted one, which is the whole of what makes the rule
-// acceptable to the people it ranks.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AiStoodIn {
-    #[topic]
-    pub judge: Address,
-    pub team: u32,
-    /// The weighted total, at full precision.
-    pub weighted: u32,
-}
-
-/// Every community ballot is now sealed behind one digest.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct BallotRootPublished {
-    pub root: BytesN<32>,
-}
-
-/// One ballot was opened and counted.
-//
-// The whole ballot in one event, because that is the unit the rules count: a
-// wallet spends its power once, across up to three projects, and an event per
-// project would let a reader who missed one conclude the voter spent less than
-// they did.
-//
-// Counted is not the same as credited. A choice naming a project that was
-// ruled out in screening is carried here and adds nothing to that project,
-// which is what lets a reader see the ballot as it was cast rather than as it
-// landed.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct BallotCounted {
-    #[topic]
-    pub voter: Address,
-    pub choices: Vec<VoteChoice>,
-}
-
 /// One track's ranking is settled.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -338,7 +244,7 @@ pub struct TrackRanked {
     #[topic]
     pub track: Symbol,
     /// How many projects made it into the ranking, which is not the same as how
-    /// many entered: screened out and short of quorum are both left out.
+    /// many entered: only as many as the track has places for.
     pub ranked: u32,
 }
 
@@ -755,56 +661,6 @@ pub fn results_finalized(env: &Env, at: u64) {
     ResultsFinalized { at }.publish(env);
 }
 
-pub fn ballot_root_published(env: &Env, root: &BytesN<32>) {
-    BallotRootPublished { root: root.clone() }.publish(env);
-}
-
-pub fn ballot_counted(env: &Env, voter: &Address, choices: &Vec<VoteChoice>) {
-    BallotCounted {
-        voter: voter.clone(),
-        choices: choices.clone(),
-    }
-    .publish(env);
-}
-
-pub fn score_root_published(env: &Env, root: &BytesN<32>) {
-    ScoreRootPublished { root: root.clone() }.publish(env);
-}
-
-pub fn score_revealed(env: &Env, judge: &Address, team: u32, weighted: u32) {
-    ScoreRevealed {
-        judge: judge.clone(),
-        team,
-        weighted,
-    }
-    .publish(env);
-}
-
-pub fn ai_root_published(env: &Env, root: &BytesN<32>) {
-    AiRootPublished { root: root.clone() }.publish(env);
-}
-
-pub fn ai_score_revealed(env: &Env, team: u32, weighted: u32) {
-    AiScoreRevealed { team, weighted }.publish(env);
-}
-
-pub fn ai_stood_in(env: &Env, judge: &Address, team: u32, weighted: u32) {
-    AiStoodIn {
-        judge: judge.clone(),
-        team,
-        weighted,
-    }
-    .publish(env);
-}
-
-pub fn judge_recused(env: &Env, judge: &Address, team: u32) {
-    JudgeRecused {
-        judge: judge.clone(),
-        team,
-    }
-    .publish(env);
-}
-
 pub fn phase_advanced(env: &Env, phase: Phase) {
     PhaseAdvanced { phase }.publish(env);
 }
@@ -903,6 +759,68 @@ pub fn share_swept(env: &Env, track: &Symbol, rank: u32, member: &Address, amoun
         rank,
         member: member.clone(),
         amount,
+    }
+    .publish(env);
+}
+
+/// A judge put a list of winners in front of the rest of the track's bench.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WinnersProposed {
+    #[topic]
+    pub track: Symbol,
+    pub judge: Address,
+    pub round: u32,
+    pub teams: Vec<u32>,
+}
+
+/// A judge agreed with that list, or did not.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WinnersAnswered {
+    #[topic]
+    pub track: Symbol,
+    pub judge: Address,
+    pub round: u32,
+    pub agrees: bool,
+}
+
+/// A track has its winners, and who decided them.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WinnersChosen {
+    #[topic]
+    pub track: Symbol,
+    pub teams: Vec<u32>,
+    /// Whether the AI review's order stood in for a bench that never agreed.
+    pub by_ai: bool,
+}
+
+pub fn winners_proposed(env: &Env, track: &Symbol, judge: &Address, round: u32, teams: &Vec<u32>) {
+    WinnersProposed {
+        track: track.clone(),
+        judge: judge.clone(),
+        round,
+        teams: teams.clone(),
+    }
+    .publish(env);
+}
+
+pub fn winners_answered(env: &Env, track: &Symbol, judge: &Address, round: u32, agrees: bool) {
+    WinnersAnswered {
+        track: track.clone(),
+        judge: judge.clone(),
+        round,
+        agrees,
+    }
+    .publish(env);
+}
+
+pub fn winners_chosen(env: &Env, track: &Symbol, teams: &Vec<u32>, by_ai: bool) {
+    WinnersChosen {
+        track: track.clone(),
+        teams: teams.clone(),
+        by_ai,
     }
     .publish(env);
 }

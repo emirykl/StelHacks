@@ -1,433 +1,424 @@
-//! Judging, starting with the one honest way out of scoring a project.
+//! Judging: how a bench settles on winners, and what happens when it does not.
 
 use soroban_sdk::testutils::{Address as _, Ledger};
-use soroban_sdk::{symbol_short, Address, BytesN, String};
+use soroban_sdk::{symbol_short, Address, BytesN, Symbol, Vec};
 
-use crate::constitution::JudgingMode;
 use crate::errors::Error;
-use crate::hashing::scorecard_leaf;
-use crate::merkle;
 use crate::phase::Phase;
-use crate::scorecard::{CriterionScore, Scorecard};
+use crate::results::PickStatus;
 use crate::test::Fixture;
-use soroban_sdk::{vec, Vec};
 
-/// A hackathon in its judging window, with one project entered.
-struct Judging {
-    fixture: Fixture,
-    team: u32,
+fn payments() -> Symbol {
+    symbol_short!("payments")
 }
 
-impl Judging {
-    fn new() -> Judging {
-        let fixture = Fixture::funded_and_open();
-        let schedule = fixture.client.state().schedule;
-        fixture
-            .env
-            .ledger()
-            .set_timestamp(schedule.registration_opens_at + 3_600);
-
-        let captain = Address::generate(&fixture.env);
-        fixture.client.apply(&captain);
-        let organizer = fixture.organizer.clone();
-        fixture.client.approve_application(&organizer, &captain);
-
-        let team = fixture.client.create_team(&captain);
-        fixture.client.submit_project(
-            &captain,
-            &team,
-            &symbol_short!("payments"),
-            &BytesN::from_array(&fixture.env, &[1u8; 32]),
-            &String::from_str(&fixture.env, "ipfs://cid"),
-        );
-
-        // Close submissions, then screening, landing in the judging window.
-        fixture
-            .env
-            .ledger()
-            .set_timestamp(schedule.submission_closes_at + 1);
-        fixture.client.advance_phase();
-        fixture
-            .env
-            .ledger()
-            .set_timestamp(schedule.screening_closes_at + 1);
-        fixture.client.advance_phase();
-
-        Judging { fixture, team }
-    }
-
-    /// The address the constitution named as the sealer.
-    fn sealer(&self) -> Address {
-        match self.fixture.client.constitution().judging_mode {
-            JudgingMode::Easy(sealer) => sealer,
-            JudgingMode::Strict => panic!("the sample hackathon runs the easy mode"),
-        }
-    }
-
-    /// A full scorecard from one judge.
-    fn scorecard(&self, judge: &Address, technical: u32, novelty: u32) -> Scorecard {
-        Scorecard {
-            judge: judge.clone(),
-            team: self.team,
-            scores: vec![
-                &self.fixture.env,
-                CriterionScore {
-                    criterion: symbol_short!("technical"),
-                    score: technical,
-                },
-                CriterionScore {
-                    criterion: symbol_short!("novelty"),
-                    score: novelty,
-                },
-            ],
-        }
-    }
-
-    /// Seals two scorecards and moves the hackathon into the reveal, returning
-    /// the cards alongside their proofs.
-    fn seal(&self, cards: &[Scorecard]) -> Vec<Vec<BytesN<32>>> {
-        let env = &self.fixture.env;
-
-        let mut leaves = Vec::new(env);
-        for card in cards {
-            leaves.push_back(scorecard_leaf(env, card));
-        }
-
-        // Two leaves make a tree one level deep, so each proof is the other
-        // leaf. Keeping the tree this small keeps the test about the contract
-        // rather than about tree building.
-        assert_eq!(leaves.len(), 2, "this helper builds a two leaf tree");
-        let root = merkle::node(env, &leaves.get(0).unwrap(), &leaves.get(1).unwrap());
-
-        let closes_at = self.fixture.client.state().schedule.judging_closes_at;
-        env.ledger().set_timestamp(closes_at);
-
-        let sealer = self.sealer();
-        self.fixture.client.publish_score_root(&root);
-        let _ = sealer;
-
-        env.ledger().set_timestamp(closes_at + 1);
-        self.fixture.client.advance_phase();
-
-        vec![
-            env,
-            vec![env, leaves.get(1).unwrap()],
-            vec![env, leaves.get(0).unwrap()],
-        ]
-    }
-
-    fn judge(&self, index: u32) -> Address {
-        self.fixture
-            .client
-            .constitution()
-            .judges
-            .get(index)
-            .unwrap()
-            .judge
-    }
+fn teams<const N: usize>(fixture: &Fixture, teams: [u32; N]) -> Vec<u32> {
+    Vec::from_array(&fixture.env, teams)
 }
 
+fn reason(fixture: &Fixture) -> BytesN<32> {
+    BytesN::from_array(&fixture.env, &[7u8; 32])
+}
+
+fn close_the_window(fixture: &Fixture) {
+    let closes_at = fixture.client.state().schedule.judging_closes_at;
+    fixture.env.ledger().set_timestamp(closes_at);
+}
+
+/// The order is the judges' own. Nothing on chain knows how anybody scored, so
+/// nothing on chain may rearrange what they agreed on.
 #[test]
-fn a_hackathon_reaches_judging_with_every_judge_available() {
-    let judging = Judging::new();
+fn winners_stand_in_the_order_the_judges_gave_them() {
+    let fixture = Fixture::judging(3);
+    fixture.choose(&payments(), &teams(&fixture, [3, 1]));
+    fixture.client.finalize_results();
 
-    assert_eq!(judging.fixture.client.phase(), Phase::Judging);
-    assert_eq!(judging.fixture.client.available_judges(&judging.team), 3);
+    let ranking = fixture.client.ranking(&payments());
+    assert_eq!(ranking.len(), 2);
+    assert_eq!(ranking.get(0).unwrap().team, 3);
+    assert_eq!(ranking.get(1).unwrap().team, 1);
 }
 
+/// Waiting for the announced date after everybody has agreed would hold prize
+/// money for no reason anyone could give.
 #[test]
-fn a_judge_can_step_away_from_a_project() {
-    let judging = Judging::new();
-    let judge = judging.judge(0);
+fn an_agreed_result_closes_before_the_window_does() {
+    let fixture = Fixture::judging(2);
+    let closes_at = fixture.client.state().schedule.judging_closes_at;
 
-    judging.fixture.client.recuse(&judge, &judging.team);
+    fixture.choose(&payments(), &teams(&fixture, [1, 2]));
+    fixture.client.finalize_results();
 
-    assert!(judging.fixture.client.is_recused(&judge, &judging.team));
-    assert_eq!(judging.fixture.client.available_judges(&judging.team), 2);
+    assert!(fixture.env.ledger().timestamp() < closes_at);
+    assert_eq!(fixture.client.phase(), Phase::Finalization);
 }
 
+/// One judge of three speaking for the bench is the thing the answers exist to
+/// prevent.
 #[test]
-fn stepping_away_twice_is_refused() {
-    let judging = Judging::new();
-    let judge = judging.judge(0);
-    judging.fixture.client.recuse(&judge, &judging.team);
+fn one_judge_of_three_decides_nothing_alone() {
+    let fixture = Fixture::judging(2);
 
+    assert!(!fixture.client.propose_winners(
+        &fixture.judge(0),
+        &payments(),
+        &teams(&fixture, [1, 2])
+    ));
+    assert_eq!(fixture.client.winners(&payments()).status, PickStatus::Open);
     assert_eq!(
-        judging
-            .fixture
-            .client
-            .try_recuse(&judge, &judging.team)
-            .err(),
-        Some(Ok(Error::JudgeRecused))
+        fixture.client.try_finalize_results().err(),
+        Some(Ok(Error::WinnersNotChosen))
     );
-    assert_eq!(judging.fixture.client.available_judges(&judging.team), 2);
+}
+
+/// A bench of one has nobody to ask, and must not wait for an answer that can
+/// never come.
+#[test]
+fn a_judge_alone_on_the_bench_decides_at_once() {
+    let fixture = Fixture::judging_with(2, |rules| {
+        while rules.judges.len() > 1 {
+            rules.judges.pop_back();
+        }
+        rules.judge_quorum = 1;
+        rules.discretion.disqualification_threshold = 1;
+        rules.discretion.cancellation_threshold = 1;
+    });
+
+    assert!(fixture.client.propose_winners(
+        &fixture.judge(0),
+        &payments(),
+        &teams(&fixture, [2, 1])
+    ));
+}
+
+/// Counting the proposer's own answer again would let one judge be two of the
+/// three.
+#[test]
+fn a_judge_answers_a_list_once() {
+    let fixture = Fixture::judging(2);
+    let proposer = fixture.judge(0);
+    fixture
+        .client
+        .propose_winners(&proposer, &payments(), &teams(&fixture, [1, 2]));
+
+    assert_eq!(
+        fixture
+            .client
+            .try_answer_winners(&proposer, &payments(), &1, &true)
+            .err(),
+        Some(Ok(Error::AlreadySigned))
+    );
+    assert!(fixture.client.has_answered(&payments(), &proposer));
+    assert!(!fixture.client.has_answered(&payments(), &fixture.judge(1)));
+}
+
+/// A bench that disagrees has to be able to try again, and the new list has to
+/// earn its own answers.
+#[test]
+fn a_refused_list_makes_room_for_another_with_no_answers_carried_over() {
+    let fixture = Fixture::judging(2);
+    let track = payments();
+    fixture
+        .client
+        .propose_winners(&fixture.judge(0), &track, &teams(&fixture, [1, 2]));
+    fixture
+        .client
+        .answer_winners(&fixture.judge(1), &track, &1, &false);
+    fixture
+        .client
+        .answer_winners(&fixture.judge(2), &track, &1, &false);
+    assert_eq!(fixture.client.winners(&track).status, PickStatus::Refused);
+
+    fixture
+        .client
+        .propose_winners(&fixture.judge(1), &track, &teams(&fixture, [2, 1]));
+    let second = fixture.client.winners(&track);
+    assert_eq!((second.round, second.agreed, second.refused), (2, 1, 0));
+
+    assert!(fixture
+        .client
+        .answer_winners(&fixture.judge(2), &track, &2, &true));
+    assert_eq!(
+        fixture.client.winners(&track).teams,
+        teams(&fixture, [2, 1])
+    );
+}
+
+/// Otherwise the fastest judge could wipe out a list others were agreeing to.
+#[test]
+fn a_judge_cannot_write_over_another_judges_open_list() {
+    let fixture = Fixture::judging(2);
+    fixture
+        .client
+        .propose_winners(&fixture.judge(0), &payments(), &teams(&fixture, [1, 2]));
+
+    assert_eq!(
+        fixture
+            .client
+            .try_propose_winners(&fixture.judge(1), &payments(), &teams(&fixture, [2, 1]))
+            .err(),
+        Some(Ok(Error::PickAlreadyMade))
+    );
+}
+
+/// A judge reads one list and signs; if another replaced it meanwhile, that
+/// signature must not count for the one they never saw.
+#[test]
+fn an_answer_lands_only_on_the_list_it_was_given_to() {
+    let fixture = Fixture::judging(2);
+    let proposer = fixture.judge(0);
+    fixture
+        .client
+        .propose_winners(&proposer, &payments(), &teams(&fixture, [1, 2]));
+    fixture
+        .client
+        .propose_winners(&proposer, &payments(), &teams(&fixture, [2, 1]));
+
+    assert_eq!(
+        fixture
+            .client
+            .try_answer_winners(&fixture.judge(1), &payments(), &1, &true)
+            .err(),
+        Some(Ok(Error::PickNotOpen))
+    );
+}
+
+/// Money follows an agreed list, so reopening it would be reopening a payment.
+#[test]
+fn an_agreed_list_cannot_be_replaced() {
+    let fixture = Fixture::judging(2);
+    fixture.choose(&payments(), &teams(&fixture, [1, 2]));
+
+    assert_eq!(
+        fixture
+            .client
+            .try_propose_winners(&fixture.judge(0), &payments(), &teams(&fixture, [2, 1]))
+            .err(),
+        Some(Ok(Error::PickAlreadyMade))
+    );
 }
 
 #[test]
-fn somebody_who_is_not_a_judge_here_cannot_step_away() {
-    let judging = Judging::new();
-    let stranger = Address::generate(&judging.fixture.env);
+fn only_the_judges_the_rules_named_take_part() {
+    let fixture = Fixture::judging(2);
+    let stranger = Address::generate(&fixture.env);
+    fixture
+        .client
+        .propose_winners(&fixture.judge(0), &payments(), &teams(&fixture, [1, 2]));
 
     assert_eq!(
-        judging
-            .fixture
+        fixture
             .client
-            .try_recuse(&stranger, &judging.team)
+            .try_propose_winners(&stranger, &payments(), &teams(&fixture, [1, 2]))
+            .err(),
+        Some(Ok(Error::NotJudge))
+    );
+    assert_eq!(
+        fixture
+            .client
+            .try_answer_winners(&stranger, &payments(), &1, &true)
             .err(),
         Some(Ok(Error::NotJudge))
     );
 }
 
-/// A judge who could step away after seeing where a project stood would be
-/// choosing which results to touch, so the door closes with the window.
+/// A list the vault could not pay as written: a place left empty while a
+/// project stands ready for it, one project paid twice, one too many, or one
+/// that entered something else.
 #[test]
-fn nobody_can_step_away_once_the_judging_window_has_closed() {
-    let judging = Judging::new();
-    let judge = judging.judge(0);
+fn a_list_that_does_not_fit_the_prizes_is_refused() {
+    let fixture = Fixture::judging(3);
 
-    let closes_at = judging.fixture.client.state().schedule.judging_closes_at;
-    judging.fixture.env.ledger().set_timestamp(closes_at + 1);
-
-    assert_eq!(
-        judging
-            .fixture
-            .client
-            .try_recuse(&judge, &judging.team)
-            .err(),
-        Some(Ok(Error::DeadlinePassed))
-    );
-}
-
-#[test]
-fn stepping_away_from_one_project_leaves_the_others_alone() {
-    let judging = Judging::new();
-    let judge = judging.judge(0);
-
-    judging.fixture.client.recuse(&judge, &judging.team);
-
-    assert!(!judging.fixture.client.is_recused(&judge, &99));
-}
-
-#[test]
-fn each_judge_is_counted_once_as_they_step_away() {
-    let judging = Judging::new();
-
-    judging
-        .fixture
-        .client
-        .recuse(&judging.judge(0), &judging.team);
-    assert_eq!(judging.fixture.client.available_judges(&judging.team), 2);
-
-    judging
-        .fixture
-        .client
-        .recuse(&judging.judge(1), &judging.team);
-    assert_eq!(judging.fixture.client.available_judges(&judging.team), 1);
-
-    judging
-        .fixture
-        .client
-        .recuse(&judging.judge(2), &judging.team);
-    assert_eq!(judging.fixture.client.available_judges(&judging.team), 0);
-}
-
-#[test]
-fn the_sealer_closes_the_window_with_one_digest() {
-    let judging = Judging::new();
-    let cards = [
-        judging.scorecard(&judging.judge(0), 80, 60),
-        judging.scorecard(&judging.judge(1), 70, 90),
-    ];
-
-    judging.seal(&cards);
-
-    assert_eq!(judging.fixture.client.phase(), Phase::Reveal);
-    assert!(judging.fixture.client.try_score_root().is_ok());
-}
-
-/// The reveal needs no signature. The proof is the authorization, which is what
-/// lets a participant open every scorecard themselves rather than waiting for
-/// somebody to publish them.
-#[test]
-fn anyone_can_open_a_sealed_scorecard_with_its_proof() {
-    let judging = Judging::new();
-    let cards = [
-        judging.scorecard(&judging.judge(0), 80, 60),
-        judging.scorecard(&judging.judge(1), 70, 90),
-    ];
-    let proofs = judging.seal(&cards);
-
-    judging.fixture.env.set_auths(&[]);
-    let weighted = judging
-        .fixture
-        .client
-        .reveal_score(&cards[0], &proofs.get(0).unwrap());
-
-    assert_eq!(weighted, 80 * 6_000 + 60 * 4_000);
-    assert_eq!(
-        judging
-            .fixture
-            .client
-            .score(&judging.team, &judging.judge(0)),
-        weighted
-    );
-}
-
-#[test]
-fn the_tally_averages_every_scorecard_that_was_opened() {
-    let judging = Judging::new();
-    let cards = [
-        judging.scorecard(&judging.judge(0), 80, 60),
-        judging.scorecard(&judging.judge(1), 70, 90),
-    ];
-    let proofs = judging.seal(&cards);
-
-    for index in 0..2u32 {
-        judging
-            .fixture
-            .client
-            .reveal_score(&cards[index as usize], &proofs.get(index).unwrap());
+    for wrong in [
+        teams(&fixture, []),
+        teams(&fixture, [1]),
+        teams(&fixture, [1, 1]),
+        teams(&fixture, [1, 2, 3]),
+    ] {
+        assert_eq!(
+            fixture
+                .client
+                .try_propose_winners(&fixture.judge(0), &payments(), &wrong)
+                .err(),
+            Some(Ok(Error::WinnersInvalid))
+        );
     }
 
-    let tally = judging.fixture.client.score_tally(&judging.team);
-    let first = 80 * 6_000 + 60 * 4_000;
-    let second = 70 * 6_000 + 90 * 4_000;
-
-    assert_eq!(tally.count, 2);
-    assert_eq!(tally.total, (first + second) as u64);
-}
-
-/// The check the whole sealed design rests on: a scorecard the sealer did not
-/// commit to cannot be smuggled in at the reveal.
-#[test]
-fn a_scorecard_that_was_never_sealed_is_refused() {
-    let judging = Judging::new();
-    let cards = [
-        judging.scorecard(&judging.judge(0), 80, 60),
-        judging.scorecard(&judging.judge(1), 70, 90),
-    ];
-    let proofs = judging.seal(&cards);
-
-    let forged = judging.scorecard(&judging.judge(2), 100, 100);
-
     assert_eq!(
-        judging
-            .fixture
+        fixture
             .client
-            .try_reveal_score(&forged, &proofs.get(0).unwrap())
+            .try_propose_winners(
+                &fixture.judge(0),
+                &symbol_short!("defi"),
+                &teams(&fixture, [1])
+            )
             .err(),
-        Some(Ok(Error::ProofDoesNotMatchRoot))
+        Some(Ok(Error::WinnersInvalid))
     );
 }
 
-/// Editing a sealed scorecard changes its leaf, so the proof stops matching.
+/// Two places and one project is an ordinary small track, and it still has a
+/// winner.
 #[test]
-fn a_scorecard_altered_after_sealing_is_refused() {
-    let judging = Judging::new();
-    let cards = [
-        judging.scorecard(&judging.judge(0), 80, 60),
-        judging.scorecard(&judging.judge(1), 70, 90),
-    ];
-    let proofs = judging.seal(&cards);
+fn a_track_with_fewer_projects_than_places_names_them_all() {
+    let fixture = Fixture::judging(1);
+    fixture.choose(&payments(), &teams(&fixture, [1]));
+    fixture.client.finalize_results();
 
-    let improved = judging.scorecard(&judging.judge(0), 100, 100);
+    assert_eq!(fixture.client.ranking(&payments()).len(), 1);
+}
 
+/// Each track is its own decision. Closing on the first would leave the other
+/// track's money with nobody to go to.
+#[test]
+fn every_track_with_projects_has_to_be_decided() {
+    let fixture = Fixture::funded_and_open();
+    let opens_at = fixture.client.state().schedule.registration_opens_at;
+    fixture.env.ledger().set_timestamp(opens_at + 3_600);
+    let paid = fixture.enter(&payments());
+    let lent = fixture.enter(&symbol_short!("defi"));
+    fixture.close_submissions();
+
+    fixture.choose(&payments(), &teams(&fixture, [paid]));
     assert_eq!(
-        judging
-            .fixture
+        fixture.client.try_finalize_results().err(),
+        Some(Ok(Error::WinnersNotChosen))
+    );
+
+    fixture.choose(&symbol_short!("defi"), &teams(&fixture, [lent]));
+    fixture.client.finalize_results();
+    assert_eq!(
+        fixture
             .client
-            .try_reveal_score(&improved, &proofs.get(0).unwrap())
-            .err(),
-        Some(Ok(Error::ProofDoesNotMatchRoot))
+            .ranking(&symbol_short!("defi"))
+            .get(0)
+            .unwrap()
+            .team,
+        lent
     );
 }
 
+/// The organizer may take out a spam entry while the judges are reading, but a
+/// list that may name it has to be made again.
 #[test]
-fn the_same_scorecard_cannot_be_opened_twice() {
-    let judging = Judging::new();
-    let cards = [
-        judging.scorecard(&judging.judge(0), 80, 60),
-        judging.scorecard(&judging.judge(1), 70, 90),
-    ];
-    let proofs = judging.seal(&cards);
-
-    judging
-        .fixture
+fn an_entry_removed_during_judging_reopens_its_track() {
+    let fixture = Fixture::judging(3);
+    fixture
         .client
-        .reveal_score(&cards[0], &proofs.get(0).unwrap());
+        .propose_winners(&fixture.judge(0), &payments(), &teams(&fixture, [1, 2]));
+    fixture.client.invalidate_submission(&1, &reason(&fixture));
 
     assert_eq!(
-        judging
-            .fixture
+        fixture.client.winners(&payments()).status,
+        PickStatus::Refused
+    );
+    assert_eq!(
+        fixture
             .client
-            .try_reveal_score(&cards[0], &proofs.get(0).unwrap())
+            .try_propose_winners(&fixture.judge(0), &payments(), &teams(&fixture, [1, 2]))
             .err(),
-        Some(Ok(Error::ScorecardAlreadyRecorded))
+        Some(Ok(Error::SubmissionNotEligible))
     );
+    fixture.choose(&payments(), &teams(&fixture, [2, 3]));
 }
 
-/// Without this the recusal would be cosmetic: the sealer could include a card
-/// from a judge who publicly stepped away and it would still count.
+/// An organizer able to remove a chosen winner would be able to veto the bench
+/// one project at a time.
 #[test]
-fn a_scorecard_from_a_judge_who_stepped_away_is_refused() {
-    let judging = Judging::new();
-    let judge = judging.judge(0);
-    judging.fixture.client.recuse(&judge, &judging.team);
-
-    let cards = [
-        judging.scorecard(&judge, 80, 60),
-        judging.scorecard(&judging.judge(1), 70, 90),
-    ];
-    let proofs = judging.seal(&cards);
+fn the_organizer_cannot_remove_a_project_once_the_track_is_decided() {
+    let fixture = Fixture::judging(2);
+    fixture.choose(&payments(), &teams(&fixture, [1, 2]));
 
     assert_eq!(
-        judging
-            .fixture
+        fixture
             .client
-            .try_reveal_score(&cards[0], &proofs.get(0).unwrap())
+            .try_invalidate_submission(&1, &reason(&fixture))
             .err(),
-        Some(Ok(Error::JudgeRecused))
+        Some(Ok(Error::PickAlreadyMade))
     );
 }
 
-/// A second root would let the sealer replace the whole set after seeing what
-/// the first one produced.
-#[test]
-fn the_scorecards_can_only_be_sealed_once() {
-    let judging = Judging::new();
-    let cards = [
-        judging.scorecard(&judging.judge(0), 80, 60),
-        judging.scorecard(&judging.judge(1), 70, 90),
-    ];
-    judging.seal(&cards);
+mod standing_in {
+    use super::*;
 
-    let another = BytesN::from_array(&judging.fixture.env, &[9u8; 32]);
+    fn bench(entries: u32) -> Fixture {
+        Fixture::judging_with(entries, |rules| rules.ai_stands_in = true)
+    }
 
-    assert_eq!(
-        judging
-            .fixture
+    /// Without this a bench that went quiet would hold every winner's money.
+    #[test]
+    fn a_track_the_judges_left_open_takes_the_ai_order() {
+        let fixture = bench(3);
+        fixture
             .client
-            .try_publish_score_root(&another)
-            .err(),
-        Some(Ok(Error::WrongPhase))
-    );
-}
+            .propose_winners(&fixture.judge(0), &payments(), &teams(&fixture, [1, 2]));
+        close_the_window(&fixture);
 
-/// Sealing early would cut the judging window short.
-#[test]
-fn the_scorecards_cannot_be_sealed_before_the_window_closes() {
-    let judging = Judging::new();
-    let root = BytesN::from_array(&judging.fixture.env, &[1u8; 32]);
+        fixture
+            .client
+            .stand_in(&payments(), &teams(&fixture, [3, 2]));
+        fixture.client.finalize_results();
 
-    assert_eq!(
-        judging.fixture.client.try_publish_score_root(&root).err(),
-        Some(Ok(Error::DeadlineNotReached))
-    );
-}
+        let pick = fixture.client.winners(&payments());
+        assert_eq!(pick.status, PickStatus::ByAi);
+        assert_eq!(pick.proposed_by, None);
+        assert_eq!(fixture.client.ranking(&payments()).get(0).unwrap().team, 3);
+    }
 
-#[test]
-fn a_project_nobody_scored_has_no_average_rather_than_a_zero() {
-    let judging = Judging::new();
+    /// The judges were promised the whole window.
+    #[test]
+    fn the_ai_waits_for_the_window_to_shut() {
+        let fixture = bench(2);
 
-    assert_eq!(judging.fixture.client.score_tally(&judging.team).count, 0);
+        assert_eq!(
+            fixture
+                .client
+                .try_stand_in(&payments(), &teams(&fixture, [1, 2]))
+                .err(),
+            Some(Ok(Error::DeadlineNotReached))
+        );
+    }
+
+    #[test]
+    fn the_ai_never_overrules_an_agreed_list() {
+        let fixture = bench(2);
+        fixture.choose(&payments(), &teams(&fixture, [1, 2]));
+        close_the_window(&fixture);
+
+        assert_eq!(
+            fixture
+                .client
+                .try_stand_in(&payments(), &teams(&fixture, [2, 1]))
+                .err(),
+            Some(Ok(Error::PickAlreadyMade))
+        );
+    }
+
+    /// Entrants who were promised human judges cannot find out at the close
+    /// that a model decided.
+    #[test]
+    fn rules_without_the_clause_keep_the_ai_out() {
+        let fixture = Fixture::judging(2);
+        close_the_window(&fixture);
+
+        assert_eq!(
+            fixture
+                .client
+                .try_stand_in(&payments(), &teams(&fixture, [1, 2]))
+                .err(),
+            Some(Ok(Error::WrongJudgingMode))
+        );
+    }
+
+    /// A late bench is better than no result, for as long as the AI review has
+    /// not produced one either.
+    #[test]
+    fn judges_may_still_decide_after_the_window_if_nobody_else_has() {
+        let fixture = bench(2);
+        close_the_window(&fixture);
+        fixture.choose(&payments(), &teams(&fixture, [2, 1]));
+        fixture.client.finalize_results();
+
+        assert_eq!(fixture.client.phase(), Phase::Finalization);
+    }
 }

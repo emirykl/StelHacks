@@ -3,9 +3,8 @@ use soroban_sdk::{contracttype, Address, BytesN, Env, Symbol, Vec};
 use crate::constitution::{Constitution, Deadline};
 use crate::errors::Error;
 use crate::organizers::OrganizingTeam;
-use crate::results::{NoAwardCase, Placement};
+use crate::results::{NoAwardCase, Placement, WinnerPick};
 use crate::roster::{Registration, Team};
-use crate::scorecard::{CriterionTally, ScoreTally, Scorecard};
 use crate::sponsorship::{SponsorTrack, Sponsorship};
 use crate::state::{CancellationCase, ExtensionUsage, HackathonState};
 use crate::submission::{DisqualificationCase, Submission};
@@ -74,34 +73,12 @@ pub enum DataKey {
     Disqualification(u32),
     /// One judge's signature on that case.
     DisqualificationApproval(u32, Address),
-    /// A judge who stepped away from one project.
-    Recusal(Address, u32),
-    /// How many judges stepped away from one project, so the quorum can be
-    /// checked without walking the whole bench.
-    RecusalCount(u32),
-    /// The digest sealing every scorecard until the reveal.
-    ScoreRoot,
-    /// One judge's weighted total for one project, once revealed.
-    Score(u32, Address),
-    /// How many scorecards a project has had revealed, and their sum, so the
-    /// average never needs the whole list loaded.
-    ScoreTally(u32),
-    /// The digest sealing the AI review's scorecards, published before the
-    /// judging window closes.
-    AiRoot,
-    /// The AI review's opened scorecard for one project.
-    AiCard(u32),
-    /// The digest sealing every community ballot until the reveal.
-    BallotRoot,
-    /// Whether one wallet's ballot has been counted.
-    BallotCounted(Address),
-    /// How many points one project has been given, across every ballot.
-    VoteWeight(u32),
-    /// The largest total any project holds, which is the denominator the
-    /// community score is measured against.
-    TopVoteWeight,
-    /// One criterion's revealed scores for one project.
-    CriterionTally(u32, Symbol),
+    /// How many standing entries a track holds.
+    EntryCount(Symbol),
+    /// The winners a track's judges are answering, or have settled on.
+    Pick(Symbol),
+    /// One judge's answer to one round of that.
+    PickAnswer(Symbol, u32, Address),
     /// One track's finished ranking, in order.
     Ranking(Symbol),
     /// A prize position that is settled in full and can be reached no further.
@@ -420,199 +397,59 @@ pub fn save_disqualification_approval(env: &Env, team: u32, judge: &Address) {
     touch_entry(env, &key);
 }
 
-pub fn has_recused(env: &Env, judge: &Address, team: u32) -> bool {
+pub fn entry_count(env: &Env, track: &Symbol) -> u32 {
     env.storage()
         .persistent()
-        .has(&DataKey::Recusal(judge.clone(), team))
+        .get(&DataKey::EntryCount(track.clone()))
+        .unwrap_or(0)
 }
 
-pub fn save_recusal(env: &Env, judge: &Address, team: u32) {
-    let key = DataKey::Recusal(judge.clone(), team);
-    env.storage().persistent().set(&key, &true);
-    touch_entry(env, &key);
-
-    let count = recusal_count(env, team) + 1;
-    let counter = DataKey::RecusalCount(team);
-    env.storage().persistent().set(&counter, &count);
-    touch_entry(env, &counter);
+pub fn count_entry_in(env: &Env, track: &Symbol) {
+    save_entry_count(env, track, entry_count(env, track) + 1);
 }
 
-pub fn recusal_count(env: &Env, team: u32) -> u32 {
-    env.storage()
-        .persistent()
-        .get(&DataKey::RecusalCount(team))
-        .unwrap_or(0u32)
+pub fn count_entry_out(env: &Env, track: &Symbol) {
+    save_entry_count(env, track, entry_count(env, track).saturating_sub(1));
 }
 
-pub fn save_score_root(env: &Env, root: &BytesN<32>) {
-    env.storage().instance().set(&DataKey::ScoreRoot, root);
-    touch(env);
-}
-
-pub fn load_score_root(env: &Env) -> Result<BytesN<32>, Error> {
-    env.storage()
-        .instance()
-        .get(&DataKey::ScoreRoot)
-        .ok_or(Error::RootMissing)
-}
-
-pub fn has_score_root(env: &Env) -> bool {
-    env.storage().instance().has(&DataKey::ScoreRoot)
-}
-
-pub fn save_ai_root(env: &Env, root: &BytesN<32>) {
-    env.storage().instance().set(&DataKey::AiRoot, root);
-    touch(env);
-}
-
-pub fn load_ai_root(env: &Env) -> Result<BytesN<32>, Error> {
-    env.storage()
-        .instance()
-        .get(&DataKey::AiRoot)
-        .ok_or(Error::RootMissing)
-}
-
-pub fn has_ai_root(env: &Env) -> bool {
-    env.storage().instance().has(&DataKey::AiRoot)
-}
-
-pub fn save_ai_card(env: &Env, card: &Scorecard) {
-    let key = DataKey::AiCard(card.team);
-    env.storage().persistent().set(&key, card);
+fn save_entry_count(env: &Env, track: &Symbol, count: u32) {
+    let key = DataKey::EntryCount(track.clone());
+    env.storage().persistent().set(&key, &count);
     touch_entry(env, &key);
 }
 
-pub fn load_ai_card(env: &Env, team: u32) -> Option<Scorecard> {
-    env.storage().persistent().get(&DataKey::AiCard(team))
-}
-
-pub fn has_score(env: &Env, team: u32, judge: &Address) -> bool {
-    env.storage()
-        .persistent()
-        .has(&DataKey::Score(team, judge.clone()))
-}
-
-pub fn save_score(env: &Env, team: u32, judge: &Address, weighted: u32) {
-    let key = DataKey::Score(team, judge.clone());
-    env.storage().persistent().set(&key, &weighted);
-    touch_entry(env, &key);
-
-    let tally = load_score_tally(env, team);
-    let updated = ScoreTally {
-        count: tally.count + 1,
-        total: tally.total + weighted as u64,
-    };
-
-    let counter = DataKey::ScoreTally(team);
-    env.storage().persistent().set(&counter, &updated);
-    touch_entry(env, &counter);
-}
-
-pub fn load_score(env: &Env, team: u32, judge: &Address) -> Result<u32, Error> {
-    env.storage()
-        .persistent()
-        .get(&DataKey::Score(team, judge.clone()))
-        .ok_or(Error::NotFound)
-}
-
-pub fn bump_criterion_tally(env: &Env, team: u32, criterion: &Symbol, score: u32) {
-    let key = DataKey::CriterionTally(team, criterion.clone());
-    let tally = load_criterion_tally(env, team, criterion);
-
-    env.storage().persistent().set(
-        &key,
-        &CriterionTally {
-            count: tally.count + 1,
-            total: tally.total + score as u64,
-        },
-    );
+pub fn save_pick(env: &Env, track: &Symbol, pick: &WinnerPick) {
+    let key = DataKey::Pick(track.clone());
+    env.storage().persistent().set(&key, pick);
     touch_entry(env, &key);
 }
 
-pub fn load_criterion_tally(env: &Env, team: u32, criterion: &Symbol) -> CriterionTally {
+pub fn load_pick(env: &Env, track: &Symbol) -> Option<WinnerPick> {
     env.storage()
         .persistent()
-        .get(&DataKey::CriterionTally(team, criterion.clone()))
-        .unwrap_or(CriterionTally { count: 0, total: 0 })
+        .get(&DataKey::Pick(track.clone()))
 }
 
-pub fn load_score_tally(env: &Env, team: u32) -> ScoreTally {
-    env.storage()
-        .persistent()
-        .get(&DataKey::ScoreTally(team))
-        .unwrap_or(ScoreTally { count: 0, total: 0 })
-}
-
-pub fn save_ballot_root(env: &Env, root: &BytesN<32>) {
-    env.storage().instance().set(&DataKey::BallotRoot, root);
-    touch(env);
-}
-
-pub fn load_ballot_root(env: &Env) -> Result<BytesN<32>, Error> {
-    env.storage()
-        .instance()
-        .get(&DataKey::BallotRoot)
-        .ok_or(Error::RootMissing)
-}
-
-pub fn has_ballot_root(env: &Env) -> bool {
-    env.storage().instance().has(&DataKey::BallotRoot)
-}
-
-pub fn has_ballot_counted(env: &Env, voter: &Address) -> bool {
-    env.storage()
-        .persistent()
-        .has(&DataKey::BallotCounted(voter.clone()))
-}
-
-/// Counts one ballot, marking the voter so they cannot be counted again.
-/// Records that this wallet has spent its ballot, whatever it spent it on.
+/// Leaves the track to be decided afresh.
 //
-// Separate from the points themselves because the two answer different
-// questions. This one is what stops a second ballot from the same wallet, and
-// it has to be written even when every project the ballot named turned out to
-// be ruled out, or somebody whose choices all fell away could vote again.
-pub fn mark_voted(env: &Env, voter: &Address) {
-    let voted = DataKey::BallotCounted(voter.clone());
-    env.storage().persistent().set(&voted, &true);
-    touch_entry(env, &voted);
-}
-
-/// Adds one ballot's points to a project, and moves the top total if it leads.
-//
-// The top is held rather than searched for, because the community score
-// divides by it and finding it would mean reading every project on every
-// ranking. Saturating at the ceiling instead of overflowing: `MAX_VOTE_POWER`
-// keeps this inside a `u32` for any electorate that could exist, and a total
-// that somehow reached the top of the type should stop climbing rather than
-// wrap around to nothing.
-pub fn add_vote_weight(env: &Env, team: u32, weight: u32) {
-    let tally = vote_weight(env, team).saturating_add(weight);
-    let counter = DataKey::VoteWeight(team);
-    env.storage().persistent().set(&counter, &tally);
-    touch_entry(env, &counter);
-
-    if tally > top_vote_weight(env) {
-        env.storage()
-            .instance()
-            .set(&DataKey::TopVoteWeight, &tally);
-        touch(env);
+// The round is carried on rather than reset, because the answers are keyed by
+// it: starting again at one would find the old round's answers waiting.
+pub fn drop_pick(env: &Env, track: &Symbol) {
+    if let Some(pick) = load_pick(env, track) {
+        save_pick(env, track, &pick.dropped());
     }
 }
 
-/// Every point this project was given, across every ballot counted so far.
-pub fn vote_weight(env: &Env, team: u32) -> u32 {
+pub fn has_pick_answer(env: &Env, track: &Symbol, round: u32, judge: &Address) -> bool {
     env.storage()
         .persistent()
-        .get(&DataKey::VoteWeight(team))
-        .unwrap_or(0u32)
+        .has(&DataKey::PickAnswer(track.clone(), round, judge.clone()))
 }
 
-pub fn top_vote_weight(env: &Env) -> u32 {
-    env.storage()
-        .instance()
-        .get(&DataKey::TopVoteWeight)
-        .unwrap_or(0u32)
+pub fn save_pick_answer(env: &Env, track: &Symbol, round: u32, judge: &Address) {
+    let key = DataKey::PickAnswer(track.clone(), round, judge.clone());
+    env.storage().persistent().set(&key, &true);
+    touch_entry(env, &key);
 }
 
 pub fn save_ranking(env: &Env, track: &Symbol, ranking: &Vec<Placement>) {

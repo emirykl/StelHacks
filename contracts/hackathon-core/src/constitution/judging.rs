@@ -1,36 +1,22 @@
 use soroban_sdk::{contracttype, Address};
 
-/// How judges seal their scorecards until the reveal.
+/// Who the event trusts to run its judging off chain.
 //
-// The easy mode carries the address that will seal them, because that address
-// is the one piece of trust this design does not remove and hiding it would be
-// dishonest. A participant reading the rules sees exactly who collects the
-// scorecards and publishes their root, and knows that if that party leaves one
-// out, the judge it belonged to can prove it.
+// What judges and the AI review score is never published, so the chain cannot
+// vouch for it. What it can do is name, before anybody enters, the one service
+// allowed to hand in the AI review's order for a track the judges left open.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum JudgingMode {
-    /// The judge signs a scorecard off chain in a single action, paying no fee
-    /// and never having to come back. The collection service publishes a Merkle
-    /// root when the window closes, and the leaves at the reveal.
-    //
-    // This is the default because the alternative loses scorecards. A judge who
-    // must return to reveal is a judge who sometimes does not, and a missing
-    // scorecard breaks the quorum for a project that did nothing wrong. The
-    // cost is that the collection service could in theory omit a scorecard,
-    // which is why every submission returns a signed receipt and every judge
-    // gets an inclusion proof the moment the root is published.
+    /// This address may stand in with the AI review's order, once the window
+    /// has shut and only where the rules allow it.
     Easy(Address),
-    /// The judge writes a commitment on chain themselves and opens it
-    /// themselves. Two transactions, no trust in any service.
-    //
-    // For events where the prize is large enough, or the dispute risk high
-    // enough, that the easy mode's trust assumption is not acceptable.
+    /// Nobody may. The judges decide or nothing is decided.
     Strict,
 }
 
 impl JudgingMode {
-    /// The address allowed to seal the scorecards, if any.
+    /// The address allowed to stand in, if any.
     pub fn sealer(&self) -> Option<Address> {
         match self {
             JudgingMode::Easy(sealer) => Some(sealer.clone()),

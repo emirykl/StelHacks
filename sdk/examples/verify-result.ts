@@ -5,20 +5,13 @@
  *
  *     npx tsx examples/verify-result.ts C<contract id> payments
  *
- * Nothing here reads a database and nothing takes the outcome on trust. It
- * fetches the rules, proves they are the rules that were locked, fetches
- * everything the ranking was derived from, derives the ranking again, and
- * compares. If the two differ, the published result is not the one the
- * published data produces.
+ * Nothing here reads a database. It proves the rules are the rules that were
+ * locked, shows who settled the track's winners, and checks that the result the
+ * vault pays on is that same list. How judges scored is not published, so it is
+ * not something this can recompute.
  */
 
-import {
-  HackathonCore,
-  hashConstitution,
-  rankTrack,
-  toHex,
-  type ProjectData,
-} from "../src/index.js";
+import { HackathonCore, hashConstitution, PickStatus, toHex } from "../src/index.js";
 
 const [contractId, track] = process.argv.slice(2);
 
@@ -41,67 +34,19 @@ if (toHex(hashConstitution(constitution)) !== published.toString("hex")) {
   throw new Error("the rules being served are not the rules that were locked");
 }
 
-// Everything the ranking was derived from, straight off the chain.
-const teams = (await core.team_count()).result;
-const topVotes = (await core.top_vote_weight()).result;
+const pick = (await core.winners({ track })).result.unwrap();
+const ranking = (await core.ranking({ track })).result.unwrap();
 
-const projects: ProjectData[] = [];
-
-for (let team = 1; team <= teams; team += 1) {
-  const submission = (await core.submission({ team_id: team })).result;
-
-  // A team that founded but never entered has no submission, which is not an
-  // error and simply means there is nothing to rank.
-  if (submission.isErr()) {
-    continue;
-  }
-
-  const entry = submission.unwrap();
-
-  const scores = (await core.score_tally({ team_id: team })).result;
-  const criterionTallies: ProjectData["criterionTallies"] = {};
-
-  // Only the criteria the tie break chain names are ever read, so only those
-  // are worth fetching.
-  for (const rule of constitution.tie_break) {
-    if (rule.tag === "Criterion") {
-      const tally = (await core.criterion_tally({ team_id: team, criterion: rule.values[0] }))
-        .result;
-      criterionTallies[rule.values[0]] = { count: tally.count, total: tally.total };
-    }
-  }
-
-  projects.push({
-    team,
-    track: entry.track,
-    submittedAt: entry.submitted_at,
-    valid: entry.status === 0,
-    scores: { count: scores.count, total: scores.total },
-    votes: (await core.vote_weight({ team_id: team })).result,
-    criterionTallies,
-  });
-}
-
-const derived = rankTrack(constitution, track, projects, topVotes);
-const publishedRanking = (await core.ranking({ track })).result.unwrap();
-
-const show = (placement: { rank: number; team: number; final_score: number }) =>
-  `${placement.rank}. team ${placement.team} (${placement.final_score})`;
-
-console.log("derived here: ", derived.map(show).join(", "));
-console.log("published:    ", publishedRanking.map(show).join(", "));
+console.log(
+  pick.status === PickStatus.ByAi
+    ? "The judges left this track open, so the AI review's order stands."
+    : `Proposed by ${pick.proposed_by}, agreed by ${pick.agreed}, refused by ${pick.refused}.`,
+);
+console.log(ranking.map((placement) => `${placement.rank}. team ${placement.team}`).join("\n"));
 
 const agree =
-  derived.length === publishedRanking.length &&
-  derived.every((placement, index) => {
-    const theirs = publishedRanking[index]!;
+  pick.teams.length === ranking.length &&
+  ranking.every((placement, at) => placement.team === pick.teams[at]);
 
-    return (
-      placement.team === theirs.team &&
-      placement.rank === theirs.rank &&
-      placement.final_score === theirs.final_score
-    );
-  });
-
-console.log(agree ? "\nThe published ranking is the one this data produces." : "\nThey disagree.");
+console.log(agree ? "\nThe result is the list that was settled." : "\nThey disagree.");
 process.exitCode = agree ? 0 : 1;

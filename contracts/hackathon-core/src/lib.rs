@@ -3,10 +3,9 @@
 //! The authority for a single hackathon.
 //!
 //! It holds the locked constitution, enforces the lifecycle, records submissions,
-//! judge scorecards and community votes, and computes the final ranking. Nothing
-//! outside this contract is allowed to decide who won.
+//! and takes the winners from the judges the rules named. What the judges and the
+//! AI review scored stays off chain; who won, and who agreed to it, does not.
 
-mod ballot;
 mod constitution;
 mod contract;
 mod errors;
@@ -14,12 +13,10 @@ mod events;
 #[cfg(test)]
 mod fixtures;
 mod hashing;
-mod merkle;
 mod organizers;
 mod phase;
 mod results;
 mod roster;
-mod scorecard;
 mod sponsorship;
 mod state;
 mod storage;
@@ -28,7 +25,6 @@ mod submission;
 mod test;
 mod vault;
 
-pub use ballot::{validate_ballot, VoteChoice};
 pub use constitution::{
     total_prize_amount, validate_prize_tiers, validate_tie_break, Constitution, Criterion,
     Deadline, DiscretionPolicy, ExtensionPolicy, JudgeAssignment, JudgingMode, PlatformFee,
@@ -40,14 +36,11 @@ pub use constitution::{
 };
 pub use contract::{DeadlineMove, HackathonCore, HackathonCoreClient};
 pub use errors::Error;
-pub use hashing::{ballot_leaf, hash_constitution, hash_submission_metadata, scorecard_leaf};
+pub use hashing::{hash_constitution, hash_submission_metadata};
 pub use organizers::OrganizingTeam;
 pub use phase::Phase;
-pub use results::{
-    community_score, compare, final_score, Candidate, DecidedBy, NoAwardCase, Placement,
-};
+pub use results::{NoAwardCase, PickStatus, Placement, WinnerPick};
 pub use roster::{ApplicationStatus, Registration, Team};
-pub use scorecard::{CriterionScore, CriterionTally, ScoreTally, Scorecard, MAX_WEIGHTED_SCORE};
 pub use sponsorship::{Split, Sponsorship, MAX_SPONSORSHIPS};
 pub use state::{ExtensionUsage, HackathonState};
 pub use storage::DataKey;

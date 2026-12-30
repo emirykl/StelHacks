@@ -58,9 +58,13 @@ pub struct Constitution {
     pub tracks: Vec<Track>,
     /// Authorized judges and their track assignments.
     pub judges: Vec<JudgeAssignment>,
-    /// Valid scorecards a project needs before the result can be finalized.
+    /// Judges a track has to have before the rules can be locked.
+    //
+    // It used to be the scorecards a project needed on chain. Scores stay off
+    // chain now and more than half of the bench decides, so this only holds the
+    // organizer to the bench they announced.
     pub judge_quorum: u32,
-    /// How scorecards are sealed until the reveal.
+    /// The collection service this event trusts with the judging.
     pub judging_mode: JudgingMode,
     /// Whether the AI review's scores count for a judge who never scored.
     //

@@ -8,8 +8,6 @@
 //! product's promises live at that level, so this is where they are checked.
 
 mod adversarial;
-mod ai;
-mod community;
 mod discretion;
 mod funding;
 mod interop;
@@ -21,13 +19,12 @@ mod setup;
 mod sponsorship;
 mod submission;
 
-use soroban_sdk::testutils::{Address as _, IssuerFlags};
-use soroban_sdk::{Address, BytesN, Env, Vec};
+use soroban_sdk::testutils::{Address as _, IssuerFlags, Ledger};
+use soroban_sdk::{symbol_short, Address, BytesN, Env, String, Symbol, Vec};
 
 use crate::constitution::{Constitution, RegistrationPolicy};
 use crate::contract::{HackathonCore, HackathonCoreClient};
 use crate::fixtures::{sample_constitution, sample_constitution_paying};
-use crate::merkle;
 
 /// A registered contract with an organizer holding it, and authorization
 /// mocked so a test can say what it is about rather than restating signatures.
@@ -122,6 +119,70 @@ impl Fixture {
         fixture
     }
 
+    /// A hackathon in its judging window with `entries` solo projects entered in
+    /// the payments track, numbered from one.
+    pub fn judging(entries: u32) -> Fixture {
+        Fixture::judging_with(entries, |_| {})
+    }
+
+    pub fn judging_with(entries: u32, edit: impl FnOnce(&mut Constitution)) -> Fixture {
+        let fixture = Fixture::funded_and_open_with(edit);
+        let opens_at = fixture.client.state().schedule.registration_opens_at;
+        fixture.env.ledger().set_timestamp(opens_at + 3_600);
+
+        for _ in 0..entries {
+            fixture.enter(&symbol_short!("payments"));
+        }
+
+        fixture.close_submissions();
+
+        fixture
+    }
+
+    /// One person, approved, entering a project alone.
+    pub fn enter(&self, track: &Symbol) -> u32 {
+        let captain = Address::generate(&self.env);
+        self.client.apply(&captain);
+        self.client.approve_application(&self.organizer, &captain);
+
+        let team = self.client.create_team(&captain);
+        self.client.submit_project(
+            &captain,
+            &team,
+            track,
+            &BytesN::from_array(&self.env, &[1u8; 32]),
+            &String::from_str(&self.env, "ipfs://cid"),
+        );
+
+        team
+    }
+
+    /// Walks the clock past submissions and screening into judging.
+    pub fn close_submissions(&self) {
+        let schedule = self.client.state().schedule;
+
+        self.env
+            .ledger()
+            .set_timestamp(schedule.submission_closes_at + 1);
+        self.client.advance_phase();
+        self.env
+            .ledger()
+            .set_timestamp(schedule.screening_closes_at + 1);
+        self.client.advance_phase();
+    }
+
+    pub fn judge(&self, index: u32) -> Address {
+        self.client.constitution().judges.get(index).unwrap().judge
+    }
+
+    /// Two of the three judges settling a track on these projects, in order.
+    pub fn choose(&self, track: &Symbol, teams: &Vec<u32>) {
+        self.client.propose_winners(&self.judge(0), track, teams);
+        let round = self.client.winners(track).round;
+        self.client
+            .answer_winners(&self.judge(1), track, &round, &true);
+    }
+
     /// A locked hackathon whose prize asset is a token contract that exists, so
     /// a vault can be bound to it and money can actually move.
     pub fn locked_with_asset() -> Fixture {
@@ -147,67 +208,4 @@ impl Fixture {
 
         fixture
     }
-}
-/// A tree over any number of leaves, with a proof for each one.
-///
-/// A level with an odd count promotes its last node unchanged, which is what
-/// the real collection service will do too: three judges scoring two projects
-/// is six scorecards, and six is not a power of two.
-pub fn build_tree(
-    env: &soroban_sdk::Env,
-    leaves: &Vec<BytesN<32>>,
-) -> (BytesN<32>, Vec<Vec<BytesN<32>>>) {
-    let count = leaves.len();
-
-    let mut proofs = Vec::new(env);
-    let mut positions = Vec::new(env);
-    for index in 0..count {
-        proofs.push_back(Vec::new(env));
-        positions.push_back(index);
-    }
-
-    let mut level = leaves.clone();
-
-    while level.len() > 1 {
-        for leaf in 0..count {
-            let position = positions.get(leaf).unwrap();
-
-            let sibling = if position.is_multiple_of(2) {
-                if position + 1 < level.len() {
-                    Some(position + 1)
-                } else {
-                    None
-                }
-            } else {
-                Some(position - 1)
-            };
-
-            if let Some(sibling) = sibling {
-                let mut proof = proofs.get(leaf).unwrap();
-                proof.push_back(level.get(sibling).unwrap());
-                proofs.set(leaf, proof);
-            }
-
-            positions.set(leaf, position / 2);
-        }
-
-        let mut next = Vec::new(env);
-        let mut at = 0;
-        while at < level.len() {
-            if at + 1 < level.len() {
-                next.push_back(merkle::node(
-                    env,
-                    &level.get(at).unwrap(),
-                    &level.get(at + 1).unwrap(),
-                ));
-            } else {
-                next.push_back(level.get(at).unwrap());
-            }
-            at += 2;
-        }
-
-        level = next;
-    }
-
-    (level.get(0).unwrap(), proofs)
 }

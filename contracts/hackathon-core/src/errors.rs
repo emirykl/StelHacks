@@ -77,7 +77,7 @@ pub enum Error {
 
     // Registration, teams and submissions
     /// The record named does not exist: no such application, team, submission,
-    /// track, scorecard or prize position. The entry point says which.
+    /// track, list of winners or prize position. The entry point says which.
     NotFound = 40,
     /// The application is not in the state the call needs: already filed, or
     /// already decided.
@@ -91,28 +91,15 @@ pub enum Error {
     SubmissionNotEligible = 44,
 
     // Judging
-    /// The scorecard does not fit the rubric: a missing criterion, an unknown
-    /// one, or a score outside the allowed range.
-    ScorecardInvalid = 50,
-    ScorecardAlreadyRecorded = 51,
-    /// This judge stepped away from this project, or is being asked to step
-    /// away from it twice.
-    JudgeRecused = 52,
     WrongJudgingMode = 53,
-    /// The sealing digest is already published and cannot be replaced. Covers
-    /// scorecards and ballots alike.
-    RootAlreadyPublished = 54,
-    RootMissing = 55,
-    ProofDoesNotMatchRoot = 56,
-
-    // Community vote
-    VoterNotEligible = 60,
-    CommunityVoteDisabled = 62,
-    BallotAlreadyCounted = 63,
-    /// The ballot is not the shape the locked rules describe: too many choices,
-    /// none at all, a project named twice or out of order, a choice worth
-    /// nothing, or a total that is not the power the rules hand out.
-    BallotMalformed = 64,
+    /// The list of winners cannot be paid as it stands: too long, too short, a
+    /// project named twice, or one from another track.
+    WinnersInvalid = 57,
+    /// The track already has its winners, or another judge's list is still
+    /// being answered.
+    PickAlreadyMade = 58,
+    /// The list answered is not the one now in front of the judges.
+    PickNotOpen = 59,
 
     // Discretion: disqualification, no award, cancellation
     /// A case of this kind is already running against this subject.
@@ -123,12 +110,14 @@ pub enum Error {
     JudgeApprovalThresholdNotMet = 73,
     AppealWindowOpen = 74,
     AppealWindowClosed = 75,
-    /// The ranking cannot close while a case is still undecided.
+    /// The result cannot close while a case is still undecided.
     DisqualificationUnresolved = 76,
     NoAwardNotDeclarable = 77,
 
     // Result and settlement
     ResultsNotFinalized = 80,
+    /// A track that has projects has no winners yet.
+    WinnersNotChosen = 89,
     SafetyWindowOpen = 81,
     SettlementPaused = 82,
     SettlementNotPaused = 83,

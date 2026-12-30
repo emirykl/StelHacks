@@ -40,26 +40,20 @@ fn the_lifecycle_never_skips_a_stage() {
         .set_timestamp(schedule.screening_closes_at + 1);
     assert_eq!(fixture.client.advance_phase(), Phase::Judging);
 
-    fixture
-        .env
-        .ledger()
-        .set_timestamp(schedule.judging_closes_at + 1);
-    assert_eq!(fixture.client.advance_phase(), Phase::Reveal);
-
-    // The reveal ends on an action, not on the clock, so the same call that
-    // carried the last three stages stops working here no matter how far the
-    // ledger timestamp is pushed.
+    // Judging ends on winners, not on the clock, so the same call that carried
+    // the last two stages stops working here no matter how far the ledger
+    // timestamp is pushed.
     fixture.env.ledger().set_timestamp(u64::MAX);
     assert_eq!(
         fixture.client.try_advance_phase().err(),
         Some(Ok(Error::WrongPhase))
     );
-    assert_eq!(fixture.client.phase(), Phase::Reveal);
+    assert_eq!(fixture.client.phase(), Phase::Judging);
 }
 
 /// A stage waiting on somebody doing the work cannot be ended by waiting. If
-/// the clock could close the reveal, a hackathon would reach finalization with
-/// scorecards still sealed and rank a field nobody had scored.
+/// the clock could close judging, a hackathon would reach finalization with no
+/// winners chosen and nobody to pay.
 #[test]
 fn a_stage_that_ends_on_an_action_is_never_ended_by_the_clock() {
     for fixture in [Fixture::created(), Fixture::locked()] {
@@ -131,8 +125,8 @@ fn a_hackathon_still_being_funded_accepts_no_part_of_the_event() {
     );
 }
 
-/// A running hackathon is not a finished one. Nothing downstream of the reveal
-/// may reach into a stage where scorecards are still being collected.
+/// A running hackathon is not a finished one. Nothing downstream of the result
+/// may reach into a stage where projects are still arriving.
 #[test]
 fn a_running_hackathon_accepts_nothing_from_the_end_of_the_event() {
     let fixture = Fixture::funded_and_open();
@@ -172,7 +166,7 @@ fn a_running_hackathon_accepts_nothing_from_the_end_of_the_event() {
     );
 }
 
-/// Screening runs before any scorecard exists, and the submission window is
+/// Screening runs before any judge has read anything, and the submission window is
 /// shut by then. Letting a project arrive or change afterwards would mean the
 /// entry a judge scores is not the entry that was pinned.
 #[test]

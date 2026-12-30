@@ -70,17 +70,6 @@ impl Registration {
         self.status == ApplicationStatus::Approved
     }
 
-    /// Whether this person may cast a community ballot.
-    //
-    // Approval alone is not enough. The registration deadline is the snapshot
-    // that fixes the electorate, so an approval granted after it lets someone
-    // take part in the event without ever gaining a vote. Without this, an
-    // organizer could wave through a hundred friends on the morning of the
-    // vote and decide the result.
-    pub fn may_vote(&self, registration_closes_at: u64) -> bool {
-        self.is_approved() && self.decided_at <= registration_closes_at
-    }
-
     fn require_pending(&self) -> Result<(), Error> {
         match self.status {
             ApplicationStatus::Pending => Ok(()),
@@ -222,8 +211,6 @@ mod test {
 
     use super::*;
     use soroban_sdk::testutils::Address as _;
-
-    const DAY: u64 = 24 * 60 * 60;
 
     fn reason(env: &Env) -> BytesN<32> {
         BytesN::from_array(env, &[3u8; 32])
@@ -388,35 +375,6 @@ mod test {
             approved.reject(300, reason(&env)).err(),
             Some(Error::ApplicationNotPending)
         );
-    }
-
-    /// The check that stops an organizer waving through a hundred friends on
-    /// the morning of the vote.
-    #[test]
-    fn an_approval_after_the_registration_deadline_carries_no_vote() {
-        let env = Env::default();
-        let deadline = 7 * DAY;
-
-        let in_time = Registration::pending(&env, DAY)
-            .approve(&env, deadline)
-            .unwrap();
-        let late = Registration::pending(&env, DAY)
-            .approve(&env, deadline + 1)
-            .unwrap();
-
-        assert!(in_time.may_vote(deadline));
-        assert!(late.is_approved(), "they still take part");
-        assert!(!late.may_vote(deadline), "but they do not vote");
-    }
-
-    #[test]
-    fn a_refused_applicant_never_votes() {
-        let env = Env::default();
-        let rejected = Registration::pending(&env, 100)
-            .reject(200, reason(&env))
-            .unwrap();
-
-        assert!(!rejected.may_vote(u64::MAX));
     }
 
     #[test]

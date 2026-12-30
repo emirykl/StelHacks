@@ -24,16 +24,10 @@ the two suites red, and the file is what says which side moved.
 | `constitution.sha256` | Its digest, which is what a lock stores on chain |
 | `submission.xdr.hex` | The canonical submission metadata, XDR encoded |
 | `submission.sha256` | Its digest, which is what pins a project at the deadline |
-| `scorecard-leaf.sha256` | The leaf a judge's scorecard occupies in the sealed tree |
-| `ai-scorecard-leaf.sha256` | The same scorecard as a leaf of the AI review's tree, under its own domain |
-| `ballot-leaf.sha256` | The leaf a community ballot occupies |
-| `merkle-root.sha256` | The two leaves above, combined into one node |
 | `event-project-submitted.hex` | One real `ProjectSubmitted` event, whole, as the chain emitted it |
-| `ranking.txt` | A finished ranking, with everything it was derived from |
 
 Digests and encodings are hex, one value per file and nothing else, so a value
-that moves shows up as a changed line rather than as a blob. `ranking.txt` is
-lines of `key=value` because it carries a whole scenario rather than one number.
+that moves shows up as a changed line rather than as a blob.
 
 Bytes are committed alongside digests on purpose. A digest that moved while the
 bytes did not means the hashing changed; bytes that moved mean the type itself

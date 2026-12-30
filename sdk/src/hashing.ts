@@ -1,8 +1,10 @@
-import { Address, hash, xdr } from "@stellar/stellar-sdk";
-import type { Constitution, SubmissionMetadata, Scorecard, VoteChoice } from "hackathon-core";
+import { hash, xdr } from "@stellar/stellar-sdk";
+import type { Constitution, SubmissionMetadata } from "hackathon-core";
 
-import { leaf, type Digest } from "./merkle.js";
 import { spec } from "./spec.js";
+
+/** Thirty two bytes of SHA-256. */
+export type Digest = Uint8Array;
 
 /**
  * Domain separators, matching `hashing.rs` byte for byte.
@@ -15,9 +17,6 @@ import { spec } from "./spec.js";
  */
 const CONSTITUTION_DOMAIN = "stelhacks.v1.constitution";
 const SUBMISSION_DOMAIN = "stelhacks.v1.submission";
-const SCORECARD_DOMAIN = "stelhacks.v1.scorecard";
-const AI_SCORECARD_DOMAIN = "stelhacks.v1.ai_scorecard";
-const BALLOT_DOMAIN = "stelhacks.v1.ballot";
 
 /**
  * The XDR encoding of a value, as the contract would produce it.
@@ -52,60 +51,6 @@ export function hashConstitution(constitution: Constitution): Digest {
  */
 export function hashSubmissionMetadata(metadata: SubmissionMetadata): Digest {
   return digest(SUBMISSION_DOMAIN, encode(metadata, "SubmissionMetadata"));
-}
-
-/**
- * The leaf a scorecard occupies in the sealed tree.
- *
- * The judge's address is part of the payload, so one judge's scorecard cannot
- * be counted as another's, and the team is part of it so a scorecard cannot be
- * moved between projects after the fact.
- */
-export function scorecardLeaf(scorecard: Scorecard): Digest {
-  return leaf(tagged(SCORECARD_DOMAIN, encode(scorecard, "Scorecard")));
-}
-
-/**
- * The leaf an AI review scorecard occupies in the AI tree.
- *
- * Its own domain, so a leaf from one tree can never open under the other's
- * root even though both carry a `Scorecard`.
- */
-export function aiScorecardLeaf(scorecard: Scorecard): Digest {
-  return leaf(tagged(AI_SCORECARD_DOMAIN, encode(scorecard, "Scorecard")));
-}
-
-/**
- * The leaf a community ballot occupies.
- *
- * The whole ballot rather than one choice of it: the address in XDR, then how
- * many choices follow as four big endian bytes, then each team and weight as
- * four more. The count is what stops two different ballots from concatenating
- * into the same bytes, and the order is the ascending one the contract insists
- * on, so a page that sorted its choices differently would seal a digest the
- * contract will not recognise.
- *
- * Nothing about the voter is hidden here; the tally is sealed until the reveal,
- * and after it every ballot is open for anyone to recount.
- */
-export function ballotLeaf(voter: string, choices: readonly VoteChoice[]): Digest {
-  // An address is a built in value rather than one of the contract's own types,
-  // so it does not go through the spec; the SDK already knows its encoding.
-  const address = new Uint8Array(new Address(voter).toScVal().toXDR());
-
-  const body = [u32(choices.length)];
-  for (const choice of choices) {
-    body.push(u32(choice.team), u32(choice.weight));
-  }
-
-  return leaf(concat(text(BALLOT_DOMAIN), address, ...body));
-}
-
-function u32(value: number): Uint8Array {
-  const bytes = new Uint8Array(4);
-  new DataView(bytes.buffer).setUint32(0, value, false);
-
-  return bytes;
 }
 
 function digest(domain: string, body: Uint8Array): Digest {

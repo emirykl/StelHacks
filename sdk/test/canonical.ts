@@ -110,29 +110,3 @@ export function canonicalMetadata(): SubmissionMetadata {
     track: "payments",
   };
 }
-
-/**
- * The ballot the contract hashes, written here from the numbers rather than
- * read from anything the Rust side produced.
- *
- * Two choices of different weights, because a single choice would hash the same
- * whether or not the encoding carried the count and the order — the two things
- * a second implementation is most likely to leave out.
- */
-export function canonicalBallot(): VoteChoice[] {
-  return [
-    { team: 2, weight: 7 },
-    { team: 5, weight: 3 },
-  ];
-}
-
-export function canonicalScorecard(): Scorecard {
-  return {
-    judge: JUDGES[0]!,
-    team: 1,
-    scores: [
-      { criterion: "technical", score: 82 },
-      { criterion: "novelty", score: 64 },
-    ],
-  };
-}

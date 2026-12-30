@@ -13,7 +13,7 @@
 //! enough to prove the point for a call that would only ever run at settlement.
 
 use soroban_sdk::testutils::Address as _;
-use soroban_sdk::{symbol_short, Address, BytesN, String};
+use soroban_sdk::{symbol_short, vec, Address, BytesN, String};
 
 use crate::constitution::Deadline;
 use crate::test::Fixture;
@@ -137,16 +137,6 @@ fn nobody_can_forge_a_judges_signature_on_a_cancellation() {
     fixture.client.approve_cancellation(&judge);
 }
 
-/// Sealing is the moment the scorecards stop being changeable. Whoever
-/// publishes the root decides which set of scorecards the event ran on.
-#[test]
-#[should_panic(expected = "Unauthorized")]
-fn nobody_but_the_sealer_can_close_the_judging_window() {
-    let fixture = under_attack();
-
-    fixture.client.publish_score_root(&digest(&fixture));
-}
-
 /// A hold stops every winner's money at once, which makes it the most
 /// disruptive single call in the contract.
 #[test]
@@ -221,13 +211,45 @@ fn nobody_can_wave_an_applicant_through_without_signing() {
     fixture.client.approve_application(&organizer, &applicant);
 }
 
-/// Stepping away from a project is a judge's own declaration about their own
-/// conflict. Made by anyone else, it becomes a way to thin out a bench.
+/// Naming the winners is what the prize money follows, so a list nobody signed
+/// would be a prize pool anyone could point at themselves.
 #[test]
 #[should_panic(expected = "Unauthorized")]
-fn nobody_can_step_a_judge_away_from_a_project() {
-    let fixture = under_attack();
-    let judge = fixture.client.constitution().judges.get(0).unwrap().judge;
+fn nobody_can_propose_winners_in_a_judges_name() {
+    let fixture = Fixture::judging(1);
+    let judge = fixture.judge(0);
 
-    fixture.client.recuse(&judge, &1);
+    fixture.env.set_auths(&[]);
+    fixture
+        .client
+        .propose_winners(&judge, &symbol_short!("payments"), &vec![&fixture.env, 1]);
+}
+
+/// An answer in somebody else's name would turn a majority into one person
+/// with a list of addresses.
+#[test]
+#[should_panic(expected = "Unauthorized")]
+fn nobody_can_answer_in_a_judges_name() {
+    let fixture = Fixture::judging(1);
+    let track = symbol_short!("payments");
+    fixture
+        .client
+        .propose_winners(&fixture.judge(0), &track, &vec![&fixture.env, 1]);
+    let judge = fixture.judge(1);
+
+    fixture.env.set_auths(&[]);
+    fixture.client.answer_winners(&judge, &track, &1, &true);
+}
+
+/// The AI review's order decides a whole track by itself, so only the service
+/// the rules named may hand it in.
+#[test]
+#[should_panic(expected = "Unauthorized")]
+fn nobody_but_the_collection_service_can_stand_in_for_the_judges() {
+    let fixture = Fixture::judging_with(1, |rules| rules.ai_stands_in = true);
+
+    fixture.env.set_auths(&[]);
+    fixture
+        .client
+        .stand_in(&symbol_short!("payments"), &vec![&fixture.env, 1]);
 }

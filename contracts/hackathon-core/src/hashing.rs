@@ -1,10 +1,7 @@
 use soroban_sdk::xdr::ToXdr;
-use soroban_sdk::{Address, Bytes, BytesN, Env, Vec};
+use soroban_sdk::{Bytes, BytesN, Env};
 
-use crate::ballot::VoteChoice;
 use crate::constitution::Constitution;
-use crate::merkle;
-use crate::scorecard::Scorecard;
 use crate::submission::SubmissionMetadata;
 
 /// Domain separators.
@@ -16,9 +13,6 @@ use crate::submission::SubmissionMetadata;
 // would have no way to tell which one it was looking at.
 const CONSTITUTION_DOMAIN: &[u8] = b"stelhacks.v1.constitution";
 const SUBMISSION_DOMAIN: &[u8] = b"stelhacks.v1.submission";
-const SCORECARD_DOMAIN: &[u8] = b"stelhacks.v1.scorecard";
-const AI_SCORECARD_DOMAIN: &[u8] = b"stelhacks.v1.ai_scorecard";
-const BALLOT_DOMAIN: &[u8] = b"stelhacks.v1.ballot";
 
 /// The digest that locks the rules of a hackathon.
 //
@@ -42,65 +36,6 @@ pub fn hash_constitution(env: &Env, constitution: &Constitution) -> BytesN<32> {
 // that the project a judge scored is the project that was submitted.
 pub fn hash_submission_metadata(env: &Env, metadata: &SubmissionMetadata) -> BytesN<32> {
     digest(env, SUBMISSION_DOMAIN, metadata.clone().to_xdr(env))
-}
-
-/// The leaf a scorecard occupies in the sealed tree.
-//
-// The judge's address is part of the payload, so one judge cannot have their
-// scorecard counted as another's, and the team is part of it so a scorecard
-// cannot be moved between projects after the fact.
-pub fn scorecard_leaf(env: &Env, scorecard: &Scorecard) -> BytesN<32> {
-    merkle::leaf(
-        env,
-        &tagged(env, SCORECARD_DOMAIN, scorecard.clone().to_xdr(env)),
-    )
-}
-
-/// The leaf an AI review scorecard occupies in its own sealed tree.
-//
-// A domain of its own, so a leaf from the AI tree can never be presented as a
-// judge's scorecard under the judges' root, or the other way round, even
-// though both carry the same shape.
-pub fn ai_scorecard_leaf(env: &Env, scorecard: &Scorecard) -> BytesN<32> {
-    merkle::leaf(
-        env,
-        &tagged(env, AI_SCORECARD_DOMAIN, scorecard.clone().to_xdr(env)),
-    )
-}
-
-/// The leaf a community ballot occupies.
-//
-// The whole ballot, not one choice of it. A voter places points across up to
-// three projects and all of it is sealed under a single digest, because the
-// rules count a ballot rather than a choice: one wallet spends its power once,
-// and splitting the seal per project would let somebody reveal the half that
-// suits them and abandon the rest.
-//
-// Nothing about the voter's identity is hidden here. The tally is sealed until
-// the reveal, and after it every ballot is open for anyone to recount.
-pub fn ballot_leaf(env: &Env, voter: &Address, choices: &Vec<VoteChoice>) -> BytesN<32> {
-    let mut payload = Bytes::from_slice(env, BALLOT_DOMAIN);
-    payload.append(&voter.clone().to_xdr(env));
-
-    /* Length first, then the choices in the one order the contract accepts.
-    Without the length a ballot of two choices and a ballot of one whose team
-    number happened to spell the second pair would hash the same, which is the
-    ordinary way a concatenation becomes ambiguous. */
-    payload.extend_from_array(&choices.len().to_be_bytes());
-
-    for choice in choices.iter() {
-        payload.extend_from_array(&choice.team.to_be_bytes());
-        payload.extend_from_array(&choice.weight.to_be_bytes());
-    }
-
-    merkle::leaf(env, &payload)
-}
-
-fn tagged(env: &Env, domain: &[u8], body: Bytes) -> Bytes {
-    let mut payload = Bytes::from_slice(env, domain);
-    payload.append(&body);
-
-    payload
 }
 
 fn digest(env: &Env, domain: &[u8], body: Bytes) -> BytesN<32> {
