@@ -28,8 +28,8 @@ import { Failure } from "../../components/toast";
  * with the phase and the rest of the card stays.
  */
 
-/** The phase the contract will take a strike in, and the only one. */
-const SCREENING = 3;
+/** Where the contract takes a strike: until the winners of the project's track are decided. */
+const REMOVABLE = [3, 4];
 
 export function Screening({
   contractId,
@@ -116,12 +116,9 @@ export function Screening({
               entry yesterday and cannot find the control today is owed the
               reason, and the reason is that the contract has moved past the
               window where it would have taken the call. */}
-          {organizer !== null && phase > SCREENING && (
+          {organizer !== null && phase > 4 && (
             <p className="mb-5 max-w-[46rem] text-[0.9375rem] leading-relaxed text-ink-soft">
-              The entry check is over, so nothing can be struck out from here
-              any more. Anything that surfaces now goes through the
-              disqualification route, which asks the judges and gives the team a
-              window to answer.
+              The winners are decided, so projects can no longer be removed.
             </p>
           )}
 
@@ -157,7 +154,7 @@ export function Screening({
                           : "bg-paper text-ink ring-1 ring-inset ring-rule"
                       }`}
                     >
-                      {entry.invalid ? "Struck out" : titleOf(entry.track)}
+                      {entry.invalid ? "Removed" : titleOf(entry.track)}
                     </span>
                   </div>
 
@@ -187,7 +184,7 @@ export function Screening({
                         : `${entry.members.length} members`}
                     </p>
 
-                    {!entry.invalid && organizer !== null && phase === SCREENING && (
+                    {!entry.invalid && organizer !== null && REMOVABLE.includes(phase) && (
                       <div className="mt-4">
                         <button
                           type="button"
@@ -195,12 +192,12 @@ export function Screening({
                           onClick={() => setStriking(striking === entry.team ? null : entry.team)}
                           className="h-9 w-full rounded-full bg-broken/10 text-[0.9375rem] font-semibold text-broken transition-colors duration-150 ease-settle hover:bg-broken hover:text-paper disabled:opacity-40"
                         >
-                          {striking === entry.team ? "Cancel" : "Strike out"}
+                          {striking === entry.team ? "Cancel" : "Remove project"}
                         </button>
                       </div>
                     )}
 
-                    {striking === entry.team && organizer !== null && phase === SCREENING && (
+                    {striking === entry.team && organizer !== null && REMOVABLE.includes(phase) && (
                       <div className="mt-3 grid gap-3 rounded-[0.75rem] bg-paper-sunk p-3">
                         <input
                           value={reason}
@@ -215,12 +212,11 @@ export function Screening({
                           onClick={() => void strike(entry.team)}
                           className="h-9 rounded-full bg-broken text-[0.9375rem] font-semibold text-paper transition-opacity duration-150 ease-settle hover:opacity-90 disabled:opacity-40"
                         >
-                          {busy ? "Signing" : "Strike it out"}
+                          {busy ? "Signing" : "Remove it"}
                         </button>
 
                         <p className="text-[0.75rem] leading-relaxed text-ink-faint">
-                          A hash of this goes on chain and stays there. Use the appeal route
-                          for anything a team would contest.
+                          A hash of this goes on chain and stays there. It cannot be undone.
                         </p>
                       </div>
                     )}

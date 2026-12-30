@@ -443,7 +443,6 @@ function over(phase: number): string {
 function opens(phase: number): string {
   switch (phase) {
     case 2:
-      return "The entry check opens next.";
     case 3:
       return "Judging opens next.";
     default:
