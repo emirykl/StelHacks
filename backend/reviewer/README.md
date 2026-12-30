@@ -51,6 +51,12 @@ the projects it already wrote are skipped.
 - a score above 50 with no evidence quoted, because a well written description
   must not by itself earn a high score.
 
+A criterion SprintOS could not verify is stored without a score and named under
+the missing information. It never becomes a zero: the total counts only what was
+seen, the shortlist does not cut a project on it, and the collection service
+builds no stand-in card from an incomplete review. A project with nothing
+verified is read by hand.
+
 A repository whose commit at the close cannot be resolved is not sent at all,
 because what it holds today is not what the team submitted.
 

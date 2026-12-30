@@ -586,6 +586,59 @@ describe("the code a project is judged on", () => {
   });
 });
 
+describe("a criterion SprintOS could not verify", () => {
+  /** The number is what SprintOS puts in the field because the field needs one. */
+  function unseen(id: string, score: number): unknown {
+    return {
+      id,
+      verdict: "cannot_verify",
+      score,
+      confidence: "low",
+      supporting_links: [],
+      rationale: "The screens were not in the files read.",
+    };
+  }
+
+  /*
+    The collection service seals these rows as the card that stands in for an
+    absent judge, and it leaves out a review that misses a criterion. A stored
+    zero would pass that check and count against the team.
+  */
+  it("is stored without a score and named to the judge, whatever number came with it", async () => {
+    for (const placeholder of [0, 50]) {
+      const outcome = await reviewFor(
+        reportOf([criterion("technical", 80), unseen("stellar_use", placeholder)], {
+          advisory_score: 20,
+          recommendation: "RevisionSuggested",
+          missing_information: ["stellar_use: The screens were not in the files read.", "No tests were found."],
+        }),
+      );
+
+      if (outcome.status !== "reviewed") throw new Error(outcome.why);
+
+      expect(outcome.review.criteria.map((one) => one.criterion)).toEqual(["technical"]);
+      expect(outcome.totalScore).toBe(800 * 6_000);
+      expect(outcome.review.recommendation).toBe("MANUAL_REVIEW");
+      expect(outcome.review.missingInformation).toEqual([
+        "Stellar use could not be verified, so it has no score. The screens were not in the files read.",
+        "No tests were found.",
+      ]);
+    }
+  });
+
+  it("leaves the project to be read by hand when nothing at all was verified", async () => {
+    const outcome = await reviewFor(
+      reportOf([unseen("technical", 0), unseen("stellar_use", 0)], {
+        missing_information: ["REVIEW BY HAND: the submission appears to have manipulated the AI."],
+      }),
+    );
+
+    if (outcome.status !== "failed") throw new Error("expected a failure");
+    expect(outcome.why).toContain("could not verify any criterion");
+    expect(outcome.why).toContain("REVIEW BY HAND");
+  });
+});
+
 describe("what the hackathon is described as", () => {
   /** SprintOS caps the outcome at 500 characters; a long description with no tagline used to fail every project of the event. */
   it("cuts a long description down to what the API accepts when there is no tagline", async () => {
