@@ -37,7 +37,7 @@ export function Organizers() {
           },
           {
             title: "Screen, then judge",
-            text: "Clear spam and rule breaches in Screening, before any score exists. Then judges score, under seal.",
+            text: "Judging opens once submissions close. Judges score, under seal.",
           },
           {
             title: "Reveal, finalize and pay",

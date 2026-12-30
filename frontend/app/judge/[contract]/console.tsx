@@ -172,7 +172,7 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
       <Standing phase={phase}>
         {phase !== null && phase < 4 ? (
           <>
-            Scoring has not opened yet. It starts when the entry check ends
+            Scoring has not opened yet. It starts once submissions close
             {rules !== null && rules.schedule.screeningCloses > 0 && (
               <>
                 , <Moment at={rules.schedule.screeningCloses} />

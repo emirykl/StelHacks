@@ -1,3 +1,5 @@
+import { screeningAfter } from "./hackathon-dates";
+import { screens } from "./phase";
 import { send, type Sent } from "./send";
 
 /**
@@ -183,6 +185,38 @@ export function carryForward(
     }));
 }
 
+/**
+ * The moves one press sends: the deadline itself, and whatever goes with it.
+ *
+ * The screening minute always travels with the build deadline. It has no row of
+ * its own in the panel, so left behind it would block every longer build window
+ * with a rule about a stage the organizer was never shown.
+ */
+export function movesFor(
+  at: number,
+  moment: number,
+  schedule: Moveable[],
+  carry: boolean,
+  now: number,
+): { deadline: number; movedTo: number }[] {
+  if (carry) {
+    return carryForward(at, moment, schedule, now);
+  }
+
+  const alone = [{ deadline: at, movedTo: moment }];
+
+  return at === 1 && !screened(schedule)
+    ? [...alone, { deadline: 2, movedTo: screeningAfter(moment) }]
+    : alone;
+}
+
+/** Whether these deadlines hold a screening stage worth a row of its own. */
+export function screened(schedule: Moveable[]): boolean {
+  const held = (which: number) => schedule.find((deadline) => deadline.at === which)?.moment ?? 0;
+
+  return screens({ submissionCloses: held(1), screeningCloses: held(2) });
+}
+
 export async function scheduleOf(contractId: string): Promise<Movable | null> {
   if (rpcUrl === undefined || passphrase === undefined) {
     return null;
@@ -318,9 +352,7 @@ export function moveProblem(
     return "Has to be later than the deadline it replaces. A deadline can only be given more time.";
   }
 
-  const moves = carry
-    ? carryForward(at, moment, found.deadlines, now)
-    : [{ deadline: at, movedTo: moment }];
+  const moves = movesFor(at, moment, found.deadlines, carry, now);
 
   for (const step of moves) {
     const held = found.deadlines.find((deadline) => deadline.at === step.deadline);
@@ -343,5 +375,17 @@ export function moveProblem(
 
   /* A carried run keeps every gap, so only a single move can break the order,
      and only against the neighbours it is not dragging along. */
-  return carry ? null : orderProblem(at, moment, found.deadlines);
+  if (carry) {
+    return null;
+  }
+
+  /* The hidden screening minute moves along, so what the build deadline has to
+     stay ahead of is the end of judging. */
+  const judged = found.deadlines.find((deadline) => deadline.at === 3)?.moment ?? 0;
+
+  if (moves.length > 1) {
+    return judged > 0 && screeningAfter(moment) >= judged ? "Has to be before judging ends." : null;
+  }
+
+  return orderProblem(at, moment, found.deadlines);
 }

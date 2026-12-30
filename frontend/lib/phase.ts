@@ -37,7 +37,7 @@ export function phaseName(phase: number | null): string {
  * is the half that tells nobody anything: it can only be understood by somebody
  * who already knows what the six are.
  */
-export const JOURNEY = [
+const JOURNEY = [
   { title: "Setup", phases: [0, 1] },
   { title: "Registration", phases: [2] },
   { title: "Eligibility review", phases: [3] },
@@ -46,13 +46,38 @@ export const JOURNEY = [
   { title: "Payouts", phases: [7, 8] },
 ] as const;
 
+/**
+ * Whether the rules set aside real time to screen entries.
+ *
+ * The contract always has a screening stage and new hackathons give it one
+ * minute, so for them it is a step on the way to judging rather than a stage
+ * anybody should be shown. Older events that announced a real one keep it.
+ */
+export function screens(schedule: { submissionCloses: number; screeningCloses: number }): boolean {
+  return schedule.screeningCloses - schedule.submissionCloses > 600;
+}
+
+interface Stage {
+  title: string;
+  phases: readonly number[];
+}
+
+/** The run without its screening stage, whose phase then counts as judging. */
+const WITHOUT_SCREENING: readonly Stage[] = JOURNEY.filter((stage) => stage.title !== "Eligibility review").map(
+  (stage) => (stage.title === "Judging" ? { ...stage, phases: [3, ...stage.phases] } : stage),
+);
+
+export function journeyOf(screened: boolean): readonly Stage[] {
+  return screened ? JOURNEY : WITHOUT_SCREENING;
+}
+
 /** Which stage a phase falls in, counted from one. */
-export function stepOf(phase: number | null): number {
+export function stepOf(phase: number | null, journey: readonly Stage[]): number {
   if (phase === null) {
     return 1;
   }
 
-  const at = JOURNEY.findIndex((step) => (step.phases as readonly number[]).includes(phase));
+  const at = journey.findIndex((step) => step.phases.includes(phase));
 
-  return at === -1 ? JOURNEY.length : at + 1;
+  return at === -1 ? journey.length : at + 1;
 }

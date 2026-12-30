@@ -172,7 +172,7 @@ export function ImagePicker({
       )}
 
       <span className="text-[0.8125rem] leading-relaxed text-ink-faint">
-        Recommended size: {spec.width} × {spec.height} px. {spec.note}
+        {spec.width} × {spec.height} px
       </span>
 
       <Failure why={refused} />

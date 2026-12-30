@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { PHASES } from "../../../lib/phase";
+import { PHASES, screens } from "../../../lib/phase";
 import type { Rules } from "../../../lib/rules";
 
 /**
@@ -150,7 +150,13 @@ export function Progress({ phase, rules }: { phase: number | null; rules: Rules 
     );
   }
 
-  const deadline = deadlineOf(phase, rules);
+  /* A screening stage of one minute is not a stage to a visitor: the rail skips
+     it and the event reads as being judged. */
+  const screened = screens(rules.schedule);
+  const walk = screened ? WALK : WALK.filter((step) => step !== 3);
+  const here = phase === 3 && !screened ? 4 : phase;
+
+  const deadline = deadlineOf(here, rules);
   const left = deadline === null || now === null ? null : deadline - now;
 
   return (
@@ -170,19 +176,19 @@ export function Progress({ phase, rules }: { phase: number | null; rules: Rules 
           into two rows stops reading as an order.
         */}
         <ol className="label flex min-w-0 flex-1 items-center gap-x-4 overflow-x-auto text-[0.75rem]">
-          {WALK.map((step) => (
+          {walk.map((step) => (
             <li
               key={step}
-              aria-current={step === phase ? "step" : undefined}
+              aria-current={step === here ? "step" : undefined}
               className={`shrink-0 ${
-                step === phase
+                step === here
                   ? "text-ink"
-                  : step < phase
+                  : step < here
                     ? "text-ink-soft"
                     : "text-ink-faint"
               }`}
             >
-              {step === phase ? `[ ${SPOKEN[step] ?? PHASES[step]} ]` : (SPOKEN[step] ?? PHASES[step])}
+              {step === here ? `[ ${SPOKEN[step] ?? PHASES[step]} ]` : (SPOKEN[step] ?? PHASES[step])}
             </li>
           ))}
         </ol>
@@ -192,7 +198,7 @@ export function Progress({ phase, rules }: { phase: number | null; rules: Rules 
           <p className="label shrink-0 text-[0.75rem] text-ink-soft">
             {left > 0 ? (
               <>
-                <span className="text-ink">{spoken(left)}</span> {deadlineName(phase)}
+                <span className="text-ink">{spoken(left)}</span> {deadlineName(here)}
               </>
             ) : (
               /* The deadline has gone but the contract has not been told. Said

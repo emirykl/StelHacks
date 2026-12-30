@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { carryForward, moveProblem, orderProblem, type Moveable } from "./schedule";
+import { carryForward, moveProblem, movesFor, orderProblem, type Moveable } from "./schedule";
 
 /**
  * The two rules an organizer meets when a hackathon runs late.
@@ -153,6 +153,23 @@ describe("refusing a move before anybody signs for it", () => {
     expect(moveProblem(0, 13 * DAY, { deadlines: schedule(), allowance }, false, now)).toMatch(
       /build deadline/i,
     );
+  });
+
+  /**
+   * New hackathons have a screening stage of one minute and no row showing it,
+   * so a longer build window must not be refused over it.
+   */
+  it("takes a hidden screening minute along with the build deadline", () => {
+    const deadlines = schedule()
+      .filter((deadline) => deadline.at < 4)
+      .map((deadline) => (deadline.at === 2 ? { ...deadline, moment: 12 * DAY + 60 } : deadline));
+
+    expect(movesFor(1, 13 * DAY, deadlines, false, now)).toEqual([
+      { deadline: 1, movedTo: 13 * DAY },
+      { deadline: 2, movedTo: 13 * DAY + 60 },
+    ]);
+    expect(moveProblem(1, 13 * DAY, { deadlines, allowance }, false, now)).toBeNull();
+    expect(moveProblem(1, 18 * DAY, { deadlines, allowance }, false, now)).toMatch(/judging/i);
   });
 
   it("refuses moving a deadline earlier", () => {

@@ -72,7 +72,8 @@ export function Lifecycle() {
       <p>
         The hackathon page uses plainer names for some of these stages. Screening appears as
         Eligibility review, Finalization as Ranking, Settlement as Paying out and Completed as
-        Finished. They refer to the same stages.
+        Finished. They refer to the same stages. New hackathons pass through Screening in about a
+        minute, so their pages go straight from Open to Judging.
       </p>
 
       <H2 id="moving-on">Moving to the next stage</H2>

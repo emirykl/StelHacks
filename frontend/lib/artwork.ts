@@ -27,8 +27,8 @@ const KINDS = new Set(["image/png", "image/jpeg", "image/webp"]);
  * a portrait and finds its top third on the listing.
  */
 export const SHAPES = {
-  logo: { width: 512, height: 512, note: "Square. Shown at 96px on a card." },
-  banner: { width: 1600, height: 400, note: "Wide, 4:1. Runs across the top of the page." },
+  logo: { width: 512, height: 512 },
+  banner: { width: 1600, height: 400 },
 } as const;
 
 export type Shape = keyof typeof SHAPES;

@@ -8,7 +8,9 @@ import {
   feeBpsForPrize,
   feeHonoured,
   handleOf,
+  suggestionFrom,
   whatIsWrong,
+  type Application,
   type Draft,
 } from "./organizing";
 
@@ -96,6 +98,31 @@ describe("organizer application details", () => {
 
     expect(columnsFrom({ ...berlin, startsAt: "2027-03-27T10:00" }, "someone").event_window).toContain("(GMT+1)");
     expect(columnsFrom({ ...berlin, startsAt: "2027-03-29T10:00" }, "someone").event_window).toContain("(GMT+2)");
+  });
+});
+
+describe("what an application hands to the creation form", () => {
+  const sent = {
+    eventName: "Open House",
+    eventWindow: "12 March 2027 10:00 – 14 March 2027 18:00 (GMT+5:30)",
+    startsOn: "2027-03-12",
+    endsOn: "2027-03-14",
+    format: "online",
+    city: null,
+  } as Application;
+
+  /* The hours were typed on the applicant's clock, and the form may be opened
+     on another one, so what travels is the moment and not the digits. */
+  it("reads the moments back with the offset they were written in", () => {
+    const { startsAt, endsAt, location } = suggestionFrom(sent);
+
+    expect(startsAt).toBe(Date.parse("2027-03-12T04:30:00Z") / 1000);
+    expect(endsAt).toBe(Date.parse("2027-03-14T12:30:00Z") / 1000);
+    expect(location).toBe("Virtual");
+  });
+
+  it("offers no dates from an application that described them in words", () => {
+    expect(suggestionFrom({ ...sent, eventWindow: "Sometime in March" }).startsAt).toBeNull();
   });
 });
 

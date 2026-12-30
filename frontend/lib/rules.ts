@@ -19,6 +19,7 @@
 
 import type { FieldRule, SubmissionFields } from "./constitution";
 import { toHex } from "./hex";
+import { screens } from "./phase";
 
 /** The eight announced moments, seconds since the epoch. */
 export interface Schedule {
@@ -482,7 +483,9 @@ export function windowsOf(rules: Rules, now = Math.floor(Date.now() / 1000)): Wi
     ["Hackathon starts", schedule.registrationOpens, null],
     ["Registration closes", schedule.registrationOpens, schedule.registrationCloses],
     ["Submissions close", schedule.submissionOpens, schedule.submissionCloses],
-    ["Eligibility review ends", schedule.screeningCloses, null],
+    ...(screens(schedule)
+      ? ([["Eligibility review ends", schedule.screeningCloses, null]] as [string, number, null][])
+      : []),
     ...(rules.communityBps > 0
       ? ([["Community vote closes", schedule.communityVoteOpens, schedule.communityVoteCloses]] as [
           string,

@@ -64,7 +64,7 @@ export function TagField({
     <div className="grid gap-2">
       <span className="label text-[0.875rem] text-ink">{label}</span>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 empty:hidden">
         {tags.map((tag, at) => (
           <span
             key={tag}
@@ -135,9 +135,7 @@ export function TagField({
         </div>
       )}
 
-      <span className="text-[0.875rem] text-ink-faint">
-        {full ? `Eight is the most a listing shows.` : `${MOST - tags.length} more if you want them.`}
-      </span>
+      {full && <span className="text-[0.875rem] text-ink-faint">Eight is the most.</span>}
     </div>
   );
 }

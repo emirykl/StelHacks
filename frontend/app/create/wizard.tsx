@@ -10,7 +10,18 @@ import { ImagePicker } from "./image-picker";
 import { useWallet } from "../components/wallet-context";
 import { deploy, send, type Sent } from "../../lib/send";
 import { OFFERED_ASSETS, PRIZE_ASSETS } from "../../lib/money";
-import { feeBpsForPrize } from "../../lib/organizing";
+import { feeBpsForPrize, type Suggestion } from "../../lib/organizing";
+import {
+  disordered,
+  momentAt,
+  screeningAfter,
+  secondsAt,
+  suggestedFrom,
+  withStart,
+  withSubmission,
+  type Dates,
+} from "../../lib/hackathon-dates";
+import { offsetOf } from "../../lib/time-zone";
 import { proveAddressHex } from "../../lib/wallet";
 import { isAccountAddress } from "../../lib/address";
 import { rulesFor } from "../../lib/rules";
@@ -47,7 +58,13 @@ import { Failure } from "../components/toast";
  *
  * Both are shown as running totals rather than validated on submit. A number
  * that goes wrong should look wrong while it is being typed.
+ *
+ * Four short steps of two columns rather than one long page. Any step can be
+ * opened at any time, and the last one lists whatever is still missing with a
+ * way straight to it, so nothing is found by scrolling back up.
  */
+
+const STEPS = ["Basics", "Tracks and prizes", "Dates and judges", "Rules"] as const;
 
 /**
  * The core wasm already uploaded to the network, from `docs/deployments.md`.
@@ -77,6 +94,7 @@ const CORE_WASM = "b565f6c5296df3ec7677cab2bedee7ac44b0ba4616ef96dd515c8a5c4d43b
 export function Wizard({
   userId,
   editing = null,
+  suggested = null,
 }: {
   userId: string;
   /**
@@ -89,9 +107,12 @@ export function Wizard({
    * kind of drift nobody finds until it is permanent.
    */
   editing?: string | null;
+  /** What the approved application already answered, for the first event. */
+  suggested?: Suggestion | null;
 }) {
   const { wallet, known, wrongNetwork } = useWallet();
   const router = useRouter();
+  const [step, setStep] = useState(0);
 
   const [asset, setAsset] = useState<string>(OFFERED_ASSETS[0].contract);
   const [tracks, setTracks] = useState<Track[]>([blankTrack()]);
@@ -109,7 +130,7 @@ export function Wizard({
      organizer who wants a human verdict and nothing else can say so here, in
      the rules every entrant reads. */
   const [aiStandsIn, setAiStandsIn] = useState(true);
-  const [dates, setDates] = useState(defaultDates);
+  const [dates, setDates] = useState(() => startingDates(suggested));
   const [settlementDelay, setSettlementDelay] = useState(86_400);
   /* A week across two moves. Enough for the thing that actually happens — a
      build window slipping once because half the field asked — without turning
@@ -148,10 +169,10 @@ export function Wizard({
   /* What the hackathon looks like. None of it decides anything, so none of it
      is in the constitution and none of it is frozen; it is written beside the
      contract afterwards and can be corrected. */
-  const [name, setName] = useState("");
+  const [name, setName] = useState(suggested?.name ?? "");
   const [tagline, setTagline] = useState("");
   const [description, setDescription] = useState("");
-  const [location, setLocation] = useState("");
+  const [location, setLocation] = useState(suggested?.location ?? "");
   const [tags, setTags] = useState("");
   const [logo, setLogo] = useState("");
   const [banner, setBanner] = useState("");
@@ -173,7 +194,6 @@ export function Wizard({
     that decides how much money is committed.
   */
   const [rate, setRate] = useState<number | null>(null);
-  const [rateFailed, setRateFailed] = useState(false);
 
   useEffect(() => {
     if (assetCode !== "XLM") {
@@ -190,9 +210,8 @@ export function Wizard({
         }
 
         setRate(said.price);
-        setRateFailed(said.price === null);
       })
-      .catch(() => live && setRateFailed(true));
+      .catch(() => null);
 
     return () => {
       live = false;
@@ -329,7 +348,6 @@ export function Wizard({
           opens: momentAt(rules.schedule.registrationOpens),
           registrationCloses: momentAt(rules.schedule.registrationCloses),
           submissionCloses: momentAt(rules.schedule.submissionCloses),
-          screeningCloses: momentAt(rules.schedule.screeningCloses),
           judgingCloses: momentAt(rules.schedule.judgingCloses),
         });
         setSettlementDelay(rules.settlementDelay);
@@ -367,6 +385,9 @@ export function Wizard({
       if (written !== null) {
         setName(String(written.name ?? ""));
         setTagline(String(written.tagline ?? ""));
+        /* Saving writes every one of these back, so one that was not loaded
+           would be erased by an edit that never touched it. */
+        setDescription(String(written.description ?? ""));
         setLocation(String(written.location ?? ""));
         setLogo(String(written.logo_url ?? ""));
         setBanner(String(written.banner_url ?? ""));
@@ -464,12 +485,12 @@ export function Wizard({
     /* Order only. A draft left on this machine overnight has an opening
        moment in the past through no fault of its own, and throwing it away
        for that would lose everything else somebody typed. */
-    if (was.dates !== undefined && disordered(was.dates, false) === null) {
+    if (was.dates !== undefined && disordered(was.dates, null) === null) {
       setDates(was.dates);
     }
 
     if (typeof was.settlementDelay === "number") {
-      setSettlementDelay(was.settlementDelay);
+      setSettlementDelay(Math.min(was.settlementDelay, LONGEST_DELAY_DAYS * 86_400));
     }
 
     const kept = was.allowance;
@@ -569,7 +590,7 @@ export function Wizard({
   /* Said as a sentence rather than only greying the button out, because a form
      this long has an off screen reason for being unsubmittable more often than
      not. */
-  const outOfOrder = disordered(dates, editing === null);
+  const outOfOrder = disordered(dates, editing === null ? Math.floor(Date.now() / 1000) : null);
 
   /* Two names that reduce to one symbol are one track as far as the contract
      is concerned, and the prize table built from them would carry the same
@@ -577,22 +598,44 @@ export function Wizard({
      arrives after a deployment and a signature. */
   const collides = new Set(priced.map((track) => track.id)).size !== priced.length;
 
-  const ready =
-    platformFee !== null &&
-    name.trim().length > 0 &&
-    asset.length === 56 &&
+  /*
+    Everything still missing, and the step it is on.
+
+    A button that is only greyed out leaves somebody hunting through four steps
+    for the reason. Whatever refuses the creation is a line here instead, and a
+    judge whose address is mistyped is one of them: it used to be dropped
+    quietly and the hackathon created without that judge.
+  */
+  const typedJudges = judges.map((judge) => judge.trim()).filter((judge) => judge.length > 0);
+  const gaps: { step: number; what: string }[] = [
+    ...(name.trim().length === 0 ? [{ step: 0, what: "Hackathon name" }] : []),
+    ...tracks.flatMap((track, index) =>
+      missingFrom(track).map((what) => ({
+        step: 1,
+        what: tracks.length === 1 ? what : `Track ${index + 1}: ${what}`,
+      })),
+    ),
+    ...(collides ? [{ step: 1, what: "Two tracks share a name" }] : []),
     /* No rate, no creation. Guessing one would write a prize table that pays a
        number nobody agreed to, into a document that cannot be corrected. */
-    priceOfOne !== null &&
-    wallet !== null &&
-    /* Not while the extension is pointed somewhere else. Both signatures would
-       be refused by the wallet itself, and the refusal arrives looking like a
-       fault in this form rather than a setting in theirs. */
-    wrongNetwork === null &&
-    outOfOrder === null &&
-    !collides &&
-    priced.every(complete) &&
-    judges.some(isAccountAddress);
+    ...(priceOfOne === null || asset.length !== 56 ? [{ step: 1, what: "The prize currency could not be read" }] : []),
+    ...(outOfOrder !== null ? [{ step: 2, what: outOfOrder }] : []),
+    ...(typedJudges.length === 0
+      ? [{ step: 2, what: "At least one judge" }]
+      : typedJudges.every(isAccountAddress)
+        ? []
+        : [{ step: 2, what: "A judge address is not valid" }]),
+  ];
+
+  /* Not while the extension is pointed somewhere else. Both signatures would be
+     refused by the wallet itself, and the refusal arrives looking like a fault
+     in this form rather than a setting in theirs. */
+  const ready = platformFee !== null && wallet !== null && wrongNetwork === null && gaps.length === 0;
+
+  function open(next: number) {
+    setStep(next);
+    window.scrollTo({ top: 0 });
+  }
 
   async function create() {
     /* The fee is checked here as well as in `ready`, because this is the guard
@@ -616,7 +659,7 @@ export function Wizard({
       /* The converted table, never the typed one. The contract has no notion of
          a dollar and would read 3000 as three thousand lumens. */
       tracks: priced,
-      judges: judges.filter(isAccountAddress).map((address) => ({ address, tracks: [] })),
+      judges: typedJudges.map((address) => ({ address, tracks: [] })),
       judgeQuorum: 1,
       aiStandsIn,
       /* Judges alone decide. The contract can still give the crowd a share,
@@ -630,7 +673,7 @@ export function Wizard({
         registrationClosesAt: secondsAt(dates.registrationCloses),
         submissionOpensAt: opensAt,
         submissionClosesAt: secondsAt(dates.submissionCloses),
-        screeningClosesAt: secondsAt(dates.screeningCloses),
+        screeningClosesAt: screeningAfter(secondsAt(dates.submissionCloses)),
         judgingClosesAt: secondsAt(dates.judgingCloses),
       },
       /* One person, one project. The contract can allow more and says so in the
@@ -836,9 +879,7 @@ export function Wizard({
   if (wallet === null) {
     return (
       <p className="max-w-[38rem] text-[1rem] leading-relaxed text-ink-soft">
-        Connect a wallet first. The address you connect is the one the contract
-        will record as the organizer, and it is the only address that can lock
-        these rules or move the event on afterwards.
+        Connect your wallet to continue. It becomes the organizer of this hackathon.
       </p>
     );
   }
@@ -878,141 +919,75 @@ export function Wizard({
         </div>
       )}
 
-      <Section index={1} title="What it is">
-        <Grid>
-          <Field
-            label="Hackathon name"
-            value={name}
-            onChange={setName}
-            placeholder="Open House"
-          />
-          <Field label="Location" value={location} onChange={setLocation} placeholder="Virtual" />
-        </Grid>
+      <ol className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {STEPS.map((title, index) => {
+          const done = gaps.every((gap) => gap.step !== index);
 
-        <div className="mt-6 space-y-6">
-          {/* "Tagline" is a word from a brand deck. What it is asking for is
-              the sentence under the name on a card, so it says that. */}
-          <Field
-            label="Short description"
-            value={tagline}
-            onChange={setTagline}
-            placeholder="Build payments that settle in five seconds"
-          />
-
-          {/* Asked here rather than only in the panel afterwards, because the
-              public page opens with it and a hackathon published without one
-              opens with nothing. */}
-          <label className="grid gap-2">
-            <span className="label text-[0.875rem] text-ink">Full description</span>
-
-            <textarea
-              value={description}
-              rows={8}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="What the event is, who it is for, what you expect people to build, and anything a team should know before entering."
-              className="w-full resize-y rounded-[0.625rem] bg-paper px-4 py-3 text-[1.0625rem] leading-relaxed text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
-            />
-
-            <span className="text-[0.875rem] text-ink-faint">
-              The introduction on the public page. Line breaks are kept.
-            </span>
-          </label>
-
-          <TagField value={tags} onChange={setTags} />
-
-          {/* Files rather than links. Both used to ask for a URL, which is a
-              question an organizer with a picture on their laptop cannot
-              answer.
-
-              One under the other rather than side by side, because the two
-              frames are different shapes and a pair of columns has one width to
-              give them. Half the row made the banner a hundred pixels tall
-              beside a logo twice its height, which is too small to tell whether
-              a picture survives being cropped to it, and left the column under
-              it empty. Down the page each frame gets the width its own ratio
-              wants. */}
-          <ImagePicker label="Logo" shape="logo" userId={userId} value={logo} onChange={setLogo} />
-
-          <ImagePicker
-            label="Banner"
-            shape="banner"
-            userId={userId}
-            value={banner}
-            onChange={setBanner}
-          />
-        </div>
-      </Section>
-
-      <Section
-        index={2}
-        title="Prize currency"
-      >
-        <div className="flex flex-wrap gap-3">
-          {OFFERED_ASSETS.map((choice) => {
-            const picked = asset === choice.contract;
-
-            return (
+          return (
+            <li key={title} className="shrink-0">
               <button
-                key={choice.contract}
                 type="button"
-                onClick={() => setAsset(choice.contract)}
-                className={`flex min-w-[12rem] flex-1 items-center gap-3.5 rounded-[0.875rem] px-5 py-4 text-left transition-colors duration-150 ease-settle ${
-                  picked
-                    ? "bg-ink text-paper ring-2 ring-inset ring-ink"
-                    : "bg-paper text-ink ring-1 ring-inset ring-rule hover:bg-paper-sunk"
+                onClick={() => open(index)}
+                aria-current={index === step ? "step" : undefined}
+                className={`flex h-10 items-center gap-2 rounded-full px-4 text-[0.9375rem] font-semibold transition-colors duration-150 ease-settle ${
+                  index === step
+                    ? "bg-ink text-paper"
+                    : "text-ink-soft ring-1 ring-inset ring-rule hover:bg-paper-sunk"
                 }`}
               >
-                <AssetMark code={choice.code} onDark={picked} />
-
-                <span className="grid gap-0.5">
-                  <span className="text-[1.1875rem] leading-none">{choice.code}</span>
-
-                  <span
-                    className={`text-[0.875rem] ${picked ? "text-paper/70" : "text-ink-faint"}`}
-                  >
-                    {choice.name}
-                  </span>
-                </span>
+                <span className="tabular">{index + 1}</span>
+                {title}
+                {done && <span aria-label="Complete" className={index === step ? "" : "text-verified"}>✓</span>}
               </button>
-            );
-          })}
-        </div>
+            </li>
+          );
+        })}
+      </ol>
 
-        {/*
-          The rate, and what it means, said before anything is signed.
+      {step === 0 && (
+        <Columns>
+          <div className="grid content-start gap-5">
+            <Field label="Hackathon name" value={name} onChange={setName} placeholder="Open House" />
+            <Field label="Location" value={location} onChange={setLocation} placeholder="Virtual" />
 
-          A prize written in dollars becomes a fixed number of lumens the moment
-          this is created, and the contract pays that number however the price
-          moves afterwards. That is not a footnote: it is the difference between
-          what the organizer budgeted and what a winner receives, and somebody
-          who was not told would reasonably assume otherwise.
-        */}
-        {assetCode === "XLM" && !inTokens && (
-          <div className="mt-5 rounded-[0.75rem] bg-paper-sunk px-5 py-4">
-            {rateFailed ? (
-              <p className="text-[0.9375rem] leading-relaxed text-broken">
-                The lumen price could not be read, so a dollar amount cannot be
-                turned into lumens. Nothing can be created until it can. Reload,
-                or pay in USDC instead.
-              </p>
-            ) : rate === null ? (
-              <p className="label text-ink-faint">Reading the lumen price</p>
-            ) : (
-              <>
-                <p className="text-[0.9375rem] leading-relaxed text-ink">
-                  1 XLM is ${rate.toFixed(4)} right now.
-                </p>
-              </>
-            )}
+            {/* "Tagline" is a word from a brand deck. What it is asking for is
+                the sentence under the name on a card, so it says that. */}
+            <Field
+              label="Short description"
+              value={tagline}
+              onChange={setTagline}
+              placeholder="Build payments that settle in five seconds"
+            />
+
+            <TagField value={tags} onChange={setTags} />
           </div>
-        )}
-      </Section>
 
-      <Section
-        index={3}
-        title="Tracks and prizes"
-      >
-        <div className="space-y-10">
+          <div className="grid content-start gap-5">
+            <label className="grid gap-2">
+              <span className="label text-[0.875rem] text-ink">Full description</span>
+
+              <textarea
+                value={description}
+                rows={6}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="What the event is, who it is for and what to build."
+                className="w-full resize-y rounded-[0.625rem] bg-paper px-4 py-3 text-[1rem] leading-relaxed text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
+              />
+            </label>
+
+            {/* Files rather than links: an organizer has a picture on their
+                laptop, not an address for it. The banner gets the wider column
+                because its frame is four times as wide as it is tall. */}
+            <div className="grid gap-5 sm:grid-cols-[8rem_minmax(0,1fr)]">
+              <ImagePicker label="Logo" shape="logo" userId={userId} value={logo} onChange={setLogo} />
+              <ImagePicker label="Banner" shape="banner" userId={userId} value={banner} onChange={setBanner} />
+            </div>
+          </div>
+        </Columns>
+      )}
+
+      {step === 1 && (
+        <div className="space-y-4">
           {tracks.map((track, index) => (
             <TrackForm
               key={index}
@@ -1027,397 +1002,277 @@ export function Wizard({
               onRemove={() => setTracks(tracks.filter((_, i) => i !== index))}
             />
           ))}
+
+          <Add onClick={() => setTracks([...tracks, blankTrack()])}>Add a track</Add>
         </div>
+      )}
 
-        <button
-          type="button"
-          onClick={() => setTracks([...tracks, blankTrack()])}
-          className="label mt-8 flex h-10 items-center gap-2 rounded-full px-4 text-ink ring-1 ring-inset ring-rule transition-colors duration-150 ease-settle hover:bg-paper-sunk"
-        >
-          <span aria-hidden className="text-[1.0625rem] leading-none">+</span>
-          Add a track
-        </button>
-      </Section>
+      {step === 2 && (
+        <Columns>
+          <div>
+            <Heading>Dates</Heading>
 
-      <Section index={4} title="Judges">
-        <div className="space-y-4">
-          {judges.map((judge, index) => (
-            <div key={index} className="flex items-end gap-3">
-              <div className="flex-1">
-                <Field
-                  label={`Judge ${index + 1}`}
-                  value={judge}
-                  onChange={(next) => setJudges(judges.map((j, i) => (i === index ? next : j)))}
-                  placeholder="G…"
-                  mono
-                  valid={judge.trim().length === 0 ? null : isAccountAddress(judge.trim())}
-                />
+            <div className="mt-3 divide-y divide-rule">
+              <Moment
+                label="Hackathon starts"
+                value={dates.opens}
+                onChange={(v) => setDates(withStart(dates, v))}
+              />
+
+              <Moment
+                label="Registration closes"
+                value={dates.registrationCloses}
+                onChange={(v) => setDates({ ...dates, registrationCloses: v })}
+              />
+
+              <Moment
+                label="Submissions close"
+                value={dates.submissionCloses}
+                onChange={(v) => setDates(withSubmission(dates, v))}
+              />
+
+              <Moment
+                label="Judging ends"
+                value={dates.judgingCloses}
+                onChange={(v) => setDates({ ...dates, judgingCloses: v })}
+              />
+            </div>
+
+            {outOfOrder !== null ? (
+              <p role="alert" className="mt-3 text-[0.9375rem] text-broken">
+                {outOfOrder}
+              </p>
+            ) : (
+              <p className="mt-3 text-[0.875rem] text-ink-soft">
+                Your time zone: {offsetOf(Intl.DateTimeFormat().resolvedOptions().timeZone, secondsAt(dates.opens))}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <Heading>Judges</Heading>
+
+            <div className="mt-3 space-y-4">
+              {judges.map((judge, index) => (
+                <div key={index} className="flex items-end gap-3">
+                  <div className="min-w-0 flex-1">
+                    <Field
+                      label={`Judge ${index + 1} wallet address`}
+                      value={judge}
+                      onChange={(next) => setJudges(judges.map((j, i) => (i === index ? next : j)))}
+                      placeholder="G…"
+                      mono
+                      valid={judge.trim().length === 0 ? null : isAccountAddress(judge.trim())}
+                    />
+                  </div>
+
+                  {judges.length > 1 && (
+                    <Remove onClick={() => setJudges(judges.filter((_, i) => i !== index))} />
+                  )}
+                </div>
+              ))}
+
+              <Add onClick={() => setJudges([...judges, ""])}>Add a judge</Add>
+            </div>
+
+            {/* Frozen with the rules and shown to every entrant, because it
+                changes who decides: a model in an empty seat is fine if the
+                event said so before anybody entered, and not otherwise. */}
+            <label className="mt-6 flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={aiStandsIn}
+                onChange={(event) => setAiStandsIn(event.target.checked)}
+                className="mt-1 h-4 w-4 accent-ink"
+              />
+
+              <span className="text-[1rem] text-ink">
+                If a judge does not score a project, use the AI review&rsquo;s score
+              </span>
+            </label>
+
+            {/* Said while the box is unticked, not discovered at the end.
+                Without a stand in, a project ranks only on the cards judges
+                actually sign, and the contract has no other way to place it. */}
+            {!aiStandsIn && (
+              <p role="alert" className="mt-3 text-[0.9375rem] leading-relaxed text-broken">
+                Projects your judges do not score will not be ranked. If no judge
+                scores, no prize is awarded.
+              </p>
+            )}
+
+            {/* The scorecards are what gets sealed, which is why the seal
+                closes the judges. */}
+            <SubRosaSeal className="mt-6" />
+          </div>
+        </Columns>
+      )}
+
+      {step === 3 && (
+        <Columns>
+          <div className="grid content-start gap-7">
+            <Pick
+              title="Who can join"
+              value={openRegistration}
+              onChange={setOpenRegistration}
+              options={[
+                { value: false, label: "Approval required", detail: "You approve each participant." },
+                { value: true, label: "Everyone", detail: "Anyone who registers is in." },
+              ]}
+            />
+
+            <Pick
+              title="Who can see projects"
+              value={visibility}
+              onChange={setVisibility}
+              options={[
+                { value: 0, label: "Public", detail: "Anyone, without an account." },
+                { value: 1, label: "Participants", detail: "Approved participants, organizers and judges." },
+                { value: 2, label: "Private", detail: "Only organizers and judges." },
+              ]}
+            />
+
+            <Pick
+              title="Sponsors"
+              value={sponsorship}
+              onChange={setSponsorship}
+              options={[
+                { value: "money", label: "Can add prizes", detail: "Anyone can add money to a prize." },
+                { value: "categories", label: "Prizes and tracks", detail: "They can also propose up to two tracks." },
+                { value: "closed", label: "Closed", detail: "Only the prizes you fund." },
+              ]}
+            />
+          </div>
+
+          <div className="grid content-start gap-7">
+            <div>
+              <Heading>What a project must include</Heading>
+
+              {/* Named the way the submission form names each field. */}
+              <div className="mt-3 divide-y divide-rule">
+                {REQUIRED_FIELDS.map(({ field, label }) => (
+                  <Requirement
+                    key={field}
+                    label={label}
+                    rule={requires[field]}
+                    onChange={(next) => setRequires({ ...requires, [field]: next })}
+                  />
+                ))}
               </div>
+            </div>
 
-              {judges.length > 1 && (
-                <Remove onClick={() => setJudges(judges.filter((_, i) => i !== index))} />
+            {/* A duration rather than a moment, because it is counted from the
+                ranking and nobody knows when that will be until it happens. */}
+            <div>
+              <Pick
+                title="When prizes are paid"
+                value={settlementDelay > 0}
+                onChange={(later) => setSettlementDelay(later ? 86_400 : 0)}
+                options={[
+                  { value: false, label: "Right away", detail: "As soon as the ranking is final." },
+                  {
+                    value: true,
+                    label: "After a few days",
+                    detail: `Time to catch a mistake before the money leaves. At most ${LONGEST_DELAY_DAYS} days.`,
+                  },
+                ]}
+              />
+
+              {settlementDelay > 0 && (
+                <label className="mt-3 flex items-center gap-3 text-[1rem] text-ink">
+                  <input
+                    type="number"
+                    min={1}
+                    max={LONGEST_DELAY_DAYS}
+                    value={Number((settlementDelay / 86_400).toFixed(2))}
+                    onChange={(event) =>
+                      setSettlementDelay(
+                        Math.min(LONGEST_DELAY_DAYS, Math.max(1, Math.round(Number(event.target.value)))) * 86_400,
+                      )
+                    }
+                    className="tabular h-11 w-20 rounded-[0.625rem] bg-paper px-3 text-center text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none focus:ring-2 focus:ring-ink"
+                  />
+                  days after the ranking
+                </label>
               )}
             </div>
-          ))}
+          </div>
+        </Columns>
+      )}
+
+      {/* Only on the last step, where creating is the next thing to do. Earlier
+          it would be a list of everything nobody has got to yet. */}
+      {step === STEPS.length - 1 && gaps.length > 0 && (
+        <div className="rounded-[1rem] bg-signal/15 px-5 py-4 ring-1 ring-inset ring-signal-deep">
+          <p className="text-[1rem] font-semibold text-ink">Still missing</p>
+
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {gaps.map((gap) => (
+              <li key={`${gap.step}${gap.what}`}>
+                <button
+                  type="button"
+                  onClick={() => open(gap.step)}
+                  className="rounded-full bg-paper px-3.5 py-1.5 text-left text-[0.875rem] text-ink ring-1 ring-inset ring-rule transition-colors duration-150 ease-settle hover:ring-ink"
+                >
+                  {gap.what}
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
-
-        <button
-          type="button"
-          onClick={() => setJudges([...judges, ""])}
-          className="label mt-6 flex h-10 items-center gap-2 rounded-full px-4 text-ink ring-1 ring-inset ring-rule transition-colors duration-150 ease-settle hover:bg-paper-sunk"
-        >
-          <span aria-hidden className="text-[1.0625rem] leading-none">+</span>
-          Add a judge
-        </button>
-
-        {/* Frozen with the rules and shown to every entrant, because it
-            changes who decides: a model in an empty seat is fine if the event
-            said so before anybody entered, and not otherwise. */}
-        <label className="mt-8 flex max-w-[42rem] cursor-pointer items-start gap-3">
-          <input
-            type="checkbox"
-            checked={aiStandsIn}
-            onChange={(event) => setAiStandsIn(event.target.checked)}
-            className="mt-1 h-4 w-4 accent-ink"
-          />
-
-          <span className="grid gap-1">
-            <span className="text-[1rem] font-semibold text-ink">
-              If a judge does not score, the AI review stands in
-            </span>
-            <span className="text-[0.9375rem] leading-relaxed text-ink-soft">
-              A judge who has not scored a project by the end of judging is
-              replaced by the AI review&rsquo;s scores for that project. Judges
-              who scored keep their own. Powered by SprintOS.
-            </span>
-          </span>
-        </label>
-
-        {/* Said while the box is unticked, not discovered at the end. Without
-            a stand in, a project ranks only on the cards judges actually
-            sign, and the contract has no other way to place it. */}
-        {!aiStandsIn && (
-          <p
-            role="alert"
-            className="mt-4 max-w-[42rem] rounded-[0.75rem] bg-broken/5 px-4 py-3 text-[0.9375rem] leading-relaxed text-ink ring-1 ring-inset ring-broken/40"
-          >
-            <span className="font-semibold">Without the AI, only your judges can rank projects.</span>{" "}
-            A project that does not get enough judge scores by the end of judging
-            is left out of the ranking. If no judge scores at all, the hackathon
-            ends with no winners and no prize is awarded.
-          </p>
-        )}
-
-        {/* The scorecards are what gets sealed, which is why the seal closes
-            the judges rather than the schedule. */}
-        <div className="mt-10 flex justify-end border-t border-rule pt-5">
-          <SubRosaSeal />
-        </div>
-      </Section>
+      )}
 
       {/*
-        Five instants, in order, as a list.
+        What the vault will have to hold, in view on every step.
 
-        Two revisions got here. It asked for four numbers of days and derived
-        the dates from whenever the form happened to be submitted, so an
-        organizer who knew their event ran the twelfth to the twenty sixth had
-        to do that arithmetic backwards. Then it took dates, which meant every
-        deadline landed at one minute to midnight and a hackathon closing at
-        five in the afternoon could not be expressed at all.
-
-        A list rather than a grid of eight cells. These are one sequence and
-        each is only meaningful against the one above it, so they are read down
-        a column with their times in a single tab stop, which is what makes a
-        gap or an inversion visible without doing the subtraction.
+        The prizes, the cut on top of them and the sum somebody actually
+        deposits only mean anything together, and they are the figures this form
+        commits money to. The fee is shown at zero too, because "Free" is
+        otherwise indistinguishable from a line somebody forgot.
       */}
-      <Section
-        index={5}
-        title="Schedule"
-      >
-        <div className="border-t border-rule">
-          <Moment
-            label="Hackathon starts"
-            hint="Registration opens and teams can start building."
-            value={dates.opens}
-            onChange={(v) => setDates({ ...dates, opens: v })}
+      <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 rounded-[1.25rem] bg-paper px-6 py-4 shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] ring-1 ring-rule-strong">
+        <dl className="flex flex-wrap gap-x-8 gap-y-2">
+          <Sum name="Prizes" figure={figure(total)} />
+          <Sum
+            name={feeBps === 0 ? "Platform fee" : `Platform fee ${feeBps / 100}%`}
+            figure={feeBps === 0 ? "Free" : figure(fee)}
           />
+          <Sum name="Your deposit" figure={figure(deposit)} strong />
+        </dl>
 
-          <Moment
-            label="Registration closes"
-            hint="The last moment to register for the hackathon."
-            value={dates.registrationCloses}
-            onChange={(v) => setDates({ ...dates, registrationCloses: v })}
-          />
+        <div className="ml-auto flex items-center gap-2">
+          {step > 0 && made === null && (
+            <Button intent="quiet" onClick={() => open(step - 1)}>
+              Back
+            </Button>
+          )}
 
-          <Moment
-            label="Submissions close"
-            hint="Projects have to be submitted by this time."
-            value={dates.submissionCloses}
-            onChange={(v) => setDates({ ...dates, submissionCloses: v })}
-          />
-
-          <Moment
-            label="Eligibility review ends"
-            hint="You check each submission against the rules and remove the ineligible ones, so judges only score valid projects. A few hours is usually enough."
-            value={dates.screeningCloses}
-            onChange={(v) => setDates({ ...dates, screeningCloses: v })}
-          />
-
-          <Moment
-            label="Judging ends"
-            hint="Judges submit their scores. The ranking is calculated right after."
-            value={dates.judgingCloses}
-            onChange={(v) => setDates({ ...dates, judgingCloses: v })}
-          />
-
-        </div>
-
-        {outOfOrder !== null && (
-          <p className="mt-5 rounded-[0.75rem] bg-broken/10 px-4 py-3 text-[0.9375rem] leading-relaxed text-broken">
-            {outOfOrder}
-          </p>
-        )}
-      </Section>
-
-      {/*
-        The doors, decided before anybody arrives: who is let in, who can read
-        what they hand in, and whether anybody else may add money. Each is a
-        card with a sentence under it, because a bare radio row left people
-        guessing what "restricted" would hide and from whom.
-      */}
-      <Section index={6} title="Participation and visibility">
-        <div className="space-y-8">
-          <Choices title="Who can join">
-            <Option
-              title="Open registration"
-              detail="Anyone who registers takes part straight away."
-              chosen={openRegistration}
-              onChoose={() => setOpenRegistration(true)}
-            />
-
-            <Option
-              title="Approval required"
-              detail="You review each application and approve who takes part."
-              chosen={!openRegistration}
-              onChoose={() => setOpenRegistration(false)}
-            />
-          </Choices>
-
-          <Choices title="Who can see submitted projects">
-            <Option
-              title="Public"
-              detail="Anyone can view them, no account needed."
-              chosen={visibility === 0}
-              onChoose={() => setVisibility(0)}
-            />
-
-            <Option
-              title="Participants"
-              detail="Approved participants, organizers and judges."
-              chosen={visibility === 1}
-              onChoose={() => setVisibility(1)}
-            />
-
-            <Option
-              title="Private"
-              detail="Only organizers and judges."
-              chosen={visibility === 2}
-              onChoose={() => setVisibility(2)}
-            />
-          </Choices>
-
-          <Choices title="Sponsorship">
-            <Option
-              title="Open to sponsors"
-              detail="Anyone can add funds to an existing prize."
-              chosen={sponsorship === "money"}
-              onChoose={() => setSponsorship("money")}
-            />
-
-            <Option
-              title="Sponsors and new tracks"
-              detail="Sponsors can add funds and propose up to two tracks of their own."
-              chosen={sponsorship === "categories"}
-              onChoose={() => setSponsorship("categories")}
-            />
-
-            <Option
-              title="Closed"
-              detail="Only the prizes you fund yourself."
-              chosen={sponsorship === "closed"}
-              onChoose={() => setSponsorship("closed")}
-            />
-          </Choices>
-        </div>
-      </Section>
-
-      <Section index={7} title="Submissions and payout">
-        <div className="space-y-8">
-          <div>
-            <p className="text-[1.0625rem] font-semibold text-ink">Submission requirements</p>
-
-            <p className="mt-1 text-[0.9375rem] text-ink-soft">
-              What each project has to include. Teams see this before they start.
-            </p>
-
-            <div className="mt-4 divide-y divide-rule rounded-[0.875rem] px-5 ring-1 ring-inset ring-rule">
-              {/* Named the way the submission form names each field. The
-                  contract never reads these flags: `submit_project` takes one
-                  link and a digest. Eligibility review is where a breach is
-                  acted on, which is why they are announced before anyone
-                  builds. */}
-              <Requirement
-                label="Repository"
-                rule={requires.repository}
-                onChange={(next) => setRequires({ ...requires, repository: next })}
-              />
-
-              <Requirement
-                label="Demo video"
-                rule={requires.demoVideo}
-                onChange={(next) => setRequires({ ...requires, demoVideo: next })}
-              />
-
-              <Requirement
-                label="Live site"
-                rule={requires.liveUrl}
-                onChange={(next) => setRequires({ ...requires, liveUrl: next })}
-              />
-
-              <Requirement
-                label="Pitch deck"
-                rule={requires.pitchDeck}
-                onChange={(next) => setRequires({ ...requires, pitchDeck: next })}
-              />
-
-              <Requirement
-                label="Deployed contract"
-                rule={requires.deployedContract}
-                onChange={(next) => setRequires({ ...requires, deployedContract: next })}
-              />
-            </div>
-          </div>
-
-          {/* A duration rather than a moment, because it is counted from the
-              ranking and nobody knows when that will be until it happens. */}
-          <label className="grid gap-2">
-            <span className="text-[1.0625rem] font-semibold text-ink">Payout timing</span>
-
-            <span className="text-[0.9375rem] text-ink-soft">
-              How long after the ranking the prizes are paid. A delay gives you
-              time to correct a mistake before the money leaves the contract.
-            </span>
-
-            <select
-              value={String(settlementDelay)}
-              onChange={(event) => setSettlementDelay(Number(event.target.value))}
-              className="mt-1 h-12 w-full rounded-[0.625rem] bg-paper px-4 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
-            >
-              {SETTLEMENT_DELAYS.map((choice) => (
-                <option key={choice.seconds} value={choice.seconds}>
-                  {choice.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </Section>
-
-      {/*
-        What the vault will have to hold, as one object.
-
-        Three lines that only mean anything together: the prizes, the cut on top
-        of them, and the sum somebody actually deposits. They were a hatched band
-        running the full width of the window while the form beside them was
-        capped, so the one figure on this page carrying real money was also the
-        only thing not aligned with anything.
-
-        Inverted, because it is the last thing read before signing and the only
-        card here that is a consequence rather than a question.
-      */}
-      <section className="rounded-[1.25rem] bg-night p-7 text-night-ink sm:p-9">
-        <div className="flex flex-wrap items-baseline justify-between gap-4">
-          <div>
-            {/* Bigger and white, all three of them. They were the same grey as
-                the sentence under each one, so the card read as six lines of
-                explanation with figures beside them rather than three things
-                being told to you. */}
-            <p className="text-[1.375rem] font-semibold text-night-ink">Total reward prize</p>
-
-            {/* Said, because the figure is a sum of things typed far apart. A
-                number this size with a bare label reads as one prize rather
-                than as every place in every track added together. */}
-            <p className="mt-1 text-[1rem] text-night-ink-soft">
-              All prizes across every track
-            </p>
-          </div>
-
-          <p className="tabular text-right text-[clamp(2rem,5vw,3rem)]">{figure(total)}</p>
-        </div>
-
-        {/* Shown even at zero, because "no fee" is worth reading once and is
-            otherwise indistinguishable from a line somebody forgot to look
-            for. */}
-        <div className="mt-5 flex flex-wrap items-baseline justify-between gap-4 border-t border-night-rule pt-5">
-          <p className="text-[1.25rem] font-semibold text-night-ink">
-            Platform fee {feeBps === 0 ? "" : `${(feeBps / 100).toFixed(feeBps % 100 === 0 ? 0 : 2)}%`}
-          </p>
-
-          <p className="tabular text-[1.375rem] text-night-ink-soft">{feeBps === 0 ? "Free" : figure(fee)}</p>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-baseline justify-between gap-4 border-t border-night-rule pt-4">
-          <div>
-            <p className="text-[1.375rem] font-semibold text-night-ink">Your deposit</p>
-
-            <p className="mt-1 text-[1rem] text-night-ink-soft">
-              The prize amount you transfer to the contract
-            </p>
-          </div>
-
-          {/* The figure the vault is asked for, to the stroop. */}
-          <p className="tabular text-right text-[1.75rem]">{figure(deposit)}</p>
-        </div>
-      </section>
-
-      {/* Centred under the column rather than pinned to its left edge, so the
-          last thing on a long centred form is where the eye already is. */}
-      <div className="flex flex-col items-center gap-4 pb-4 text-center">
-        {made !== null ? (
-          <>
+          {made !== null ? (
             <ButtonLink href={`/manage/${made}/open`}>Carry on</ButtonLink>
+          ) : step < STEPS.length - 1 ? (
+            <Button onClick={() => open(step + 1)}>Next</Button>
+          ) : (
+            <Button disabled={!ready || busy} onClick={() => void create()}>
+              {busy ? "Signing" : inTokens ? "Save the changes" : "Create the hackathon"}
+            </Button>
+          )}
+        </div>
 
-            <p className="max-w-[34rem] text-[0.9375rem] leading-relaxed text-broken">
-              The rules are on chain, but the name and artwork did not save.
-              Everything you typed is still in this form; write them again from
-              the panel.
-            </p>
-          </>
-        ) : (
-        <Button disabled={!ready || busy} onClick={() => void create()}>
-          {busy ? "Signing" : inTokens ? "Save the changes" : "Create the hackathon"}
-        </Button>
-        )}
-
-        {/* Only what stops the button working. The line that used to be here
-            counted the wallet prompts and promised nothing was frozen, which is
-            the form explaining itself at the moment somebody has finished
-            reading it; the count went out of date the first time the contract
-            changed, and the reassurance was answering a question nobody at this
-            point is still asking. */}
-        {(wrongNetwork !== null || collides) && (
-          <p className="max-w-[32rem] text-[0.9375rem] leading-relaxed text-ink-soft">
-            {wrongNetwork !== null
-              ? "Your wallet is on another network, so nothing here can be signed until you switch it."
-              : "Two of your tracks come down to the same name on chain. Capitals and spaces are not part of it, so \"Smart Contracts\" and \"smart contracts\" are one track. Give them different names."}
+        {made !== null && (
+          <p className="w-full text-[0.9375rem] leading-relaxed text-broken">
+            The hackathon was created, but its name and artwork did not save. Add
+            them again from the panel.
           </p>
         )}
 
-        {/* Only the refusals. "Created." was a line that appeared for the
-            instant before the page moved on, telling somebody something the
-            next screen was about to show them anyway. */}
-        <Failure why={result !== null && !result.ok ? result.why : null} />
+        {wrongNetwork !== null && (
+          <p className="w-full text-[0.9375rem] text-broken">Your wallet is on another network. Switch it to continue.</p>
+        )}
       </div>
+
+      {/* Only the refusals. "Created." was a line that appeared for the instant
+          before the page moved on. */}
+      <Failure why={result !== null && !result.ok ? result.why : null} />
     </div>
   );
 }
@@ -1451,7 +1306,7 @@ function TrackForm({
   const balanced = weight === WEIGHT_TOTAL_BPS;
 
   return (
-    <div className="border-l-2 border-rule pl-6">
+    <section className="rounded-[1.25rem] bg-paper p-6 ring-1 ring-rule sm:p-8">
       <div className="flex items-end justify-between gap-4">
         <div className="min-w-0 flex-1 max-w-[24rem]">
           {/* Typed as words, the way criteria already are.
@@ -1479,7 +1334,7 @@ function TrackForm({
         {removable && <Remove onClick={onRemove} />}
       </div>
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-2">
+      <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-12">
         <div>
           <p className="label text-[0.875rem] text-ink">Prizes</p>
 
@@ -1604,7 +1459,7 @@ function TrackForm({
                     })
                   }
                   placeholder="Impact"
-                  className="rounded-[0.625rem] h-10 flex-1 bg-paper px-3 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
+                  className="rounded-[0.625rem] h-10 min-w-0 flex-1 bg-paper px-3 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
                 />
 
                 {/* Held to what is left rather than accepted and complained
@@ -1652,8 +1507,8 @@ function TrackForm({
                     ),
                   })
                 }
-                rows={2}
-                placeholder="What judges look for. For example: how many people this reaches, and how clearly the team showed it."
+                rows={1}
+                placeholder="What judges look for"
                 className="rounded-[0.625rem] w-full resize-y bg-paper px-3 py-2 text-[0.9375rem] leading-relaxed text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle placeholder:text-ink-faint focus:ring-ink"
               />
               </div>
@@ -1686,55 +1541,45 @@ function TrackForm({
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-/**
- * One step of the form, as a card.
- *
- * It used to print its title twice, once through the numbered spec label and
- * again as a heading under it, which read as a rendering fault rather than as
- * emphasis. The number now sits in its own token beside a single title, which is
- * what the numbering was for.
- *
- * A card rather than open page. The form is long and every section used to run
- * to the same left edge with nothing marking where one ended and the next began;
- * a reader had to use the headings as fences. A surface with an edge does that
- * on its own, and it is also what lets the whole thing be centred rather than
- * pinned left with a third of the window empty beside it.
- */
-function Section({
-  index,
-  title,
-  children,
-}: {
-  /* A plain number rather than a zero padded string. "01" is a catalogue
-     reference; there are five of these and nobody is looking one up. */
-  index: number;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="rounded-[1.25rem] bg-paper p-8 ring-1 ring-rule sm:p-10">
-      <div className="flex items-center gap-3.5">
-        <span className="tabular grid size-9 shrink-0 place-items-center rounded-full bg-paper-sunk text-[1.0625rem] font-semibold text-ink-soft ring-1 ring-inset ring-rule">
-          {index}
-        </span>
-
-        <h2 className="text-[1.5rem] text-ink">{title}</h2>
-      </div>
-
-      <div className="mt-8">{children}</div>
     </section>
   );
 }
 
-/* No width cap of its own any more. The card is the measure, so a field that
-   set its own would be two rules about the same edge and the narrower one would
-   win invisibly. */
-function Grid({ children }: { children: React.ReactNode }) {
-  return <div className="grid gap-6 sm:grid-cols-2">{children}</div>;
+/** One step, as a card of two columns that stack where there is no room. */
+function Columns({ children }: { children: React.ReactNode }) {
+  return (
+    <section className="grid gap-8 rounded-[1.25rem] bg-paper p-6 ring-1 ring-rule sm:p-8 lg:grid-cols-2 lg:gap-12">
+      {children}
+    </section>
+  );
+}
+
+function Heading({ children }: { children: React.ReactNode }) {
+  return <h2 className="text-[1.125rem] font-bold text-ink">{children}</h2>;
+}
+
+function Add({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex h-10 items-center gap-2 rounded-full px-4 text-[0.9375rem] font-semibold text-ink ring-1 ring-inset ring-rule transition-colors duration-150 ease-settle hover:bg-paper-sunk"
+    >
+      <span aria-hidden className="text-[1.0625rem] leading-none">+</span>
+      {children}
+    </button>
+  );
+}
+
+/* On a phone only the deposit is shown: three figures over the buttons covered a
+   third of the screen, and the deposit is the one that is paid. */
+function Sum({ name, figure, strong = false }: { name: string; figure: string; strong?: boolean }) {
+  return (
+    <div className={strong ? "" : "hidden sm:block"}>
+      <dt className="text-[0.8125rem] text-ink-soft">{name}</dt>
+      <dd className={`tabular text-[1.0625rem] text-ink ${strong ? "font-bold" : ""}`}>{figure}</dd>
+    </div>
+  );
 }
 
 function Field({
@@ -1810,87 +1655,24 @@ function Field({
  */
 function Moment({
   label,
-  hint,
   value,
   onChange,
 }: {
   label: string;
-  /** What happens at this moment, for somebody who has not run one before. */
-  hint: string;
   value: string;
   onChange: (next: string) => void;
 }) {
   return (
-    <label className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-rule py-4">
-      <span className="grid max-w-[30rem] gap-1">
-        <span className="text-[1.0625rem] font-semibold text-ink">{label}</span>
-        <span className="text-[0.9375rem] leading-snug text-ink-soft">{hint}</span>
-      </span>
+    <label className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
+      <span className="text-[1rem] text-ink">{label}</span>
 
       <input
         type="datetime-local"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="tabular h-11 w-[15rem] rounded-[0.625rem] bg-paper px-3.5 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
+        className="tabular h-11 w-[16.5rem] max-w-full rounded-[0.625rem] bg-paper px-3.5 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
       />
     </label>
-  );
-}
-
-/**
- * The token's own mark, in its own colours.
- *
- * The real marks rather than something drawn to look like them, because these
- * are two currencies somebody is about to commit money in and an approximation
- * is a small lie in the one place on the form where recognising the thing at a
- * glance is the whole job. Both are the published token icons: the lumen's
- * shuttle on black, and USDC's blue disc.
- *
- * Inlined rather than fetched. Two marks at twenty four pixels are not worth a
- * request each, and a logo that arrives after the card it sits in is a card
- * that moves while somebody is reading it.
- *
- * `onDark` is the selected card, where the lumen's black disc would otherwise
- * disappear into the ground it is drawn on.
- */
-function AssetMark({ code, onDark }: { code: string; onDark: boolean }) {
-  const ring = onDark ? "ring-1 ring-white/30" : "";
-
-  if (code === "USDC") {
-    return (
-      <svg
-        aria-hidden
-        viewBox="0 0 2000 2000"
-        className={`size-7 shrink-0 rounded-full ${ring}`}
-      >
-        <path
-          d="M1000 2000c554.17 0 1000-445.83 1000-1000S1554.17 0 1000 0 0 445.83 0 1000s445.83 1000 1000 1000z"
-          fill="#2775ca"
-        />
-        <path
-          d="M1275 1158.33c0-145.83-87.5-195.83-262.5-216.66-125-16.67-150-50-150-108.34s41.67-95.83 125-95.83c75 0 116.67 25 137.5 87.5 4.17 12.5 16.67 20.83 29.17 20.83h66.66c16.67 0 29.17-12.5 29.17-29.16v-4.17c-16.67-91.67-91.67-162.5-187.5-170.83v-100c0-16.67-12.5-29.17-33.33-33.34h-62.5c-16.67 0-29.17 12.5-33.34 33.34v95.83c-125 16.67-204.16 100-204.16 204.17 0 137.5 83.33 191.66 258.33 212.5 116.67 20.83 154.17 45.83 154.17 112.5s-58.34 112.5-137.5 112.5c-108.34 0-145.84-45.84-158.34-108.34-4.16-16.66-16.66-25-29.16-25h-70.84c-16.66 0-29.16 12.5-29.16 29.17v4.17c16.66 104.16 83.33 179.16 220.83 200v100c0 16.66 12.5 29.16 33.33 33.33h62.5c16.67 0 29.17-12.5 33.34-33.33v-100c125-20.84 208.33-108.34 208.33-220.84z"
-          fill="#fff"
-        />
-        <path
-          d="M787.5 1595.83c-325-116.66-491.67-479.16-370.83-800 62.5-175 200-308.33 370.83-370.83 16.67-8.33 25-20.83 25-41.67V325c0-16.67-8.33-29.17-25-33.33-4.17 0-12.5 0-16.67 4.16-395.83 125-612.5 545.84-487.5 941.67 75 233.33 254.17 412.5 487.5 487.5 16.67 8.33 33.34 0 37.5-16.67 4.17-4.16 4.17-8.33 4.17-16.66v-58.34c0-12.5-12.5-29.16-25-37.5zM1229.17 295.83c-16.67-8.33-33.34 0-37.5 16.67-4.17 4.17-4.17 8.33-4.17 16.67v58.33c0 16.67 12.5 33.33 25 41.67 325 116.66 491.67 479.16 370.83 800-62.5 175-200 308.33-370.83 370.83-16.67 8.33-25 20.83-25 41.67V1700c0 16.67 8.33 29.17 25 33.33 4.17 0 12.5 0 16.67-4.16 395.83-125 612.5-545.84 487.5-941.67-75-237.5-258.34-416.67-487.5-491.67z"
-          fill="#fff"
-        />
-      </svg>
-    );
-  }
-
-  return (
-    <svg aria-hidden viewBox="0 0 256 256" className={`size-7 shrink-0 rounded-full ${ring}`}>
-      <circle cx="128" cy="128" r="128" fill="#000" />
-
-      {/* The published shuttle, scaled into the disc rather than redrawn. Its
-          own artboard is 236.36 by 200, so it is placed by transform and left
-          otherwise untouched. */}
-      <g fill="#fff" transform="translate(43.5 56.6) scale(0.7141)">
-        <path d="M203,26.16l-28.46,14.5-137.43,70a82.49,82.49,0,0,1-.7-10.69A81.87,81.87,0,0,1,158.2,28.6l16.29-8.3,2.43-1.24A100,100,0,0,0,18.18,100q0,3.82.29,7.61a18.19,18.19,0,0,1-9.88,17.58L0,129.57V150l25.29-12.89,0,0,8.19-4.18,8.07-4.11v0L186.43,55l16.28-8.29,33.65-17.15V9.14Z" />
-        <path d="M236.36,50,49.78,145,33.5,153.31,0,170.38v20.41l33.27-16.95,28.46-14.5L199.3,89.24A83.45,83.45,0,0,1,200,100,81.87,81.87,0,0,1,78.09,171.36l-1,.53-17.66,9A100,100,0,0,0,218.18,100c0-2.57-.1-5.14-.29-7.68a18.2,18.2,0,0,1,9.87-17.58l8.6-4.38Z" />
-      </g>
-    </svg>
   );
 }
 
@@ -1927,28 +1709,6 @@ async function accountId(): Promise<string | null> {
   return data.user?.id ?? null;
 }
 
-/** The handler wants hex; a wallet returns base64. */
-
-interface Dates {
-  opens: string;
-  registrationCloses: string;
-  submissionCloses: string;
-  screeningCloses: string;
-  judgingCloses: string;
-}
-
-/**
- * The waits an organizer may put between the ranking and the first payment.
- *
- * A short list rather than a free number of seconds. The choice is about how
- * much room somebody wants to catch a mistake, which is answered in hours and
- * days; a text field would invite a figure typed in the wrong unit and freeze it
- * into rules nobody can amend.
- *
- * None is offered because a test event wants it and because an organizer paying
- * out on stage does too. It is not the default, since an event that has just
- * ranked is the worst moment to discover the ranking was wrong.
- */
 /**
  * How far the schedule may slip, as choices rather than as a number to type.
  *
@@ -1996,76 +1756,41 @@ function closestAllowance(held: { times: number; seconds: number }): number {
   return nearest;
 }
 
-const SETTLEMENT_DELAYS = [
-  { seconds: 0, label: "Straight away" },
-  { seconds: 3_600, label: "An hour after the ranking" },
-  { seconds: 86_400, label: "A day after the ranking" },
-  { seconds: 3 * 86_400, label: "Three days after the ranking" },
-] as const;
+/**
+ * The longest wait between the ranking and the first payment, in days.
+ *
+ * The contract's own cap, `MAX_SETTLEMENT_SAFETY_WINDOW`. Three days used to be
+ * on offer here and every hackathon that picked it was refused at creation.
+ */
+const LONGEST_DELAY_DAYS = 2;
 
 /**
- * Every moment starts at the present minute, for the organizer to move.
- *
- * Suggested dates were tried twice, a month out and then a fortnight, and both
- * times they were the first thing everybody had to throw away: nobody's event
- * happens to fall where a default guessed. Starting from now puts the picker on
- * today, which is the closest any guess gets, and the order check below says
- * what still has to move before the form will seal.
+ * The dates the form opens on: the application's, or today and the usual gaps.
  *
  * Computed lazily rather than at module load, and safe from a hydration
  * mismatch because the form does not render until the wallet has been checked
  * on the client.
  */
-function defaultDates(): Dates {
-  const now = momentAt(Math.floor(Date.now() / 1000));
+function startingDates(suggested: Suggestion | null): Dates {
+  const now = Math.floor(Date.now() / 1000);
 
+  if (suggested === null || suggested.startsAt === null || suggested.startsAt < now) {
+    return suggestedFrom(momentAt(now));
+  }
+
+  const dates = suggestedFrom(momentAt(suggested.startsAt));
+
+  if (suggested.endsAt === null || suggested.endsAt <= suggested.startsAt) {
+    return dates;
+  }
+
+  /* A week to judge from the announced end, the same gap the suggestion has. */
   return {
-    opens: now,
-    registrationCloses: now,
-    submissionCloses: now,
-    screeningCloses: now,
-    judgingCloses: now,
+    ...withSubmission(dates, momentAt(suggested.endsAt)),
+    judgingCloses: momentAt(suggested.endsAt + 7 * 86_400),
   };
 }
 
-/** An instant from the contract, as the local wall clock a date input shows. */
-function momentAt(seconds: number): string {
-  const at = new Date(seconds * 1000);
-
-  return momentOf(at.getTime(), at.getHours(), at.getMinutes());
-}
-
-/** What a datetime input wants: local wall clock, no zone and no seconds. */
-function momentOf(ms: number, hour: number, minute: number): string {
-  const at = new Date(ms);
-  const month = String(at.getMonth() + 1).padStart(2, "0");
-  const date = String(at.getDate()).padStart(2, "0");
-  const time = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-
-  return `${at.getFullYear()}-${month}-${date}T${time}`;
-}
-
-/* No trailing Z, so the browser reads it in the organizer's own timezone. A
-   deadline belongs to whoever set it, and one silently taken as UTC would close
-   three hours early for half of Europe. */
-function secondsAt(value: string): number {
-  return Math.floor(new Date(value).getTime() / 1000);
-}
-
-/**
- * The first thing wrong with the order, or nothing.
- *
- * The contract refuses a schedule that runs backwards and says only
- * `ScheduleInvalid`, which arrives after a deployment and a signature. These
- * are the same comparisons made before either.
- *
- * Compared as strings, which is sound because every one of them is the same
- * fixed width local format and sorts the way the instants do.
- *
- * Registration may close at the same moment submissions do, which is an event
- * with no separate sign up window and a normal shape. Screening and judging
- * each need their own, because the contract compares those strictly.
- */
 /**
  * A typed weight, in basis points, held inside what the track has left.
  *
@@ -2125,51 +1850,6 @@ function text(value: unknown, set: (next: string) => void) {
   if (typeof value === "string") {
     set(value);
   }
-}
-
-function disordered(dates: Dates, fresh = true): string | null {
-  if (Object.values(dates).some((moment) => moment.length === 0)) {
-    return "Every one of these needs a date and a time.";
-  }
-
-  /*
-    Not in the past, and the contract does not say so.
-
-    Its schedule check is about order, not about the clock, so an event whose
-    every deadline has already gone is a perfectly valid document: it locks, it
-    funds, it opens, and then nobody can apply or enter because those calls
-    check the clock themselves. The result is an empty hackathon that runs to
-    the end in seconds.
-
-    Only for a new one. An existing draft may well have been written before its
-    own opening moment passed, and refusing to save it would trap the organizer
-    outside the form that could fix it.
-  */
-  if (fresh && secondsAt(dates.opens) <= Math.floor(Date.now() / 1000)) {
-    return "The opening moment is in the past, so nobody would be able to sign up.";
-  }
-
-  if (dates.registrationCloses <= dates.opens) {
-    return "Registration has to close after the event opens.";
-  }
-
-  if (dates.submissionCloses < dates.registrationCloses) {
-    return "Submissions cannot close before registration does.";
-  }
-
-  if (dates.submissionCloses <= dates.opens) {
-    return "Submissions have to close after the event opens.";
-  }
-
-  if (dates.screeningCloses <= dates.submissionCloses) {
-    return "The entry check has to end after submissions close.";
-  }
-
-  if (dates.judgingCloses <= dates.screeningCloses) {
-    return "Judging has to end after screening does.";
-  }
-
-  return null;
 }
 
 /**
@@ -2242,20 +1922,24 @@ function blankTrack(): Track {
   };
 }
 
-function complete(track: Track): boolean {
-  return (
-    /* Both names measured as the symbols they will become. A track or a
-       criterion called "!!" is a phrase with nothing in it once the contract
-       has it. */
-    symbolOf(track.id).length > 0 &&
-    track.prizes.every((prize) => toSmallestUnit(prize.amount) > BigInt(0)) &&
-    track.criteria.every((criterion) => symbolOf(criterion.id).length > 0) &&
+/** What a track still needs, in the words of its own boxes. */
+function missingFrom(track: Track): string[] {
+  const weight = track.criteria.reduce((sum, c) => sum + c.weightBps, 0);
+
+  return [
+    /* Names measured as the symbols they will become. A track or a criterion
+       called "!!" is a phrase with nothing in it once the contract has it. */
+    ...(symbolOf(track.id).length === 0 ? ["Track name"] : []),
+    ...(track.prizes.some((prize) => toSmallestUnit(prize.amount) <= BigInt(0)) ? ["Prize amount"] : []),
+    ...(track.criteria.some((criterion) => symbolOf(criterion.id).length === 0) ? ["Criterion name"] : []),
     /* Every criterion explained. A symbol and a weight are enough to count a
        score and not enough to give one, and the AI review is handed nothing
        else to read. */
-    track.criteria.every((criterion) => (criterion.description ?? "").trim().length > 0) &&
-    track.criteria.reduce((sum, c) => sum + c.weightBps, 0) === WEIGHT_TOTAL_BPS
-  );
+    ...(track.criteria.some((criterion) => (criterion.description ?? "").trim().length === 0)
+      ? ["What judges look for"]
+      : []),
+    ...(weight === WEIGHT_TOTAL_BPS ? [] : ["Scoring has to add up to 100%"]),
+  ];
 }
 
 function ordinal(rank: number): string {
@@ -2297,69 +1981,68 @@ const RULES: { rule: FieldRule; label: string; chosen: string }[] = [
   { rule: "required", label: "Required", chosen: "bg-verified text-paper" },
 ];
 
+const REQUIRED_FIELDS: { field: keyof SubmissionFields; label: string }[] = [
+  { field: "repository", label: "Repository" },
+  { field: "demoVideo", label: "Demo video" },
+  { field: "liveUrl", label: "Live site" },
+  { field: "pitchDeck", label: "Pitch deck" },
+  { field: "deployedContract", label: "Deployed contract" },
+];
+
 /**
- * One field a submission can carry, and what it is worth here.
+ * One question with a few answers, and a sentence about the chosen one only.
  *
- * Three buttons rather than a checkbox, because the answer stopped being yes
- * or no. A tick could say a field was compulsory and could not say whether an
- * unticked one was wanted at all, so every event showed every field and the
- * two intentions were indistinguishable on the form a team filled in.
+ * Every answer used to be a card carrying its own sentence, which made three
+ * questions a screen of reading. The names tell most people enough, and picking
+ * one is how the rest find out what it means.
  */
-/** A titled group of option cards, side by side where there is room. */
-function Choices({ title, children }: { title: string; children: React.ReactNode }) {
+function Pick<T extends string | number | boolean>({
+  title,
+  options,
+  value,
+  onChange,
+}: {
+  title: string;
+  options: { value: T; label: string; detail: string }[];
+  value: T;
+  onChange: (next: T) => void;
+}) {
   return (
     <fieldset>
-      <legend className="text-[1.0625rem] font-semibold text-ink">{title}</legend>
+      <legend className="text-[1.125rem] font-bold text-ink">{title}</legend>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {options.map((option) => (
+          <button
+            key={String(option.value)}
+            type="button"
+            onClick={() => onChange(option.value)}
+            aria-pressed={option.value === value}
+            className={`h-10 rounded-full px-4 text-[0.9375rem] transition-colors duration-150 ease-settle ${
+              option.value === value
+                ? "bg-ink font-semibold text-paper"
+                : "text-ink ring-1 ring-inset ring-rule hover:bg-paper-sunk"
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+
+      <p className="mt-2 text-[0.875rem] text-ink-soft">
+        {options.find((option) => option.value === value)?.detail}
+      </p>
     </fieldset>
   );
 }
 
 /**
- * One answer to one of the door questions, as a card.
+ * One field a submission can carry, and what it is worth here.
  *
- * Cards rather than a switch, because a switch has a side that reads as off
- * and none of these is: each is an ordinary choice, and each needs its
- * sentence beside it to be told apart from the others.
+ * Three buttons rather than a checkbox, because the answer stopped being yes
+ * or no. A tick could say a field was compulsory and could not say whether an
+ * unticked one was wanted at all.
  */
-function Option({
-  title,
-  detail,
-  chosen,
-  onChoose,
-}: {
-  title: string;
-  detail: string;
-  chosen: boolean;
-  onChoose: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onChoose}
-      aria-pressed={chosen}
-      className={`flex items-start gap-3 rounded-[0.875rem] px-4 py-4 text-left transition-colors duration-150 ease-settle ${
-        chosen
-          ? "bg-signal/15 ring-2 ring-inset ring-signal-deep"
-          : "bg-paper ring-1 ring-inset ring-rule hover:bg-paper-sunk"
-      }`}
-    >
-      <span
-        aria-hidden
-        className={`mt-1 size-4 shrink-0 rounded-full border transition-colors duration-150 ease-settle ${
-          chosen ? "border-[0.3125rem] border-ink" : "border-rule-strong"
-        }`}
-      />
-
-      <span className="grid gap-1">
-        <span className="text-[1rem] font-semibold text-ink">{title}</span>
-        <span className="text-[0.9375rem] leading-snug text-ink-soft">{detail}</span>
-      </span>
-    </button>
-  );
-}
-
 function Requirement({
   label,
   rule,

@@ -6,7 +6,8 @@ import { Button } from "../../components/primitives";
 import { arg, send } from "../../../lib/send";
 import { reasonHash } from "../../../lib/applications";
 import {
-  carryForward,
+  movesFor,
+  screened,
   extendSchedule,
   moveProblem,
   scheduleOf,
@@ -94,7 +95,7 @@ export function Schedule({
     setSaid(null);
 
     const digest = await reasonHash(reason.trim());
-    const following = carry ? carryForward(at, moment, found.deadlines, now) : [];
+    const following = movesFor(at, moment, found.deadlines, carry, now);
 
     /* One call either way. The batched one exists for the run, so sending a run
        of one through it would be a longer argument for the same thing. */
@@ -142,7 +143,7 @@ export function Schedule({
           {found.deadlines.map((deadline) => {
             /* A vote that was never enabled has no moment, and a row for it
                would be a deadline nobody has. */
-            if (deadline.moment === 0) {
+            if (deadline.moment === 0 || (deadline.at === 2 && !screened(found.deadlines))) {
               return null;
             }
 

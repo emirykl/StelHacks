@@ -8,7 +8,7 @@ import { useWallet } from "../../components/wallet-context";
 import { arg, send } from "../../../lib/send";
 import { rootHeldFor } from "../../../lib/judge";
 import { runningOf, type Running } from "../../../lib/running";
-import { JOURNEY, PHASES, phaseName, stepOf } from "../../../lib/phase";
+import { journeyOf, PHASES, phaseName, screens, stepOf } from "../../../lib/phase";
 import { PRIZE_ASSETS, units } from "../../../lib/money";
 import { Applications } from "./applications";
 import { BackerQueue } from "./backer-queue";
@@ -248,7 +248,7 @@ export function Console({
       {/* Where the event has got to, above the tabs and unchanged by them. The
           tabs are questions about one event; what identifies the event does not
           move when the question does. */}
-      <Stages at={stepOf(state.phase)} />
+      <Stages phase={state.phase} screened={rules !== null && screens(rules.schedule)} />
 
       <Panel
         at={view}
@@ -529,10 +529,13 @@ function Moment({ at }: { at: number }) {
  * question the counter raised, so they replaced it: a stage you can read is a
  * position you do not have to work out.
  */
-function Stages({ at }: { at: number }) {
+function Stages({ phase, screened }: { phase: number | null; screened: boolean }) {
+  const journey = journeyOf(screened);
+  const at = stepOf(phase, journey);
+
   return (
     <ol className="-mx-6 flex gap-x-6 gap-y-3 overflow-x-auto px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {JOURNEY.map((stage, index) => {
+      {journey.map((stage, index) => {
         const done = index + 1 < at;
         const here = index + 1 === at;
 

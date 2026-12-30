@@ -341,6 +341,45 @@ export function windowOf(startsAt: string, endsAt: string, zone: string): string
   return `${said(startsAt)} – ${said(endsAt)} (${offsetOf(zone, momentIn(startsAt, zone))})`;
 }
 
+/**
+ * What an approved application already answered, handed to the creation form.
+ *
+ * The window is stored as the sentence `windowOf` wrote, whose offset is the
+ * only record of which clock the hours were on, so the two moments are read
+ * back out of it. An older application with free text there keeps its name and
+ * place and lets the form suggest its own dates.
+ */
+export function suggestionFrom(application: Application): Suggestion {
+  const said = application.eventWindow.match(
+    /(\d{2}:\d{2}) – .* (\d{2}:\d{2}) \((?:GMT|UTC)(?:([+-])(\d{1,2})(?::(\d{2}))?)?\)$/,
+  );
+
+  const at = (day: string | null, clock: string | undefined): number | null => {
+    if (said === null || day === null || clock === undefined) {
+      return null;
+    }
+
+    const ahead = (Number(said[4] ?? 0) * 60 + Number(said[5] ?? 0)) * (said[3] === "-" ? -60 : 60);
+
+    return Date.parse(`${day}T${clock}:00Z`) / 1000 - ahead;
+  };
+
+  return {
+    name: application.eventName,
+    location: application.format === "online" ? "Virtual" : (application.city ?? ""),
+    startsAt: at(application.startsOn, said?.[1]),
+    endsAt: at(application.endsOn, said?.[2]),
+  };
+}
+
+export interface Suggestion {
+  name: string;
+  location: string;
+  /** Seconds since the epoch, or null when the application did not say. */
+  startsAt: number | null;
+  endsAt: number | null;
+}
+
 function isZone(zone: string): boolean {
   try {
     return zone.length > 0 && new Intl.DateTimeFormat("en-GB", { timeZone: zone }) !== null;

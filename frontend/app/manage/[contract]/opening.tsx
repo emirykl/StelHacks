@@ -6,6 +6,7 @@ import { CommitButton } from "../../components/commit-button";
 import { arg, send } from "../../../lib/send";
 import type { Running } from "../../../lib/running";
 import { units } from "../../../lib/money";
+import { screens } from "../../../lib/phase";
 import type { Rules } from "../../../lib/rules";
 import { titleOf } from "../../../lib/words";
 
@@ -326,12 +327,14 @@ function Reading({
         </Box>
 
         <Box title="Schedule" tone="plain" wide>
-          <ol className="grid gap-3 sm:grid-cols-5">
+          <ol className="grid gap-3 sm:auto-cols-fr sm:grid-flow-col">
             {[
               ["Hackathon starts", rules.schedule.registrationOpens],
               ["Registration closes", rules.schedule.registrationCloses],
               ["Submissions close", rules.schedule.submissionCloses],
-              ["Eligibility review ends", rules.schedule.screeningCloses],
+              ...(screens(rules.schedule)
+                ? [["Eligibility review ends", rules.schedule.screeningCloses]]
+                : []),
               ["Judging ends", rules.schedule.judgingCloses],
             ].map(([name, at], index) => (
               /* Number, name and date each on a row of their own, with the
