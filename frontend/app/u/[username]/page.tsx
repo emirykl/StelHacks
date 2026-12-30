@@ -91,7 +91,7 @@ export default async function PublicProfile({
               <Portrait src={profile.avatarUrl} name={name} />
 
               <div className="min-w-0">
-                <h1 className="text-[clamp(1.75rem,3.4vw,2.5rem)]">{name}</h1>
+                <h1 className="text-[1.5rem] font-bold">{name}</h1>
 
                 <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[1rem] text-ink-soft">
                   <span>@{profile.username}</span>

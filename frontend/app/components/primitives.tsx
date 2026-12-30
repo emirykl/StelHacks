@@ -159,31 +159,6 @@ export function Eyebrow({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * The page's own title, in the display face.
- *
- * Sized in viewport units with a floor and a ceiling, so it reads as a headline
- * on a phone and as one on a monitor rather than as the same headline scaled.
- */
-export function Display({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <h1
-      className={join(
-        "text-[clamp(2.5rem,6vw,4.5rem)] text-balance",
-        className,
-      )}
-    >
-      {children}
-    </h1>
-  );
-}
-
 /** A hairline, used where a gap alone would not be enough. */
 export function Rule({ className }: { className?: string }) {
   return <hr className={join("border-0 h-px bg-rule", className)} />;

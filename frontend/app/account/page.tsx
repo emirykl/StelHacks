@@ -65,7 +65,7 @@ export default async function Account() {
   return (
     <main className="flex-1">
       <div className="mx-auto w-full max-w-[72rem] px-6 pt-8 pb-14">
-        <h1 className="text-center text-[clamp(1.75rem,3vw,2.25rem)]">
+        <h1 className="text-[1.5rem] font-bold">
           {creating ? "Create your profile" : "Settings"}
         </h1>
 

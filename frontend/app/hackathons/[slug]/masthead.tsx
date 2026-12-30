@@ -83,7 +83,7 @@ export async function Masthead({ hackathon }: { hackathon: HackathonDetail }) {
                     />
                   )}
 
-                  <h1 className="min-w-0 text-[clamp(2.25rem,4.2vw,3.25rem)]">{hackathon.name}</h1>
+                  <h1 className="min-w-0 text-[1.75rem] font-bold">{hackathon.name}</h1>
                 </div>
 
                 {hackathon.tagline !== null && (

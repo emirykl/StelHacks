@@ -18,7 +18,7 @@ export default function Judging() {
   return (
     <main className="flex-1">
       <div className="mx-auto w-full max-w-[60rem] px-6 py-10 sm:py-12">
-        <h1 className="text-[clamp(1.75rem,3.5vw,2.5rem)]">Judging</h1>
+        <h1 className="text-[1.5rem] font-bold">Judging</h1>
       </div>
 
       <div className="mx-auto w-full max-w-[60rem] px-6 pb-24">

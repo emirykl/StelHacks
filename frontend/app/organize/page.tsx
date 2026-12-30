@@ -22,12 +22,12 @@ export default async function Organize() {
   return (
     <main className="flex-1">
       <section>
-        <Measure wide className="pt-14 pb-2 sm:pt-16">
-          <h1 className="text-[clamp(2rem,4.5vw,3rem)] font-bold">Organizer application</h1>
+        <Measure wide className="pt-8">
+          <h1 className="text-[1.5rem] font-bold">Organizer application</h1>
         </Measure>
       </section>
 
-      <Measure wide className="pt-8 pb-16">
+      <Measure wide className="pt-6 pb-16">
         <div className="grid items-start gap-12 lg:grid-cols-[minmax(0,48rem)_1fr]">
           <ApplyPanel standing={standing} />
 

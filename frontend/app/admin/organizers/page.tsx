@@ -35,7 +35,7 @@ export default async function Organizers() {
     <main className="flex-1">
       <section className="border-b border-rule">
         <Measure wide className="py-7 sm:py-8">
-          <h1 className="text-[clamp(2rem,4.5vw,3rem)]">Organizer applications</h1>
+          <h1 className="text-[1.5rem] font-bold">Organizer applications</h1>
         </Measure>
       </section>
 

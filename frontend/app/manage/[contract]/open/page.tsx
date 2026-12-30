@@ -24,7 +24,7 @@ export default async function Open({ params }: PageProps<"/manage/[contract]/ope
   return (
     <main className="flex-1">
       <div className="mx-auto w-full max-w-[64rem] px-6 py-10 sm:py-12">
-        <h1 className="text-[clamp(1.75rem,3.5vw,2.5rem)]">
+        <h1 className="text-[1.5rem] font-bold">
           {written?.name ?? "Your hackathon"}
         </h1>
       </div>

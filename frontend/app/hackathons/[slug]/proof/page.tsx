@@ -59,7 +59,7 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
       <Measure className="py-10 sm:py-14">
         <Eyebrow>Proof</Eyebrow>
 
-        <h1 className="mt-2 text-[clamp(1.75rem,3.5vw,2.5rem)] text-balance">{hackathon.name}</h1>
+        <h1 className="mt-2 text-[1.5rem] font-bold text-balance">{hackathon.name}</h1>
 
         <p className="mt-4 max-w-[42rem] text-ink-soft">
           Everything below was read from the chain, not from us. Follow any link to check it against

@@ -5,7 +5,7 @@ export default function Loading() {
   return (
     <main className="flex-1 py-12" aria-busy>
       <Measure wide>
-        <h1 className="text-[clamp(2.6rem,4vw,3.75rem)] font-extrabold leading-none">Statistics</h1>
+        <h1 className="text-[1.5rem] font-bold">Statistics</h1>
 
         <div className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {Array.from({ length: 8 }, (_, index) => (

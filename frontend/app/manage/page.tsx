@@ -1,4 +1,4 @@
-import { ButtonLink, Eyebrow, Measure } from "../components/primitives";
+import { ButtonLink, Measure } from "../components/primitives";
 import { HackathonCard } from "../components/hackathon-card";
 import { Mine } from "./mine";
 import { listHackathons } from "../../lib/chain";
@@ -44,11 +44,9 @@ export default async function Manage({ searchParams }: PageProps<"/manage">) {
   return (
     <main className="flex-1">
       <section className="border-b border-rule">
-        <Measure wide className="py-16 sm:py-20">
-          <Eyebrow>Management Panel</Eyebrow>
-
-          <div className="mt-4 flex flex-wrap items-end justify-between gap-6">
-            <h1 className="text-[clamp(2rem,4.5vw,3rem)]">Your hackathons</h1>
+        <Measure wide className="py-7 sm:py-8">
+          <div className="flex flex-wrap items-center justify-between gap-6">
+            <h1 className="text-[1.5rem] font-bold">Your hackathons</h1>
 
             {allowed && (
               <ButtonLink href="/create" size="sm">
@@ -59,7 +57,7 @@ export default async function Manage({ searchParams }: PageProps<"/manage">) {
         </Measure>
       </section>
 
-      <Measure wide className="py-16">
+      <Measure wide className="py-10">
         <Mine organizer={organizer} described={hackathons.map((h) => h.contract_id)}>
           {hackathons.length > 0 && (
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">

@@ -71,7 +71,7 @@ export default async function Hackathons({ searchParams }: PageProps<"/hackathon
             {/* The eyebrow above this said "Every event", which is what a
                 listing already is. A line of small capitals earns its place by
                 telling a reader something the heading under it does not. */}
-            <h1 className="text-[clamp(2rem,4vw,3rem)]">Hackathons</h1>
+            <h1 className="text-[1.5rem] font-bold">Hackathons</h1>
 
             {/* Offered to everybody. The create page is where the grant is
                 checked: whoever holds one gets the form, and whoever does not

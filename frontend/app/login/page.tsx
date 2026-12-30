@@ -79,7 +79,7 @@ export default async function Login({ searchParams }: PageProps<"/login">) {
           lying on it.
         */}
         <div className="w-full max-w-[26rem] rounded-lg bg-paper p-8 shadow-[0_28px_70px_-24px_rgba(0,0,0,0.6)] sm:p-10">
-          <h1 className="text-[2rem]">Welcome</h1>
+          <h1 className="text-[1.5rem] font-bold">Welcome</h1>
 
           <p className="mt-3 text-[1rem] leading-relaxed text-ink-soft">
             {wayIn

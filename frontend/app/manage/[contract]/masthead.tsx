@@ -74,7 +74,7 @@ export function Masthead({
               )}
 
               <Switcher address={organizer} here={contractId}>
-                <h1 className="min-w-0 text-[clamp(2rem,3.8vw,2.75rem)]">{name}</h1>
+                <h1 className="min-w-0 text-[1.75rem] font-bold">{name}</h1>
               </Switcher>
             </div>
 

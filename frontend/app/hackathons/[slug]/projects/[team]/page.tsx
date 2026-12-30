@@ -121,7 +121,7 @@ export default async function ProjectPage({
           */}
           <aside className="grid content-start gap-8">
             <div>
-              <h1 className="text-[1.75rem] leading-tight text-ink">{title}</h1>
+              <h1 className="text-[1.5rem] font-bold leading-tight text-ink">{title}</h1>
 
               {project?.summary != null && (
                 <p className="mt-3 text-[1rem] leading-relaxed text-ink-soft">

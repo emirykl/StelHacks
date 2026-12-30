@@ -18,7 +18,7 @@ export function CardsSkeleton({ title, cards = 6 }: { title: string; cards?: num
     <main className="flex-1" aria-busy>
       <section className="border-b border-rule">
         <Measure wide className="py-7 sm:py-8">
-          <h1 className="text-[clamp(2rem,4vw,3rem)]">{title}</h1>
+          <h1 className="text-[1.5rem] font-bold">{title}</h1>
         </Measure>
       </section>
 

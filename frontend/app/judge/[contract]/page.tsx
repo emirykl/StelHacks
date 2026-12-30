@@ -27,7 +27,7 @@ export default async function Judge({ params }: PageProps<"/judge/[contract]">) 
       <div className="mx-auto w-full max-w-[60rem] px-6 py-10 sm:py-12">
         <p className="label text-[0.8125rem] tracking-[0.16em] text-ink-faint">Judging Panel</p>
 
-        <h1 className="mt-2 text-[clamp(1.75rem,3.5vw,2.5rem)]">
+        <h1 className="mt-2 text-[1.5rem] font-bold">
           {written?.name ?? "Scoring"}
         </h1>
       </div>
