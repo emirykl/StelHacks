@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Criterion } from "./chain.js";
 import { settings } from "./config.js";
 import type { Outcome } from "./db.js";
+import { repositoryOf } from "./github.js";
 import { titleOf, type Hackathon, type Project, type Stage } from "./prompt.js";
 import { validate, weightedTotal, type Confidence } from "./schema.js";
 
@@ -31,6 +32,8 @@ export interface Request {
   project: Project;
   hackathon: Hackathon;
   criteria: readonly Criterion[];
+  /** The commit that stood when submissions closed, or null when it could not be resolved. */
+  commitSha: string | null;
 }
 
 interface SprintOSCriterion {
@@ -129,13 +132,35 @@ function clip(text: string, max: number): string {
  * the team walking through it, so both are sent rather than one in place of
  * the other.
  */
-function evidenceLinks(project: Project): Array<{ url: string; type: "repo" | "demo" }> {
+function evidenceLinks({ project, commitSha }: Request): Array<{ url: string; type: "repo" | "demo" }> {
   const links: Array<{ url: string; type: "repo" | "demo" }> = [];
-  if (project.repositoryUrl) links.push({ url: project.repositoryUrl, type: "repo" });
+  const repository = repositoryAt(project.repositoryUrl, commitSha);
+  if (repository) links.push({ url: repository, type: "repo" });
   if (project.liveUrl && project.liveUrl !== project.repositoryUrl) links.push({ url: project.liveUrl, type: "demo" });
   if (project.demoVideoUrl) links.push({ url: project.demoVideoUrl, type: "demo" });
   return links;
 }
+
+/**
+ * The repository as it stood when submissions closed.
+ *
+ * A bare address means whatever the default branch holds by the time a judge
+ * presses the button, so a team that kept working after the close would be
+ * reviewed on code it never submitted while the row named the older commit.
+ * With no commit to name, the repository is left out rather than read as it is
+ * today. A host other than GitHub has no commit to look up, so its address goes
+ * as the team gave it.
+ */
+function repositoryAt(url: string | null, commitSha: string | null): string | null {
+  const repo = repositoryOf(url);
+
+  if (repo === null) return url;
+
+  return commitSha === null ? null : `https://github.com/${repo.owner}/${repo.name}/tree/${commitSha}`;
+}
+
+const NOT_AS_SUBMITTED =
+  "The repository was not read: the commit that stood when submissions closed could not be resolved.";
 
 /**
  * Everything the team wrote about their project, in the one field SprintOS
@@ -261,7 +286,8 @@ function overallConfidence(criteria: readonly SprintOSCriterion[]): Confidence {
  * rather than scoring as zero. Counting an unanswered criterion as zero would
  * turn a review that failed into one that ranks.
  */
-function asAnswer(report: SprintOSReport): Record<string, unknown> {
+function asAnswer(report: SprintOSReport, unread: readonly string[]): Record<string, unknown> {
+  const missing = [...unread, ...report.missing_information];
   const criteria: Record<string, unknown> = {};
 
   for (const criterion of report.criteria) {
@@ -285,7 +311,7 @@ function asAnswer(report: SprintOSReport): Record<string, unknown> {
     security.length > 0
       ? `${report.security?.findings.length} security note(s)${high > 0 ? `, ${high} high` : ""}`
       : null,
-    report.missing_information.length > 0 ? `Missing: ${report.missing_information.join("; ")}` : null,
+    missing.length > 0 ? `Missing: ${missing.join("; ")}` : null,
   ]
     .filter((part) => part !== null)
     .join(". ");
@@ -297,8 +323,8 @@ function asAnswer(report: SprintOSReport): Record<string, unknown> {
     strengths: [],
     /* Security notes first: a judge about to clone this repository wants them
        before anything else. They change no score. */
-    weaknesses: [...security, ...report.missing_information],
-    missingInformation: report.missing_information,
+    weaknesses: [...security, ...missing],
+    missingInformation: missing,
     criteria,
   };
 }
@@ -328,10 +354,11 @@ function waitFor(ms: number): Promise<void> {
  * in the slice failed because one answer was malformed.
  */
 async function reviewOne(request: Request): Promise<Outcome> {
-  const links = evidenceLinks(request.project);
+  const links = evidenceLinks(request);
+  const unread = request.project.repositoryUrl && !links.some((link) => link.type === "repo") ? [NOT_AS_SUBMITTED] : [];
 
   if (links.length === 0) {
-    return { status: "failed", why: "no repository or demo link to review" };
+    return { status: "failed", why: unread[0] ?? "no repository or demo link to review" };
   }
 
   const body = {
@@ -416,7 +443,7 @@ async function reviewOne(request: Request): Promise<Outcome> {
 
     /* The same gate the model-backed path went through. A backend that could
        skip it would be a looser second way into the ranking. */
-    const checked = validate(asAnswer(report), request.criteria);
+    const checked = validate(asAnswer(report, unread), request.criteria);
 
     if (!checked.ok) {
       return { status: "failed", why: `SprintOS's report was refused: ${checked.why}` };
