@@ -275,7 +275,7 @@ fn nothing_can_be_sponsored_once_a_track_has_its_winners() {
         Some(Ok(Error::SponsorshipRefused))
     );
 
-    fixture.client.finalize_results();
+    fixture.finalize();
     assert_eq!(
         fixture
             .client
@@ -1329,7 +1329,7 @@ mod tracks {
             Some(Ok(Error::NotJudge))
         );
         fixture.choose(&extra(), &vec![&env, team]);
-        fixture.client.finalize_results();
+        fixture.finalize();
 
         // The sponsored track was ranked alongside the frozen ones.
         assert_eq!(fixture.client.ranking(&extra()).len(), 1);
@@ -1363,7 +1363,7 @@ mod tracks {
         let organizer = fixture.organizer.clone();
 
         fixture.close_submissions();
-        fixture.client.finalize_results();
+        fixture.finalize();
 
         let hold = 24 * 60 * 60;
         env.ledger()

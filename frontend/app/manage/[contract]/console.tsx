@@ -453,8 +453,8 @@ function opens(phase: number): string {
 /**
  * The deadline a stage ends on, or nothing when it ends on an action instead.
  *
- * Only three stages close on the clock, and judging also ends early once the
- * judges have decided every track.
+ * Only three stages close on the clock. Judges may decide sooner, but the
+ * result still waits for the date.
  */
 function waitsFor(phase: number, rules: Rules | null): number | null {
   if (rules === null) {

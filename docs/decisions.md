@@ -688,7 +688,9 @@ scores are visible to the judges for comparison.
 
 **Around it.** With nothing left to seal, the time lock, the Merkle roots, the
 receipts and the reveal stage are gone. Phase 5 keeps its number so older
-contracts still read correctly. Judging ends as soon as every track is decided.
+contracts still read correctly. Judges may decide
+early, but the result closes and the prizes go out on the announced date, which
+is what participants were told; everybody who took part is then notified.
 An organizer may take an entry out until its track is decided, and a sponsor can
 no longer add to a track whose winners are known. Scoring needs a linked wallet
 rather than a signature, because a score decides nothing; selecting and answering

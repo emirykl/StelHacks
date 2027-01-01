@@ -20,18 +20,13 @@ fn reason(fixture: &Fixture) -> BytesN<32> {
     BytesN::from_array(&fixture.env, &[7u8; 32])
 }
 
-fn close_the_window(fixture: &Fixture) {
-    let closes_at = fixture.client.state().schedule.judging_closes_at;
-    fixture.env.ledger().set_timestamp(closes_at);
-}
-
 /// The order is the judges' own. Nothing on chain knows how anybody scored, so
 /// nothing on chain may rearrange what they agreed on.
 #[test]
 fn winners_stand_in_the_order_the_judges_gave_them() {
     let fixture = Fixture::judging(3);
     fixture.choose(&payments(), &teams(&fixture, [3, 1]));
-    fixture.client.finalize_results();
+    fixture.finalize();
 
     let ranking = fixture.client.ranking(&payments());
     assert_eq!(ranking.len(), 2);
@@ -39,17 +34,23 @@ fn winners_stand_in_the_order_the_judges_gave_them() {
     assert_eq!(ranking.get(1).unwrap().team, 1);
 }
 
-/// Waiting for the announced date after everybody has agreed would hold prize
-/// money for no reason anyone could give.
+/// Participants were told a date. An early close would let whoever made the
+/// call first announce the winners, and pay them, whenever they pleased.
 #[test]
-fn an_agreed_result_closes_before_the_window_does() {
+fn judges_may_agree_early_and_the_result_still_waits_for_the_date() {
     let fixture = Fixture::judging(2);
     let closes_at = fixture.client.state().schedule.judging_closes_at;
-
     fixture.choose(&payments(), &teams(&fixture, [1, 2]));
-    fixture.client.finalize_results();
-
     assert!(fixture.env.ledger().timestamp() < closes_at);
+
+    fixture.env.ledger().set_timestamp(closes_at - 1);
+    assert_eq!(
+        fixture.client.try_finalize_results().err(),
+        Some(Ok(Error::DeadlineNotReached))
+    );
+
+    fixture.env.ledger().set_timestamp(closes_at);
+    fixture.client.finalize_results();
     assert_eq!(fixture.client.phase(), Phase::Finalization);
 }
 
@@ -65,6 +66,7 @@ fn one_judge_of_three_decides_nothing_alone() {
         &teams(&fixture, [1, 2])
     ));
     assert_eq!(fixture.client.winners(&payments()).status, PickStatus::Open);
+    fixture.close_judging();
     assert_eq!(
         fixture.client.try_finalize_results().err(),
         Some(Ok(Error::WinnersNotChosen))
@@ -263,7 +265,7 @@ fn a_list_that_does_not_fit_the_prizes_is_refused() {
 fn a_track_with_fewer_projects_than_places_names_them_all() {
     let fixture = Fixture::judging(1);
     fixture.choose(&payments(), &teams(&fixture, [1]));
-    fixture.client.finalize_results();
+    fixture.finalize();
 
     assert_eq!(fixture.client.ranking(&payments()).len(), 1);
 }
@@ -280,13 +282,14 @@ fn every_track_with_projects_has_to_be_decided() {
     fixture.close_submissions();
 
     fixture.choose(&payments(), &teams(&fixture, [paid]));
+    fixture.close_judging();
     assert_eq!(
         fixture.client.try_finalize_results().err(),
         Some(Ok(Error::WinnersNotChosen))
     );
 
     fixture.choose(&symbol_short!("defi"), &teams(&fixture, [lent]));
-    fixture.client.finalize_results();
+    fixture.finalize();
     assert_eq!(
         fixture
             .client
@@ -352,12 +355,12 @@ mod standing_in {
         fixture
             .client
             .propose_winners(&fixture.judge(0), &payments(), &teams(&fixture, [1, 2]));
-        close_the_window(&fixture);
+        fixture.close_judging();
 
         fixture
             .client
             .stand_in(&payments(), &teams(&fixture, [3, 2]));
-        fixture.client.finalize_results();
+        fixture.finalize();
 
         let pick = fixture.client.winners(&payments());
         assert_eq!(pick.status, PickStatus::ByAi);
@@ -383,7 +386,7 @@ mod standing_in {
     fn the_ai_never_overrules_an_agreed_list() {
         let fixture = bench(2);
         fixture.choose(&payments(), &teams(&fixture, [1, 2]));
-        close_the_window(&fixture);
+        fixture.close_judging();
 
         assert_eq!(
             fixture
@@ -399,7 +402,7 @@ mod standing_in {
     #[test]
     fn rules_without_the_clause_keep_the_ai_out() {
         let fixture = Fixture::judging(2);
-        close_the_window(&fixture);
+        fixture.close_judging();
 
         assert_eq!(
             fixture
@@ -415,9 +418,9 @@ mod standing_in {
     #[test]
     fn judges_may_still_decide_after_the_window_if_nobody_else_has() {
         let fixture = bench(2);
-        close_the_window(&fixture);
+        fixture.close_judging();
         fixture.choose(&payments(), &teams(&fixture, [2, 1]));
-        fixture.client.finalize_results();
+        fixture.finalize();
 
         assert_eq!(fixture.client.phase(), Phase::Finalization);
     }

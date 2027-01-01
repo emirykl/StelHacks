@@ -41,7 +41,7 @@ export function Organizers() {
           },
           {
             title: "Winners are paid",
-            text: "Once the judges agree on every track, the winners are announced and paid from the vault automatically.",
+            text: "On the date judging ends, the winners are announced and paid from the vault automatically, and everyone who took part is told. Judges may finish choosing earlier.",
           },
         ]}
       />

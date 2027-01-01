@@ -18,6 +18,9 @@
 
 const endpoint = "https://api.resend.com/emails";
 
+/** The most letters Resend takes in one call. */
+const BATCH = 100;
+
 interface Note {
   subject: string;
   /** Plain text, always sent, and all a note to ourselves needs. */
@@ -41,7 +44,19 @@ export async function tellThem(to: string, note: Note): Promise<void> {
   await send(to, note);
 }
 
-async function send(to: string | undefined, { subject, body, html }: Note): Promise<void> {
+/**
+ * The same letter to many people, each addressed alone.
+ *
+ * In batches, because one call per person runs into Resend's limit on calls a
+ * second after the first handful, and the rest would never hear.
+ */
+export async function tellEach(people: readonly string[], note: Note): Promise<void> {
+  for (let at = 0; at < people.length; at += BATCH) {
+    await send(people.slice(at, at + BATCH), note);
+  }
+}
+
+async function send(to: string | readonly string[] | undefined, { subject, body, html }: Note): Promise<void> {
   const key = process.env["RESEND_API_KEY"];
 
   if (key === undefined || to === undefined) {
@@ -55,14 +70,17 @@ async function send(to: string | undefined, { subject, body, html }: Note): Prom
      deployment with its own verified domain overrides it. */
   const from = process.env["APPLICATIONS_FROM"] ?? "StelHacks <onboarding@resend.dev>";
 
+  const one = { from, subject, text: body, ...(html === undefined ? {} : { html }) };
+  const many = typeof to !== "string";
+
   try {
-    const answer = await fetch(endpoint, {
+    const answer = await fetch(many ? `${endpoint}/batch` : endpoint, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ from, to, subject, text: body, ...(html === undefined ? {} : { html }) }),
+      body: JSON.stringify(many ? to.map((person) => ({ ...one, to: person })) : { ...one, to }),
     });
 
     /* Logged rather than thrown. The application is already saved, but a

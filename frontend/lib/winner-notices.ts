@@ -2,7 +2,7 @@ import { isDecided, type Pick } from "./picks";
 import { titleOf } from "./words";
 
 /**
- * What the judges of one hackathon are due to hear, worked out from the chain.
+ * What the people of one hackathon are due to hear, worked out from the chain.
  *
  * Pure, so who is told what can be tested without a network. Every notice names
  * the event it is about in `once`, and the database sends each of those to a
@@ -11,7 +11,7 @@ import { titleOf } from "./words";
 
 export interface Notice {
   once: string;
-  /** Judge wallets. */
+  /** Wallets. */
   to: string[];
   heading: string;
   detail: string;
@@ -92,5 +92,37 @@ export function noticesDue({
     });
   }
 
+  /* Done before the date. Said once, because the page then goes quiet for days
+     and a judge would otherwise wonder whether anything else is wanted. */
+  if (left > 0 && tracks.length > 0 && open.length === 0) {
+    due.push({
+      once: `decided:${contract}`,
+      to: [...new Set(tracks.flatMap(judgesOf))],
+      heading: "Judging is complete",
+      detail: `The winners of every track of ${hackathon} have been decided. The hackathon ends on ${dateOf(closes)}. The winners will be announced and the prizes will be sent to them on that date. Nothing else is needed from you.`,
+      letter: "Open the judging panel",
+    });
+  }
+
   return due.filter((notice) => notice.to.length > 0);
+}
+
+/** What everybody who took part hears once the winners are final. */
+export function resultsNotice(contract: string, hackathon: string, people: readonly string[]): Notice {
+  return {
+    once: `results:${contract}`,
+    to: [...new Set(people)],
+    heading: `The results of ${hackathon} are announced`,
+    detail: `The winners of ${hackathon} have been announced. Thank you for taking part. You can see the winners of every track on the results page.`,
+    letter: "See the results",
+  };
+}
+
+/** Written out with its zone, because a letter cannot know the reader's clock. */
+function dateOf(seconds: number): string {
+  const date = new Date(seconds * 1000).toLocaleString("en-GB", {
+    day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC",
+  });
+
+  return `${date} GMT`;
 }

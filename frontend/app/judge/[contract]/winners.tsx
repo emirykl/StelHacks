@@ -80,7 +80,7 @@ export function Winners(props: WinnersProps) {
       >
         <Places teams={pick!.teams} titleOf={titleOf} />
         <p className="mt-4 text-[0.875rem] text-ink-soft">
-          The prizes are paid automatically once every track is decided.
+          The hackathon ends on <When at={closes} />. The winners are announced and the prizes are sent on that date.
         </p>
       </Box>
     );

@@ -124,7 +124,7 @@ closing deadline.
 | Funding to Open | `publish`, or `set_up` | Vault balance is not below `required_funding` |
 | Open to Screening | `advance_phase` | The submission deadline has passed |
 | Screening to Judging | `advance_phase` | The screening deadline has passed |
-| Judging to Finalization | `finalize_results` | Every track with entries has its winners, and no disqualification case is unresolved |
+| Judging to Finalization | `finalize_results` | The judging deadline has passed, every track with entries has its winners, and no disqualification case is unresolved |
 | Finalization to Settlement | `open_settlement` | The declared safety window has elapsed since finalization |
 | Settlement to Completed | `complete` | Every payable position is settled and the platform fee is discharged |
 | Any running phase to Cancelled | `cancel`, or `resolve_cancellation` | See [Discretionary powers](#discretionary-powers) |
@@ -312,9 +312,9 @@ may hand in the AI review's order. The contract accepts it only after the judgin
 deadline and only for a track that is still undecided, and records that the AI
 decided it. Judges are reminded beforehand.
 
-**Early close.** `finalize_results` requires no authorization and succeeds as soon
-as every track with entries is decided, so payment does not wait for a deadline
-that no longer serves a purpose.
+**Announced date.** Judges may decide early. `finalize_results` requires no
+authorization and succeeds once the judging deadline has passed and every track
+with entries is decided, so winners are announced and paid on the published date.
 
 **Residual trust assumption.** The winners are the judges' opinion. What the chain
 proves is who signed for them, that the bench was fixed in advance and that nobody

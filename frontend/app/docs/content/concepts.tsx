@@ -201,8 +201,8 @@ export function Ranking() {
       <H2 id="finalize">Final results</H2>
 
       <p>
-        As soon as every track has its winners, the result can be finalized, even before the judging
-        deadline. It waits while a disqualification case is still open. Once it is final, it cannot
+        Judges may finish early, but the result becomes final on the date judging ends, once every
+        track has its winners. It waits while a disqualification case is still open. Once it is final, it cannot
         change and the event can no longer be cancelled.
       </p>
 

@@ -175,7 +175,7 @@ impl Settled {
         }
 
         self.fixture.choose(&payments(), &winners);
-        self.fixture.client.finalize_results();
+        self.fixture.finalize();
     }
 
     fn captain(&self, team: u32) -> Address {
@@ -589,6 +589,7 @@ mod disqualification {
         settled.fixture.choose(&payments(), &settled.teams);
         open_and_uphold(&settled, removed);
 
+        settled.fixture.close_judging();
         assert_eq!(
             settled.fixture.client.try_finalize_results().err(),
             Some(Ok(Error::WinnersNotChosen))
@@ -618,6 +619,7 @@ mod disqualification {
         settled.fixture.choose(&payments(), &settled.teams);
         settled.fixture.client.open_disqualification(&team, &reason);
 
+        settled.fixture.close_judging();
         assert_eq!(
             settled.fixture.client.try_finalize_results().err(),
             Some(Ok(Error::DisqualificationUnresolved))
@@ -637,7 +639,7 @@ mod disqualification {
             .set_timestamp(case.opened_at + window);
         settled.fixture.client.resolve_disqualification(&team);
 
-        settled.fixture.client.finalize_results();
+        settled.fixture.finalize();
 
         assert_eq!(settled.fixture.client.phase(), Phase::Finalization);
     }

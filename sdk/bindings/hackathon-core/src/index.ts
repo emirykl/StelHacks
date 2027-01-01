@@ -1428,7 +1428,8 @@ export interface Client {
 
   /**
    * Construct and simulate a finalize_results transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
-   * Closes the result once every track that has projects has its winners.
+   * Closes the result on the announced date, once every track that has
+   * projects has its winners.
    */
   finalize_results: (options?: MethodOptions) => Promise<AssembledTransaction<Result<void>>>
 
@@ -1719,7 +1720,7 @@ export class Client extends ContractClient {
         "AAAAAAAAADlBZGRzIGEgaGVscGVyIHdobyBjYW4gd29yayB0aHJvdWdoIHRoZSBhcHBsaWNhdGlvbiBxdWV1ZS4AAAAAAAAQYWRkX2NvbGxhYm9yYXRvcgAAAAEAAAAAAAAADGNvbGxhYm9yYXRvcgAAABMAAAABAAAD6QAAAAIAAAAD",
         "AAAAAAAAACZBZGRzIGEganVkZ2UncyBzaWduYXR1cmUgdG8gdGhhdCBtb3ZlLgAAAAAAEGFwcHJvdmVfbm9fYXdhcmQAAAACAAAAAAAAAAVqdWRnZQAAAAAAABMAAAAAAAAABXRyYWNrAAAAAAAAEQAAAAEAAAPpAAAAAgAAAAM=",
         "AAAAAAAAADVUaGUgY2FzZSBhZ2FpbnN0IG9uZSB0ZWFtJ3MgZW50cnksIGlmIG9uZSB3YXMgb3BlbmVkLgAAAAAAABBkaXNxdWFsaWZpY2F0aW9uAAAAAQAAAAAAAAAHdGVhbV9pZAAAAAAEAAAAAQAAA+kAAAfQAAAAFERpc3F1YWxpZmljYXRpb25DYXNlAAAAAw==",
-        "AAAAAAAAAEVDbG9zZXMgdGhlIHJlc3VsdCBvbmNlIGV2ZXJ5IHRyYWNrIHRoYXQgaGFzIHByb2plY3RzIGhhcyBpdHMgd2lubmVycy4AAAAAAAAQZmluYWxpemVfcmVzdWx0cwAAAAAAAAABAAAD6QAAAAIAAAAD",
+        "AAAAAAAAAFxDbG9zZXMgdGhlIHJlc3VsdCBvbiB0aGUgYW5ub3VuY2VkIGRhdGUsIG9uY2UgZXZlcnkgdHJhY2sgdGhhdCBoYXMKcHJvamVjdHMgaGFzIGl0cyB3aW5uZXJzLgAAABBmaW5hbGl6ZV9yZXN1bHRzAAAAAAAAAAEAAAPpAAAAAgAAAAM=",
         "AAAAAAAAACtIb2xkcyB0aGUgbW9uZXkgd2hlcmUgaXQgaXMsIHdpdGggYSByZWFzb24uAAAAABBwYXVzZV9zZXR0bGVtZW50AAAAAQAAAAAAAAAGcmVhc29uAAAAAAPuAAAAIAAAAAEAAAPpAAAAAgAAAAM=",
         "AAAAAAAAAGNXaGF0IGhhcyB0byBiZSBpbiB0aGUgdmF1bHQgYmVmb3JlIHRoZSBoYWNrYXRob24gbWF5IG9wZW46IHRoZSBwcml6ZQp0YWJsZSBwbHVzIHRoZSBwbGF0Zm9ybSdzIGN1dC4AAAAAEHJlcXVpcmVkX2Z1bmRpbmcAAAAAAAAAAQAAA+kAAAALAAAAAw==",
         "AAAAAAAAACdTZXR0bGVzIHRoZSBtb3ZlLCBvbmUgd2F5IG9yIHRoZSBvdGhlci4AAAAAEHJlc29sdmVfbm9fYXdhcmQAAAABAAAAAAAAAAV0cmFjawAAAAAAABEAAAABAAAD6QAAAAEAAAAD",

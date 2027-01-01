@@ -75,7 +75,7 @@ export function Contracts() {
           [<Code key="b">advance_phase</Code>, "Moves to the next stage once the deadline has passed. Anyone can call it."],
           [<Code key="c">propose_winners</Code>, "A judge selects the winners of a track."],
           [<Code key="d">answer_winners</Code>, "Another judge accepts or refuses that list."],
-          [<Code key="e">finalize_results</Code>, "Makes the result final once every track is decided. Anyone can call it."],
+          [<Code key="e">finalize_results</Code>, "Makes the result final once judging has ended and every track is decided. Anyone can call it."],
           [<Code key="f">settle_prize</Code>, "Pays one member's share of one place."],
         ]}
       />

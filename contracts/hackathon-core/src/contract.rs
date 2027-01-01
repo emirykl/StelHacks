@@ -2016,11 +2016,13 @@ impl HackathonCore {
         Ok(())
     }
 
-    /// Closes the result once every track that has projects has its winners.
+    /// Closes the result on the announced date, once every track that has
+    /// projects has its winners.
     //
-    // It does not wait for the judging window. When the bench has agreed on
-    // every track there is nothing left for the clock to protect, and making
-    // the winners wait for a date is making them wait for nothing.
+    // Judges may agree well before the window shuts and their part is then
+    // over, but the result still waits for the date. Participants and sponsors
+    // were told when winners are announced and paid, and since anyone may make
+    // this call, an early one would let a stranger pick that moment instead.
     //
     // Anyone may call it: every condition is on chain and nothing is accepted
     // from the caller.
@@ -2031,6 +2033,9 @@ impl HackathonCore {
     // are asked about, because no other entry is about to be paid.
     pub fn finalize_results(env: Env) -> Result<(), Error> {
         let state = Self::require_judging(&env)?;
+        if env.ledger().timestamp() < state.schedule.judging_closes_at {
+            return Err(Error::DeadlineNotReached);
+        }
         let constitution = storage::load_constitution(&env)?;
 
         /* The frozen tracks, then the ones sponsors opened. A track left out

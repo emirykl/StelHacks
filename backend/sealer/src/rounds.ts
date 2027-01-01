@@ -24,6 +24,12 @@ import { everyHackathon, reviewsOf, reviewUnderway, standing } from "./store.js"
 
 const JUDGING = 4;
 
+/** Results final, prizes going out, finished. */
+const ANNOUNCED = [6, 7, 8];
+
+/** How long after the result the site is still asked to tell participants. */
+const NEWS_SECONDS = 24 * 60 * 60;
+
 export async function round(contract: string): Promise<string[]> {
   const client = core(contract);
   const read = (await client.state()).result;
@@ -33,6 +39,14 @@ export async function round(contract: string): Promise<string[]> {
   }
 
   const state = read.unwrap();
+
+  /* Participants hear once each however often this asks, so a day of asking is
+     only there to outlast an outage. */
+  if (ANNOUNCED.includes(Number(state.phase)) && Date.now() / 1000 - Number(state.finalized_at) < NEWS_SECONDS) {
+    await notices(contract);
+
+    return [];
+  }
 
   if (Number(state.phase) !== JUDGING) {
     return [];
@@ -102,7 +116,7 @@ export async function round(contract: string): Promise<string[]> {
 }
 
 /**
- * Asks the site to send whatever judges are due to hear.
+ * Asks the site to send whatever judges or participants are due to hear.
  *
  * The site holds the words, the mail key and the record of who was already
  * told, and it works all three out from the chain, so this only has to knock.

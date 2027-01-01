@@ -183,6 +183,20 @@ impl Fixture {
             .answer_winners(&self.judge(1), track, &round, &true);
     }
 
+    /// Moves to the announced end of judging, unless the clock is already past it.
+    pub fn close_judging(&self) {
+        let closes_at = self.client.state().schedule.judging_closes_at;
+        if self.env.ledger().timestamp() < closes_at {
+            self.env.ledger().set_timestamp(closes_at);
+        }
+    }
+
+    /// The result closed on its date, the way the clock service does it.
+    pub fn finalize(&self) {
+        self.close_judging();
+        self.client.finalize_results();
+    }
+
     /// A locked hackathon whose prize asset is a token contract that exists, so
     /// a vault can be bound to it and money can actually move.
     pub fn locked_with_asset() -> Fixture {

@@ -268,7 +268,7 @@ export function Wizard({
            constitution is its symbol, and everything that shows one back turns
            it into words again. */
         id: symbolOf(track.id),
-        criteria: track.criteria.map((criterion) => ({
+        criteria: writtenIn(track).map((criterion) => ({
           ...criterion,
           id: symbolOf(criterion.id),
         })),
@@ -1043,6 +1043,10 @@ export function Wizard({
               />
             </div>
 
+            <p className="mt-3 text-[0.9375rem] leading-relaxed text-ink-soft">
+              Judges may finish earlier. Winners are announced and paid on the date judging ends.
+            </p>
+
             {outOfOrder !== null && (
               <p role="alert" className="mt-3 text-[0.9375rem] text-broken">
                 {outOfOrder}
@@ -1332,7 +1336,7 @@ function TrackForm({
                 value={criterion.id}
                 onChange={(event) => setCriterion(at, { id: event.target.value.slice(0, 40) })}
                 aria-label="Criterion"
-                placeholder="User experience"
+                placeholder={exampleFor(at).name}
                 className={`${BOX} h-11`}
               />
 
@@ -1343,7 +1347,7 @@ function TrackForm({
                 onChange={(event) => setCriterion(at, { weightBps: within(event.target.value, track, at) })}
                 aria-label="Points"
                 inputMode="numeric"
-                placeholder="0"
+                placeholder={exampleFor(at).points}
                 className={`${BOX} tabular h-11 text-center`}
               />
 
@@ -1357,7 +1361,7 @@ function TrackForm({
                 }
                 aria-label="What judges should look for"
                 rows={1}
-                placeholder="Is it easy to use the first time?"
+                placeholder={exampleFor(at).look}
                 className={`${BOX} order-last col-span-3 min-h-11 resize-y py-2.5 leading-normal [field-sizing:content] sm:order-none sm:col-span-1`}
               />
 
@@ -1844,28 +1848,36 @@ function wordsOf(tracks: Track[]): CriterionWords {
   );
 }
 
+/** What the empty boxes of a criterion show, so an example never has to be deleted. */
+const EXAMPLES = [
+  { name: "Code cleanliness", points: "40", look: "Is the code readable, organized and tested?" },
+  { name: "Relevance", points: "30", look: "Does the project fit the track and solve a real problem?" },
+  { name: "Innovation", points: "30", look: "Is the idea new, or a clearly better way to do something?" },
+];
+
+function exampleFor(at: number): (typeof EXAMPLES)[number] {
+  return EXAMPLES[at] ?? { name: "User experience", points: "0", look: "Is it easy to use the first time?" };
+}
+
+/**
+ * The criteria somebody has started on.
+ *
+ * A track opens with three empty rows, and an organizer who wants two should
+ * not be stopped over the one they never touched. All of them when none has
+ * been touched, so the form still asks for a first one.
+ */
+function writtenIn(track: Track): Track["criteria"] {
+  const started = track.criteria.filter(
+    (one) => one.id.trim() !== "" || one.weightBps > 0 || (one.description ?? "").trim() !== "",
+  );
+
+  return started.length === 0 ? track.criteria : started;
+}
+
 function blankTrack(): Track {
   return {
     id: "",
-    /* Three to start from rather than an empty row, because an example shows
-       what a criterion is faster than a label can. Every word is editable. */
-    criteria: [
-      {
-        id: "Code cleanliness",
-        weightBps: 4_000,
-        description: "Is the code readable, organized and tested?",
-      },
-      {
-        id: "Relevance",
-        weightBps: 3_000,
-        description: "Does the project fit the track and solve a real problem?",
-      },
-      {
-        id: "Innovation",
-        weightBps: 3_000,
-        description: "Is the idea new, or a clearly better way to do something?",
-      },
-    ],
+    criteria: EXAMPLES.map(() => ({ id: "", weightBps: 0, description: "" })),
     prizes: [1, 2, 3].map((rank) => ({ rank, amount: "" })),
     noAwardAllowed: false,
   };
@@ -1873,24 +1885,25 @@ function blankTrack(): Track {
 
 /** What a track still needs, in the words of its own boxes. */
 function missingFrom(track: Track): string[] {
-  const weight = track.criteria.reduce((sum, c) => sum + c.weightBps, 0);
+  const criteria = writtenIn(track);
+  const weight = criteria.reduce((sum, c) => sum + c.weightBps, 0);
 
   return [
     /* Names measured as the symbols they will become. A track or a criterion
        called "!!" is a phrase with nothing in it once the contract has it. */
     ...(symbolOf(track.id).length === 0 ? ["Track name"] : []),
     ...(track.prizes.some((prize) => toSmallestUnit(prize.amount) <= BigInt(0)) ? ["Every prize needs an amount, or remove it"] : []),
-    ...(track.criteria.some((criterion) => symbolOf(criterion.id).length === 0) ? ["Criterion name"] : []),
+    ...(criteria.some((criterion) => symbolOf(criterion.id).length === 0) ? ["Criterion name"] : []),
     /* Every criterion explained. A symbol and a weight are enough to count a
        score and not enough to give one, and the AI review is handed nothing
        else to read. */
-    ...(track.criteria.some((criterion) => (criterion.description ?? "").trim().length === 0)
+    ...(criteria.some((criterion) => (criterion.description ?? "").trim().length === 0)
       ? ["What judges should look for"]
       : []),
     /* The contract refuses a criterion worth nothing and two that share a name,
        and says only that the constitution is invalid. */
-    ...(track.criteria.some((criterion) => criterion.weightBps === 0) ? ["Every criterion needs points"] : []),
-    ...(new Set(track.criteria.map((criterion) => symbolOf(criterion.id))).size !== track.criteria.length
+    ...(criteria.some((criterion) => criterion.weightBps === 0) ? ["Every criterion needs points"] : []),
+    ...(new Set(criteria.map((criterion) => symbolOf(criterion.id))).size !== criteria.length
       ? ["Two criteria share a name"]
       : []),
     ...(weight === WEIGHT_TOTAL_BPS ? [] : ["Points have to add up to 100"]),
