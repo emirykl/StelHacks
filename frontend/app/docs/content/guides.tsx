@@ -8,11 +8,10 @@ export function Organizers() {
       <H2 id="apply">Apply first</H2>
 
       <p>
-        Hackathons are created by approved organizers. Fill in the{" "}
-        <Link href="/organize">organizer application</Link> with who you are, the event, its format
-        (online, in person or hybrid), a rough date, the prize and the number of people you expect.
-        We review every application and you get a notification when it is decided. Once you are
-        approved, <strong>Create a hackathon</strong> and the Management Panel appear for you.
+        Every hackathon starts as an <Link href="/organize">application</Link>. You say who you are and
+        fill in the whole hackathon: tracks, criteria, prizes, dates, judges and rules. We read it and
+        answer by email and on the site. Once it is approved, open it, check the dates and confirm with
+        your wallet. One approval creates one hackathon.
       </p>
 
       <H2 id="run">Running an event</H2>
@@ -20,8 +19,8 @@ export function Organizers() {
       <Steps
         items={[
           {
-            title: "Write the rules",
-            text: "In Draft, set the tracks, the prize for each place, the rubric and its weights, the schedule, the judges and any discretion you may need later. You can save a draft and come back.",
+            title: "Create it",
+            text: "Your approved application already holds the rules. Two signatures put the hackathon on chain as a draft.",
           },
           {
             title: "Lock them",

@@ -125,3 +125,12 @@ export function momentIn(local: string, zone: string): number {
 
   return face - ahead(face - ahead(face));
 }
+
+/** Whether the runtime knows a zone by this name. */
+export function isZone(zone: string): boolean {
+  try {
+    return zone.length > 0 && new Intl.DateTimeFormat("en-GB", { timeZone: zone }) !== null;
+  } catch {
+    return false;
+  }
+}

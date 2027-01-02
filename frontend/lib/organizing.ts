@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { toSmallestUnit, totalPrize } from "./constitution";
+import { readPlan, type Plan } from "./plan";
 import { momentIn, offsetOf } from "./time-zone";
 
 /**
@@ -140,6 +142,20 @@ export interface Application {
   submittedAt: string;
   status: Status;
   decisionNote: string | null;
+  /** The whole form as it was filled in. Null on applications from before it was. */
+  plan: Plan | null;
+  /** The hackathon it became. One approval creates one hackathon. */
+  contractId: string | null;
+}
+
+/** Approved, filled in completely and not created yet: the one state that may create. */
+export function isReady(application: Application | null): application is Application & { plan: Plan } {
+  return (
+    application !== null &&
+    application.status === "approved" &&
+    application.plan !== null &&
+    application.contractId === null
+  );
 }
 
 const COLUMNS =
@@ -149,6 +165,24 @@ const COLUMNS =
    for first and dropped when the database is a migration behind, so the queue
    still reads rather than coming back empty. */
 const DRESSED = `${COLUMNS}, format, city, x_handle, starts_on, ends_on, team_size, solo_allowed, judging`;
+
+/* And with the full form, which came last. */
+const COMPLETE = `${DRESSED}, plan, contract_id`;
+
+/** The fullest answer the database can give, whichever migration it has reached. */
+async function fullest<T>(
+  ask: (columns: string) => PromiseLike<{ data: T | null; error: unknown }>,
+): Promise<T | null> {
+  for (const columns of [COMPLETE, DRESSED, COLUMNS]) {
+    const { data, error } = await ask(columns);
+
+    if (error === null) {
+      return data;
+    }
+  }
+
+  return null;
+}
 
 export type Format = "online" | "in_person" | "hybrid";
 
@@ -173,9 +207,6 @@ export const JUDGING: { id: Judging; label: string }[] = [
 export function isJudging(value: string): value is Judging {
   return JUDGING.some((one) => one.id === value);
 }
-
-/** Team sizes the form offers. Whether one person may enter alone is asked separately. */
-export const TEAM_SIZES = [2, 3, 4, 5, 6] as const;
 
 /** How many applications are waiting, for the badge a reviewer sees. */
 /**
@@ -213,6 +244,8 @@ function shape(row: Record<string, unknown>): Application {
     submittedAt: String(row["submitted_at"] ?? ""),
     status: (row["status"] as Status) ?? "pending",
     decisionNote: text(row["decision_note"]),
+    plan: readPlan(row["plan"]),
+    contractId: text(row["contract_id"]),
   };
 }
 
@@ -248,22 +281,38 @@ export async function ownApplication(
   db: SupabaseClient,
   userId: string,
 ): Promise<Application | null> {
-  const read = (columns: string) =>
+  const data = await fullest((columns) =>
     db
       .from("organizer_applications")
       .select(columns)
       .eq("applicant", userId)
       .order("submitted_at", { ascending: false })
       .limit(1)
-      .maybeSingle();
-
-  let { data, error } = await read(DRESSED);
-
-  if (error !== null) {
-    ({ data } = await read(COLUMNS));
-  }
+      .maybeSingle(),
+  );
 
   return data === null ? null : shape(data as unknown as Record<string, unknown>);
+}
+
+/** The approved application waiting to be created, newest first, or none. */
+export async function readyApplication(
+  db: SupabaseClient,
+  userId: string,
+): Promise<(Application & { plan: Plan }) | null> {
+  const { data } = await db
+    .from("organizer_applications")
+    .select(COMPLETE)
+    .eq("applicant", userId)
+    .eq("status", "approved")
+    .is("contract_id", null)
+    .not("plan", "is", null)
+    .order("submitted_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const found = data === null ? null : shape(data as unknown as Record<string, unknown>);
+
+  return isReady(found) ? found : null;
 }
 
 /**
@@ -274,44 +323,18 @@ export async function ownApplication(
  * next. A newest-first queue quietly starves its own bottom.
  */
 export async function applicationQueue(db: SupabaseClient): Promise<Application[]> {
-  const read = (columns: string) =>
+  const data = await fullest((columns) =>
     db
       .from("organizer_applications")
       .select(columns)
       .order("status", { ascending: true })
-      .order("submitted_at", { ascending: true });
-
-  let { data, error } = await read(DRESSED);
-
-  if (error !== null) {
-    ({ data } = await read(COLUMNS));
-  }
+      .order("submitted_at", { ascending: true }),
+  );
 
   return (data ?? []).map((row) => shape(row as unknown as Record<string, unknown>));
 }
 
-/** What somebody types into the form. Every field a string, because a form is strings. */
-export interface Draft {
-  organization: string;
-  contactEmail: string;
-  link: string;
-  eventName: string;
-  prizeEstimate: string;
-  format: string;
-  city: string;
-  xHandle: string;
-  /** Wall clock in `timeZone`, the way a datetime box writes it. */
-  startsAt: string;
-  endsAt: string;
-  timeZone: string;
-  teamSize: string;
-  /** "yes" when the box is ticked, empty when it is not. */
-  soloAllowed: string;
-  judging: string;
-}
-
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
 /** An X username from "@ada", "ada" or a link to the profile, or null. */
 export function handleOf(typed: string): string | null {
@@ -341,142 +364,54 @@ export function windowOf(startsAt: string, endsAt: string, zone: string): string
   return `${said(startsAt)} – ${said(endsAt)} (${offsetOf(zone, momentIn(startsAt, zone))})`;
 }
 
-/**
- * What an approved application already answered, handed to the creation form.
- *
- * The window is stored as the sentence `windowOf` wrote, whose offset is the
- * only record of which clock the hours were on, so the two moments are read
- * back out of it. An older application with free text there keeps its name and
- * place and lets the form suggest its own dates.
- */
-export function suggestionFrom(application: Application): Suggestion {
-  const said = application.eventWindow.match(
-    /(\d{2}:\d{2}) – .* (\d{2}:\d{2}) \((?:GMT|UTC)(?:([+-])(\d{1,2})(?::(\d{2}))?)?\)$/,
-  );
+const LINK = /^https?:\/\/[^\s.]+\.\S{2,200}$/i;
 
-  const at = (day: string | null, clock: string | undefined): number | null => {
-    if (said === null || day === null || clock === undefined) {
-      return null;
-    }
-
-    const ahead = (Number(said[4] ?? 0) * 60 + Number(said[5] ?? 0)) * (said[3] === "-" ? -60 : 60);
-
-    return Date.parse(`${day}T${clock}:00Z`) / 1000 - ahead;
-  };
-
-  return {
-    name: application.eventName,
-    location: application.format === "online" ? "Virtual" : (application.city ?? ""),
-    startsAt: at(application.startsOn, said?.[1]),
-    endsAt: at(application.endsOn, said?.[2]),
-  };
+/** Who is asking: the one part of an application that is not the hackathon. */
+export interface About {
+  organization: string;
+  contactEmail: string;
+  link: string;
+  xHandle: string;
 }
 
-export interface Suggestion {
-  name: string;
-  location: string;
-  /** Seconds since the epoch, or null when the application did not say. */
-  startsAt: number | null;
-  endsAt: number | null;
-}
+/** A website as an address, whether or not somebody typed the front of it. */
+export function linkOf(typed: string): string {
+  const bare = typed.trim();
 
-export function isZone(zone: string): boolean {
-  try {
-    return zone.length > 0 && new Intl.DateTimeFormat("en-GB", { timeZone: zone }) !== null;
-  } catch {
-    return false;
-  }
+  return bare.length === 0 || /^https?:\/\//i.test(bare) ? bare : `https://${bare}`;
 }
-
-const LINK = /^https?:\/\/.{3,200}$/;
 
 /**
- * The first thing wrong with a draft, said the way the person would say it.
+ * What is wrong with who somebody says they are.
  *
  * The same rules are constraints in the schema. Those are what actually hold
  * the line; this exists so a mistyped email comes back as a sentence rather
  * than as the name of a Postgres constraint.
  */
-export function whatIsWrong(draft: Draft): string | null {
-  if (draft.organization.length === 0 || draft.organization.length > 120) {
-    return "Tell us who is running it, in at most a hundred and twenty characters.";
-  }
+export function gapsAbout(about: About): string[] {
+  const organization = about.organization.trim();
 
-  if (!EMAIL.test(draft.contactEmail)) {
-    return "That email address does not look like one we could write back to.";
-  }
-
-  if (draft.link.length > 0 && !LINK.test(draft.link)) {
-    return "The website is the full https:// address.";
-  }
-
-  if (draft.xHandle.length > 0 && handleOf(draft.xHandle) === null) {
-    return "That does not look like an X username.";
-  }
-
-  if (draft.eventName.length === 0 || draft.eventName.length > 120) {
-    return "The event needs a name, even a working one.";
-  }
-
-  if (!isFormat(draft.format)) {
-    return "Choose whether it is online, in person or hybrid.";
-  }
-
-  if (draft.format !== "online" && (draft.city.length === 0 || draft.city.length > 80)) {
-    return "Say which city it will be held in.";
-  }
-
-  if (
-    !MOMENT.test(draft.startsAt) ||
-    !MOMENT.test(draft.endsAt) ||
-    Number.isNaN(Date.parse(`${draft.startsAt}:00Z`)) ||
-    Number.isNaN(Date.parse(`${draft.endsAt}:00Z`))
-  ) {
-    return "Pick the day and time it starts and ends.";
-  }
-
-  if (!isZone(draft.timeZone)) {
-    return "Choose the time zone.";
-  }
-
-  if (draft.endsAt <= draft.startsAt) {
-    return "The end comes after the start.";
-  }
-
-  const prize = Number(draft.prizeEstimate);
-
-  if (!Number.isFinite(prize) || prize < 0 || prize > 100000000) {
-    return "The prize estimate is a number of US dollars.";
-  }
-
-  if (!(TEAM_SIZES as readonly number[]).includes(Number(draft.teamSize))) {
-    return "Choose the largest team size.";
-  }
-
-  if (!isJudging(draft.judging)) {
-    return "Choose how winners are picked.";
-  }
-
-  return null;
+  return [
+    ...(organization.length === 0 || organization.length > 120 ? ["Your name or company"] : []),
+    ...(EMAIL.test(about.contactEmail.trim()) ? [] : ["A valid contact email"]),
+    ...(about.link.trim().length > 0 && !LINK.test(linkOf(about.link)) ? ["The website address is not valid"] : []),
+    ...(about.xHandle.trim().length > 0 && handleOf(about.xHandle) === null ? ["The X username is not valid"] : []),
+  ];
 }
 
-/** The columns as the schema spells them, from a draft that has already passed the check. */
-export function columnsFrom(draft: Draft, applicant: string) {
+/** The columns as the schema spells them, from answers that already passed the check. */
+export function columnsFrom(about: About, plan: Plan, applicant: string) {
   return {
     applicant,
-    organization: draft.organization,
-    contact_email: draft.contactEmail,
-    link: draft.link.length === 0 ? null : draft.link,
-    event_name: draft.eventName,
-    event_window: windowOf(draft.startsAt, draft.endsAt, draft.timeZone),
-    prize_estimate: Number(draft.prizeEstimate),
-    format: draft.format,
-    city: draft.format === "online" || draft.city.length === 0 ? null : draft.city,
-    x_handle: draft.xHandle.length === 0 ? null : handleOf(draft.xHandle),
-    starts_on: draft.startsAt.slice(0, 10),
-    ends_on: draft.endsAt.slice(0, 10),
-    team_size: Number(draft.teamSize),
-    solo_allowed: draft.soloAllowed === "yes",
-    judging: draft.judging,
+    organization: about.organization.trim(),
+    contact_email: about.contactEmail.trim(),
+    link: about.link.trim().length === 0 ? null : linkOf(about.link),
+    x_handle: about.xHandle.trim().length === 0 ? null : handleOf(about.xHandle),
+    event_name: plan.name,
+    event_window: windowOf(plan.dates.opens, plan.dates.judgingCloses, plan.zone),
+    prize_estimate: Number(totalPrize(plan.tracks) / toSmallestUnit("1")),
+    starts_on: plan.dates.opens.slice(0, 10),
+    ends_on: plan.dates.judgingCloses.slice(0, 10),
+    plan,
   };
 }

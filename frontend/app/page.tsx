@@ -4,16 +4,15 @@ import { HeroAnimation } from "./components/hero-animation";
 import { LandingFeatures } from "./components/landing-features";
 import { ParticleText } from "./components/particle-text";
 import { currentUser, serverClient } from "../lib/supabase/server";
-import { tierOf } from "../lib/organizing";
-import { ApplyTrigger } from "./components/organizer-apply";
+import { readyApplication } from "../lib/organizing";
 import styles from "./page.module.css";
 import type { CSSProperties } from "react";
 
 export default async function Home() {
   const user = await currentUser();
   const db = user === null ? null : await serverClient();
-  // Match the create page’s grant check, including its fail-closed behavior.
-  const canHost = db !== null && user !== null && (await tierOf(db, user.id)) !== null;
+  // An approved hackathon waiting to be created goes straight to creating it.
+  const canHost = db !== null && user !== null && (await readyApplication(db, user.id)) !== null;
   return (
     <main className={styles.landing}>
       <section className={`${styles.screen} ${styles.hero}`} aria-labelledby="hero-title">
@@ -55,9 +54,9 @@ export default async function Home() {
                 <span className={styles.buttonLabel}>Create Hackathon <BrandMascot /></span>
               </CommitButton>
             ) : (
-              <ApplyTrigger appearance="specular" className={styles.actionButton}>
+              <CommitButton href="/organize" size="lg" prominent className={styles.actionButton}>
                 <span className={styles.buttonLabel}>Apply for Host Hackathon <BrandMascot /></span>
-              </ApplyTrigger>
+              </CommitButton>
             )}
           </div>
         </div>

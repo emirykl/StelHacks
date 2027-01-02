@@ -1,110 +1,24 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 
-import { ApplicationForm } from "../organize/form";
+import { Wizard } from "../create/wizard";
 import { ButtonLink } from "./primitives";
-import { CommitButton } from "./commit-button";
 import { Confetti } from "./confetti";
-import { Modal, ModalClose } from "./modal";
-import { myStanding } from "../organize/actions";
-import { FORMATS, JUDGING, type Application, type Standing } from "../../lib/organizing";
+import { PlanSummary } from "./plan-summary";
+import { FORMATS, JUDGING, isReady, type Application, type Standing } from "../../lib/organizing";
 
 /**
- * The way in for somebody who wants to run an event rather than enter one.
+ * The whole of `/organize`, which depends on where the reader already stands.
  *
- * The site had no such way in at all. `/create` existed, nothing linked to it,
- * and nothing stopped whoever found it, so both halves of the problem were open
- * at once: the person who wanted to organize could not find the door, and the
- * person who should not have gone through it was not stopped.
- *
- * This is the door. It opens over whatever page somebody was reading, because
- * they are in the middle of being persuaded and a navigation would end that.
- *
- * What the panel shows depends on where the reader already stands, and all four
- * states are real. Signing in first is not a formality: approval is a row
- * attached to an account, so there has to be an account for it to attach to.
+ * Signing in first is not a formality: an approval is attached to an account,
+ * so there has to be an account for it to attach to. One application waits at
+ * a time, and once its hackathon exists the form opens again for the next.
  */
+export function ApplyPanel({ standing, userId }: { standing: Standing; userId: string | null }) {
+  const { application } = standing;
 
-export function ApplyTrigger({
-  className,
-  children,
-  appearance = "plain",
-}: {
-  className?: string;
-  appearance?: "plain" | "specular";
-  /** Drawn by the caller, because the landing card and the footer link are not the same object. */
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const [standing, setStanding] = useState<Standing | null>(null);
-
-  /* Asked for on the first open and then kept. The trigger sits in the layout's
-     footer, so reading the session to render it would cost every page in the
-     product its static render for a panel almost nobody opens. */
-  useEffect(() => {
-    if (!open || standing !== null) {
-      return;
-    }
-
-    let live = true;
-
-    void myStanding().then((now) => {
-      if (live) {
-        setStanding(now);
-      }
-    });
-
-    return () => {
-      live = false;
-    };
-  }, [open, standing]);
-
-  return (
-    <>
-      {appearance === "specular" ? (
-        <CommitButton size="lg" prominent onClick={() => setOpen(true)} className={className}>
-          {children}
-        </CommitButton>
-      ) : (
-        <button type="button" onClick={() => setOpen(true)} className={className}>
-          {children}
-        </button>
-      )}
-
-      <Modal open={open} onClose={() => setOpen(false)} title="Organizer application">
-        <ModalClose onClose={() => setOpen(false)} />
-
-        <ApplyPanel standing={standing} onDone={() => setOpen(false)} />
-      </Modal>
-    </>
-  );
-}
-
-/**
- * The panel's contents, which are also the whole of `/organize`.
- *
- * Shared rather than written twice, so the two cannot drift into saying
- * different things about the same account. The page hands it a standing it read
- * on the server and never sees the waiting state; the modal hands it null until
- * the answer arrives.
- */
-export function ApplyPanel({
-  standing,
-  onDone,
-}: {
-  standing: Standing | null;
-  /** Present inside the modal, absent on the page, which has nothing to close. */
-  onDone?: () => void;
-}) {
-  if (standing === null) {
-    /* A line rather than a spinner. The panel is already the size it will be
-       and the wait is one request long; a spinner would be a second thing
-       moving on a surface that just moved. */
-    return <p className="label text-ink-faint">One moment</p>;
-  }
-
-  if (!standing.signedIn) {
+  if (!standing.signedIn || userId === null) {
     return (
       <div className="grid gap-5">
         <p className="text-[1.125rem] text-ink">Sign in to send your application.</p>
@@ -115,26 +29,40 @@ export function ApplyPanel({
     );
   }
 
-  if (standing.status === "pending" && standing.application !== null) {
-    return <Sent application={standing.application} />;
-  }
-
-  if (standing.status === "approved" && standing.application !== null) {
+  if (application !== null && (application.status === "pending" || isReady(application))) {
     return (
-      <div className="grid gap-8">
-        <Congratulations id={standing.application.id} />
-        <Sent application={standing.application} />
+      <div className="grid grid-cols-1 gap-8">
+        {isReady(application) && <Congratulations id={application.id} />}
+        <Sent application={application} />
+        {application.plan !== null && <PlanSummary plan={application.plan} />}
       </div>
     );
   }
 
-  return (
-    <div className="grid gap-10">
-      {standing.status === "rejected" && standing.application !== null && (
-        <Sent application={standing.application} />
-      )}
+  const refused = application !== null && application.status === "rejected" ? application : null;
 
-      <ApplicationForm email={standing.email} onSent={onDone} />
+  return (
+    <div className="grid grid-cols-1 gap-8">
+      {refused !== null && <Sent application={refused} />}
+
+      <Wizard
+        userId={userId}
+        applying={{
+          email: standing.email,
+          before:
+            refused === null
+              ? null
+              : {
+                  about: {
+                    organization: refused.organization,
+                    contactEmail: refused.contactEmail,
+                    link: refused.link ?? "",
+                    xHandle: refused.xHandle ?? "",
+                  },
+                  plan: refused.plan,
+                },
+        }}
+      />
     </div>
   );
 }
@@ -161,7 +89,7 @@ function Congratulations({ id }: { id: string }) {
 
       <p className="text-[2rem] leading-tight font-bold text-ink">Congratulations! 🎉</p>
       <p className="mt-2 text-[1.0625rem] leading-relaxed text-ink-soft">
-        You are approved. Go create your hackathon.
+        You are approved. Everything you filled in is ready, you only have to confirm it with your wallet.
       </p>
 
       <div className="mt-5">
@@ -176,19 +104,19 @@ const STATUS = {
     label: "In review",
     dot: "bg-signal-deep",
     pill: "bg-signal/20 text-signal-ink",
-    next: "We read every application by hand. The bell at the top of the page will tell you when it is decided.",
+    next: "We read every application by hand. You will get an email and a notification when it is decided.",
   },
   approved: {
     label: "Approved",
     dot: "bg-verified",
     pill: "bg-verified/12 text-verified",
-    next: "The rules you write are frozen when you lock them.",
+    next: "Open it, connect your wallet and confirm. Your hackathon is then created.",
   },
   rejected: {
     label: "Not approved",
     dot: "bg-danger",
     pill: "bg-danger/10 text-danger",
-    next: "You can apply again below whenever something has changed.",
+    next: "Change what is needed below and send it again.",
   },
 } as const;
 
@@ -271,7 +199,7 @@ export function ApplicationProgress({ application }: { application: Application 
       )}
 
       <div className="flex flex-wrap gap-2">
-        {application.status === "approved" && (
+        {isReady(application) && (
           <ButtonLink size="sm" href="/create">
             Create a hackathon
           </ButtonLink>
@@ -291,7 +219,7 @@ export function ApplicationProgress({ application }: { application: Application 
  * all, or with what. Showing the answers themselves, where it stands and what
  * comes next settles all three without anybody having to write in and ask.
  */
-function Sent({ application, children }: { application: Application; children?: ReactNode }) {
+function Sent({ application }: { application: Application }) {
   const status = STATUS[application.status];
   const format = FORMATS.find((one) => one.id === application.format)?.label ?? null;
 
@@ -355,7 +283,6 @@ function Sent({ application, children }: { application: Application; children?: 
 
         <p className="text-[0.9375rem] leading-relaxed text-ink-soft">{status.next}</p>
 
-        {children !== undefined && <div>{children}</div>}
       </div>
     </div>
   );

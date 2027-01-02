@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { approvalMail } from "./approval-mail";
+import { approvalMail, refusalMail } from "./approval-mail";
 
 describe("the approval letter", () => {
   const letter = approvalMail({
@@ -24,5 +24,17 @@ describe("the approval letter", () => {
   it("prints a typed name as text rather than as markup", () => {
     expect(letter.html).toContain("Build &amp; &lt;b&gt;Win&lt;/b&gt;");
     expect(letter.html).not.toContain("<b>Win");
+  });
+});
+
+describe("the refusal letter", () => {
+  /* A refusal without its reason leaves somebody with nothing to change. */
+  it("carries the reviewer's words and the way to apply again in both versions", () => {
+    const letter = refusalMail({ event: "Acme Hack", dates: "March", note: "The prize is too small." });
+
+    for (const version of [letter.body, letter.html]) {
+      expect(version).toContain("The prize is too small.");
+      expect(version).toContain("https://stelhacks.xyz/organize");
+    }
   });
 });

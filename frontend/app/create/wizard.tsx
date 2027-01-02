@@ -11,7 +11,12 @@ import { ImagePicker } from "./image-picker";
 import { useWallet } from "../components/wallet-context";
 import { deploy, send, type Sent } from "../../lib/send";
 import { OFFERED_ASSETS, PRIZE_ASSETS } from "../../lib/money";
-import { feeBpsForPrize, isZone, type Suggestion } from "../../lib/organizing";
+import { feeBpsForPrize, gapsAbout, type About } from "../../lib/organizing";
+import { FIELD_RULES, REQUIRED_FIELDS, gapsIn, typedJudges, writtenIn, type Plan, type Sponsorship } from "../../lib/plan";
+import { isZone } from "../../lib/time-zone";
+import { handleFrom } from "../../lib/handles";
+import { applyToOrganize } from "../organize/actions";
+import { PlanSummary } from "../components/plan-summary";
 import {
   disordered,
   momentAt,
@@ -65,6 +70,9 @@ import { Failure } from "../components/toast";
 
 const STEPS = ["Basics", "Tracks and prizes", "Dates and judges", "Rules"] as const;
 
+/** The extra first step of an application, numbered before the form's own. */
+const ABOUT = -1;
+
 /**
  * The core wasm already uploaded to the network, from `docs/deployments.md`.
  *
@@ -93,12 +101,12 @@ const CORE_WASM = "b565f6c5296df3ec7677cab2bedee7ac44b0ba4616ef96dd515c8a5c4d43b
 export function Wizard({
   userId,
   editing = null,
-  suggested = null,
+  applying = null,
+  approved = null,
 }: {
   userId: string;
   /**
-   * The hackathon whose draft rules are being rewritten, or nothing when this
-   * is a new one.
+   * The hackathon whose draft rules are being rewritten, or nothing.
    *
    * The same form either way, because it is the same document. A separate edit
    * screen would be a second place for the rules to be described and the two
@@ -106,12 +114,24 @@ export function Wizard({
    * kind of drift nobody finds until it is permanent.
    */
   editing?: string | null;
-  /** What the approved application already answered, for the first event. */
-  suggested?: Suggestion | null;
+  /**
+   * Filling the form in to be reviewed. It asks who is applying as well, needs
+   * no wallet, and sends the answers to us instead of to the chain. `before` is
+   * a refused application to start again from.
+   */
+  applying?: { email: string | null; before: { about: About; plan: Plan | null } | null } | null;
+  /**
+   * A plan we approved, to be signed as it stands. Only its dates may move,
+   * because days pass while an application is read.
+   */
+  approved?: Plan | null;
 }) {
   const { wallet, known, wrongNetwork } = useWallet();
   const router = useRouter();
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(applying === null ? 0 : ABOUT);
+  const [about, setAbout] = useState<About>(
+    applying?.before?.about ?? { organization: "", contactEmail: applying?.email ?? "", link: "", xHandle: "" },
+  );
 
   const [asset, setAsset] = useState<string>(OFFERED_ASSETS[0].contract);
   const [tracks, setTracks] = useState<Track[]>([blankTrack()]);
@@ -131,7 +151,7 @@ export function Wizard({
   /* Whose clock the dates are written on. Changing it keeps the hours as typed
      and changes the moments they stand for. */
   const [zone, setZone] = useState(zoneHere);
-  const [dates, setDates] = useState(() => startingDates(suggested, zoneHere()));
+  const [dates, setDates] = useState(() => suggestedFrom(momentAt(Math.floor(Date.now() / 1000), zoneHere())));
   /* A week across two moves. Enough for the thing that actually happens — a
      build window slipping once because half the field asked — without turning
      a published schedule into a suggestion. */
@@ -148,7 +168,7 @@ export function Wizard({
      the rules freeze. Taking money costs a participant nothing: the prize
      table only ever grows, and every contribution lands on a position that
      was announced before they entered. */
-  const [sponsorship, setSponsorship] = useState<"closed" | "money" | "categories">("money");
+  const [sponsorship, setSponsorship] = useState<Sponsorship>("money");
 
   /* What a submission has to carry. The default is the one most events mean:
      show the code, everything else offered and nothing else demanded. */
@@ -169,10 +189,10 @@ export function Wizard({
   /* What the hackathon looks like. None of it decides anything, so none of it
      is in the constitution and none of it is frozen; it is written beside the
      contract afterwards and can be corrected. */
-  const [name, setName] = useState(suggested?.name ?? "");
+  const [name, setName] = useState("");
   const [tagline, setTagline] = useState("");
   const [description, setDescription] = useState("");
-  const [location, setLocation] = useState(suggested?.location ?? "");
+  const [location, setLocation] = useState("");
   const [tags, setTags] = useState("");
   const [logo, setLogo] = useState("");
   const [banner, setBanner] = useState("");
@@ -354,6 +374,9 @@ export function Wizard({
         setRequires(rules.requires);
         setOpenRegistration(rules.openRegistration);
         setVisibility(asVisibility(rules.visibility));
+        setSponsorship(
+          !rules.sponsorship.topUps ? "closed" : rules.sponsorship.maxNewTracks > 0 ? "categories" : "money",
+        );
 
         setTracks(
           rules.tracks.map((track) => ({
@@ -416,11 +439,28 @@ export function Wizard({
     not hold.
   */
   const kept = `stelhacks.create.draft.${userId}`;
+
+  /* Everything typed, as one value: what is kept here and what is sent to us. */
+  const plan = useMemo<Plan>(
+    () => ({
+      asset, tracks, judges, dates, zone, allowance, requires, openRegistration, visibility, sponsorship,
+      name, tagline, description, location, tags, logo, banner,
+    }),
+    [
+      asset, tracks, judges, dates, zone, allowance, requires, openRegistration, visibility, sponsorship,
+      name, tagline, description, location, tags, logo, banner,
+    ],
+  );
   const [restored, setRestored] = useState(editing !== null);
   const [pending, setPending] = useState<Partial<Kept> | null>(null);
 
   useEffect(() => {
     if (editing !== null) {
+      return;
+    }
+
+    if (approved !== null) {
+      resume(approved);
       return;
     }
 
@@ -452,7 +492,14 @@ export function Wizard({
          worth failing a page load over. */
     }
 
+    if (applying?.before?.plan != null) {
+      resume(applying.before.plan);
+    }
+
     setRestored(true);
+    /* Once, on arrival. Run again it would put back what somebody has since
+       typed over. */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, kept]);
 
   function resume(was: Partial<Kept>) {
@@ -505,6 +552,14 @@ export function Wizard({
       setOpenRegistration(was.openRegistration);
     }
 
+    if (was.sponsorship === "closed" || was.sponsorship === "money" || was.sponsorship === "categories") {
+      setSponsorship(was.sponsorship);
+    }
+
+    if (was.about !== undefined) {
+      setAbout(was.about);
+    }
+
     if (typeof was.visibility === "number") {
       setVisibility(asVisibility(was.visibility));
     }
@@ -527,97 +582,43 @@ export function Wizard({
   useEffect(() => {
     /* Not before the restore has run, or the first render would write the empty
        defaults over the draft it is about to load. */
-    if (!restored || editing !== null) {
+    if (!restored || editing !== null || approved !== null) {
       return;
     }
 
     try {
       window.localStorage.setItem(
         kept,
-        JSON.stringify({
-          asset,
-          tracks,
-          judges,
-          dates,
-          zone,
-          allowance,
-          requires,
-          openRegistration,
-          visibility,
-          name,
-          tagline,
-          description,
-          location,
-          tags,
-          logo,
-          banner,
-          savedAt: Date.now(),
-        } satisfies Kept),
+        JSON.stringify({ ...plan, about, savedAt: Date.now() } satisfies Kept),
       );
     } catch {
       /* Storage full, or refused by the browser. The form still works; it just
          stops surviving a reload. */
     }
-  }, [
-    restored,
-    editing,
-    kept,
-    asset,
-    tracks,
-    judges,
-    dates,
-    zone,
-    requires,
-    openRegistration,
-    visibility,
-    name,
-    tagline,
-    description,
-    location,
-    tags,
-    logo,
-    banner,
-  ]);
+  }, [restored, editing, approved, kept, plan, about]);
 
   /* Said as a sentence rather than only greying the button out, because a form
      this long has an off screen reason for being unsubmittable more often than
      not. */
-  const outOfOrder = disordered(dates, editing === null ? Math.floor(Date.now() / 1000) : null, zone);
-
-  /* Two names that reduce to one symbol are one track as far as the contract
-     is concerned, and the prize table built from them would carry the same
-     position twice. Caught here rather than at the lock, where the refusal
-     arrives after a deployment and a signature. */
-  const collides = new Set(priced.map((track) => track.id)).size !== priced.length;
+  const now = editing === null ? Math.floor(Date.now() / 1000) : null;
+  const outOfOrder = disordered(dates, now, zone);
 
   /*
     Everything still missing, and the step it is on.
 
-    A button that is only greyed out leaves somebody hunting through four steps
-    for the reason. Whatever refuses the creation is a line here instead, and a
-    judge whose address is mistyped is one of them: it used to be dropped
-    quietly and the hackathon created without that judge.
+    A button that is only greyed out leaves somebody hunting through the steps
+    for the reason. Whatever refuses the creation is a line here instead.
   */
-  const typedJudges = judges.map((judge) => judge.trim()).filter((judge) => judge.length > 0);
   const gaps: { step: number; what: string }[] = [
-    ...(name.trim().length === 0 ? [{ step: 0, what: "Hackathon name" }] : []),
-    ...tracks.flatMap((track, index) =>
-      missingFrom(track).map((what) => ({
-        step: 1,
-        what: tracks.length === 1 ? what : `Track ${index + 1}: ${what}`,
-      })),
-    ),
-    ...(collides ? [{ step: 1, what: "Two tracks share a name" }] : []),
+    ...(applying === null ? [] : gapsAbout(about).map((what) => ({ step: ABOUT, what }))),
+    ...gapsIn(plan, now),
     /* No rate, no creation. Guessing one would write a prize table that pays a
        number nobody agreed to, into a document that cannot be corrected. */
-    ...(priceOfOne === null || asset.length !== 56 ? [{ step: 1, what: "The prize currency could not be read" }] : []),
-    ...(outOfOrder !== null ? [{ step: 2, what: outOfOrder }] : []),
-    ...(typedJudges.length === 0
-      ? [{ step: 2, what: "At least one judge" }]
-      : typedJudges.every(isAccountAddress)
-        ? []
-        : [{ step: 2, what: "A judge address is not valid" }]),
+    ...(priceOfOne === null ? [{ step: 1, what: "The prize currency could not be read" }] : []),
   ];
+
+  const steps = applying === null ? [0, 1, 2, 3] : [ABOUT, 0, 1, 2, 3];
+  const first = steps[0]!;
 
   /* Not while the extension is pointed somewhere else. Both signatures would be
      refused by the wallet itself, and the refusal arrives looking like a fault
@@ -626,6 +627,27 @@ export function Wizard({
 
   function open(next: number) {
     setStep(next);
+    window.scrollTo({ top: 0 });
+  }
+
+  async function apply() {
+    setBusy(true);
+    setResult(null);
+
+    const sent = await applyToOrganize(about, plan).catch(() => ({
+      ok: false,
+      message: "We could not be reached. Nothing you typed is lost, please try again.",
+    }));
+
+    if (!sent.ok) {
+      setResult({ ok: false, why: sent.message ?? "", refused: false });
+      setBusy(false);
+      return;
+    }
+
+    /* Sent, so the copy here would only offer itself again next time. */
+    discard();
+    router.refresh();
     window.scrollTo({ top: 0 });
   }
 
@@ -651,7 +673,7 @@ export function Wizard({
       /* The converted table, never the typed one. The contract has no notion of
          a dollar and would read 3000 as three thousand lumens. */
       tracks: priced,
-      judges: typedJudges.map((address) => ({ address, tracks: [] })),
+      judges: typedJudges(judges).map((address) => ({ address, tracks: [] })),
       judgeQuorum: 1,
       /* Always, so prizes are never left waiting on a bench that went quiet. */
       aiStandsIn: true,
@@ -862,7 +884,7 @@ export function Wizard({
     }
   }
 
-  if (!known) {
+  if (applying === null && !known) {
     return <p className="label text-ink-faint">Checking your wallet</p>;
   }
 
@@ -870,11 +892,99 @@ export function Wizard({
     return <p className="label text-ink-faint">Reading the draft</p>;
   }
 
-  if (wallet === null) {
+  if (applying === null && wallet === null) {
     return (
       <p className="max-w-[38rem] text-[1rem] leading-relaxed text-ink-soft">
         Connect your wallet to continue. It becomes the organizer of this hackathon.
       </p>
+    );
+  }
+
+  const schedule = (
+    <>
+      <Heading>Dates</Heading>
+
+      <div className="mt-3 divide-y divide-rule-neutral">
+        <label className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
+          <span className="text-[1rem] text-ink">Time zone</span>
+
+          <ZoneSelect
+            value={zone}
+            onChange={setZone}
+            className="h-11 w-[16.5rem] max-w-full truncate ring-rule-neutral"
+          />
+        </label>
+
+        <Moment
+          label="Hackathon starts"
+          value={dates.opens}
+          onChange={(v) => setDates(withStart(dates, v))}
+        />
+
+        <Moment
+          label="Registration closes"
+          value={dates.registrationCloses}
+          onChange={(v) => setDates({ ...dates, registrationCloses: v })}
+        />
+
+        <Moment
+          label="Submissions close"
+          value={dates.submissionCloses}
+          onChange={(v) => setDates(withSubmission(dates, v))}
+        />
+
+        <Moment
+          label="Judging ends"
+          value={dates.judgingCloses}
+          onChange={(v) => setDates({ ...dates, judgingCloses: v })}
+        />
+      </div>
+
+      <p className="mt-3 text-[0.9375rem] leading-relaxed text-ink-soft">
+        Judges may finish earlier. Winners are announced and paid on the date judging ends.
+      </p>
+
+      {outOfOrder !== null && (
+        <p role="alert" className="mt-3 text-[0.9375rem] text-broken">
+          {outOfOrder}
+        </p>
+      )}
+    </>
+  );
+
+  if (approved !== null) {
+    return (
+      <div className="space-y-4">
+        <PlanSummary plan={approved} dates={false} />
+
+        <section className="max-w-full rounded-[1.25rem] bg-paper-deep p-6 ring-1 ring-rule-neutral">
+          <div className="max-w-[40rem]">{schedule}</div>
+        </section>
+
+        <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-4 rounded-[1.25rem] bg-paper px-6 py-4 shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] ring-1 ring-rule-neutral">
+          <p className="text-[0.9375rem] text-ink-soft">
+            {made === null
+              ? "Your wallet signs twice. You deposit the prizes on the next page."
+              : "The hackathon was created, but its name and artwork did not save. Add them again from the panel."}
+          </p>
+
+          {made === null ? (
+            <CommitButton disabled={!ready || busy} onClick={() => void create()}>
+              {busy ? "Signing" : "Create the hackathon"}
+            </CommitButton>
+          ) : (
+            <CommitButton href={`/manage/${made}/open`}>Carry on</CommitButton>
+          )}
+
+          {outOfOrder !== null && <p className="w-full text-[0.9375rem] text-broken">{outOfOrder} Change it above.</p>}
+
+          {wrongNetwork !== null && (
+            <p className="w-full text-[0.9375rem] text-broken">Your wallet is on another network. Switch it to continue.</p>
+          )}
+        </div>
+
+        <Failure why={result !== null && !result.ok ? result.why : null} />
+      </div>
     );
   }
 
@@ -914,7 +1024,8 @@ export function Wizard({
       )}
 
       <ol className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {STEPS.map((title, index) => {
+        {steps.map((index, at) => {
+          const title = index === ABOUT ? "About you" : STEPS[index];
           const done = gaps.every((gap) => gap.step !== index);
 
           return (
@@ -929,7 +1040,7 @@ export function Wizard({
                     : "text-ink-soft ring-1 ring-inset ring-rule-neutral hover:bg-paper-sunk"
                 }`}
               >
-                <span className="tabular">{index + 1}</span>
+                <span className="tabular">{at + 1}</span>
                 {title}
                 {done && <span aria-label="Complete" className={index === step ? "" : "text-verified"}>✓</span>}
               </button>
@@ -937,6 +1048,38 @@ export function Wizard({
           );
         })}
       </ol>
+
+      {step === ABOUT && (
+        <Columns>
+          <Field
+            label="Your name or company"
+            value={about.organization}
+            onChange={(organization) => setAbout({ ...about, organization })}
+            placeholder="Acme"
+          />
+          <Field
+            label="Contact email"
+            value={about.contactEmail}
+            onChange={(contactEmail) => setAbout({ ...about, contactEmail })}
+            placeholder="you@example.com"
+          />
+          <Field
+            label="Website (optional)"
+            value={about.link}
+            onChange={(link) => setAbout({ ...about, link })}
+            placeholder="acme.com"
+          />
+          <Field
+            label="X account (optional)"
+            value={about.xHandle}
+            onChange={(typed) =>
+              setAbout({ ...about, xHandle: /[/@]/.test(typed) ? handleFrom("x", typed) : typed })
+            }
+            placeholder="username"
+            prefix="x.com/@"
+          />
+        </Columns>
+      )}
 
       {step === 0 && (
         <Columns>
@@ -1005,53 +1148,7 @@ export function Wizard({
       {step === 2 && (
         <Columns>
           <div>
-            <Heading>Dates</Heading>
-
-            <div className="mt-3 divide-y divide-rule-neutral">
-              <label className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
-                <span className="text-[1rem] text-ink">Time zone</span>
-
-                <ZoneSelect
-                  value={zone}
-                  onChange={setZone}
-                  className="h-11 w-[16.5rem] max-w-full truncate ring-rule-neutral"
-                />
-              </label>
-
-              <Moment
-                label="Hackathon starts"
-                value={dates.opens}
-                onChange={(v) => setDates(withStart(dates, v))}
-              />
-
-              <Moment
-                label="Registration closes"
-                value={dates.registrationCloses}
-                onChange={(v) => setDates({ ...dates, registrationCloses: v })}
-              />
-
-              <Moment
-                label="Submissions close"
-                value={dates.submissionCloses}
-                onChange={(v) => setDates(withSubmission(dates, v))}
-              />
-
-              <Moment
-                label="Judging ends"
-                value={dates.judgingCloses}
-                onChange={(v) => setDates({ ...dates, judgingCloses: v })}
-              />
-            </div>
-
-            <p className="mt-3 text-[0.9375rem] leading-relaxed text-ink-soft">
-              Judges may finish earlier. Winners are announced and paid on the date judging ends.
-            </p>
-
-            {outOfOrder !== null && (
-              <p role="alert" className="mt-3 text-[0.9375rem] text-broken">
-                {outOfOrder}
-              </p>
-            )}
+            {schedule}
           </div>
 
           <div>
@@ -1127,24 +1224,26 @@ export function Wizard({
             />
           </Question>
 
-          {/* On or off. A field left off is still offered to teams as optional,
-              which is what an organizer who did not pick it means. */}
-          <Question title="What must every project include?">
-            {REQUIRED_FIELDS.map(({ field, label }) => {
-              const on = requires[field] === "required";
+          <div className="py-4">
+            <p className="text-[1rem] font-semibold text-ink">What does every project include?</p>
 
-              return (
-                <Pill
-                  key={field}
-                  on={on}
-                  onClick={() => setRequires({ ...requires, [field]: on ? "optional" : "required" })}
-                >
-                  {on && <span aria-hidden>✓ </span>}
-                  {label}
-                </Pill>
-              );
-            })}
-          </Question>
+            <div className="mt-2 divide-y divide-rule-neutral">
+              {REQUIRED_FIELDS.map(({ field, label }) => (
+                <fieldset key={field} className="grid gap-2 py-2.5 md:grid-cols-[18rem_minmax(0,1fr)] md:items-center">
+                  <legend className="sr-only">{label}</legend>
+                  <span aria-hidden className="text-[1rem] text-ink">{label}</span>
+
+                  <div className="flex flex-wrap gap-2">
+                    <Pick
+                      value={requires[field]}
+                      onChange={(rule) => setRequires({ ...requires, [field]: rule })}
+                      options={FIELD_RULES}
+                    />
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+          </div>
         </section>
       )}
 
@@ -1180,7 +1279,7 @@ export function Wizard({
       */}
       <div
         className={`sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 ${
-          step === 0
+          step <= 0
             ? ""
             : "rounded-[1.25rem] bg-paper px-6 py-4 shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] ring-1 ring-rule-neutral"
         }`}
@@ -1199,7 +1298,7 @@ export function Wizard({
         )}
 
         <div className="ml-auto flex items-center gap-2">
-          {step > 0 && made === null && (
+          {step > first && made === null && (
             <Button intent="quiet" onClick={() => open(step - 1)}>
               Back
             </Button>
@@ -1210,8 +1309,11 @@ export function Wizard({
           ) : step < STEPS.length - 1 ? (
             <CommitButton onClick={() => open(step + 1)}>Next</CommitButton>
           ) : (
-            <CommitButton disabled={!ready || busy} onClick={() => void create()}>
-              {busy ? "Signing" : inTokens ? "Save the changes" : "Create the hackathon"}
+            <CommitButton
+              disabled={busy || (applying === null ? !ready : gaps.length > 0)}
+              onClick={() => void (applying === null ? create() : apply())}
+            >
+              {applying !== null ? (busy ? "Sending" : "Send the application") : busy ? "Signing" : inTokens ? "Save the changes" : "Create the hackathon"}
             </CommitButton>
           )}
         </div>
@@ -1223,7 +1325,7 @@ export function Wizard({
           </p>
         )}
 
-        {wrongNetwork !== null && (
+        {applying === null && wrongNetwork !== null && (
           <p className="w-full text-[0.9375rem] text-broken">Your wallet is on another network. Switch it to continue.</p>
         )}
       </div>
@@ -1533,6 +1635,7 @@ function Field({
   placeholder,
   mono = false,
   valid = null,
+  prefix,
 }: {
   label: string;
   value: string;
@@ -1541,6 +1644,8 @@ function Field({
   mono?: boolean;
   /** Whether what was typed checks out. Null says nothing, for an empty field. */
   valid?: boolean | null;
+  /** The part of an address that is always the same, printed rather than typed. */
+  prefix?: string;
 }) {
   return (
     <label className="grid gap-2">
@@ -1556,7 +1661,12 @@ function Field({
           gets saved is trimmed at submit, which is where it belongs: a value is
           tidied when it is committed, not while somebody is still typing it. */}
       <span className="relative">
+        {prefix !== undefined && (
+          <span className="absolute inset-y-0 left-4 flex items-center text-[1.0625rem] font-semibold text-ink">{prefix}</span>
+        )}
+
         <input
+          style={prefix === undefined ? undefined : { paddingLeft: `calc(1.1rem + ${prefix.length * 0.6}em)` }}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
@@ -1701,33 +1811,6 @@ function closestAllowance(held: { times: number; seconds: number }): number {
 }
 
 /**
- * The dates the form opens on: the application's, or today and the usual gaps.
- *
- * Computed lazily rather than at module load, and safe from a hydration
- * mismatch because the form does not render until the wallet has been checked
- * on the client.
- */
-function startingDates(suggested: Suggestion | null, zone: string): Dates {
-  const now = Math.floor(Date.now() / 1000);
-
-  if (suggested === null || suggested.startsAt === null || suggested.startsAt < now) {
-    return suggestedFrom(momentAt(now, zone));
-  }
-
-  const dates = suggestedFrom(momentAt(suggested.startsAt, zone));
-
-  if (suggested.endsAt === null || suggested.endsAt <= suggested.startsAt) {
-    return dates;
-  }
-
-  /* A week to judge from the announced end, the same gap the suggestion has. */
-  return {
-    ...withSubmission(dates, momentAt(suggested.endsAt, zone)),
-    judgingCloses: momentAt(suggested.endsAt + 7 * 86_400, zone),
-  };
-}
-
-/**
  * A typed weight, in basis points, held inside what the track has left.
  *
  * Clamped rather than validated. A rubric has to total exactly ten thousand
@@ -1752,25 +1835,8 @@ function within(typed: string, track: Track, at: number): number {
 }
 
 /** What the form keeps on this machine between one visit and the next. */
-interface Kept {
-  asset: string;
-  tracks: Track[];
-  judges: string[];
-  dates: Dates;
-  zone: string;
-  /** An index into `EXTENSION_ALLOWANCES`, not the values themselves. */
-  allowance: number;
-  requires: SubmissionFields;
-  openRegistration: boolean;
-  /** A `ProjectVisibility` discriminant: public, participants or restricted. */
-  visibility: 0 | 1 | 2;
-  name: string;
-  tagline: string;
-  description: string;
-  location: string;
-  tags: string;
-  logo: string;
-  banner: string;
+interface Kept extends Plan {
+  about: About;
   /** When this was last written, so the offer to resume can say how old it is. */
   savedAt: number;
 }
@@ -1859,21 +1925,6 @@ function exampleFor(at: number): (typeof EXAMPLES)[number] {
   return EXAMPLES[at] ?? { name: "User experience", points: "0", look: "Is it easy to use the first time?" };
 }
 
-/**
- * The criteria somebody has started on.
- *
- * A track opens with three empty rows, and an organizer who wants two should
- * not be stopped over the one they never touched. All of them when none has
- * been touched, so the form still asks for a first one.
- */
-function writtenIn(track: Track): Track["criteria"] {
-  const started = track.criteria.filter(
-    (one) => one.id.trim() !== "" || one.weightBps > 0 || (one.description ?? "").trim() !== "",
-  );
-
-  return started.length === 0 ? track.criteria : started;
-}
-
 function blankTrack(): Track {
   return {
     id: "",
@@ -1881,33 +1932,6 @@ function blankTrack(): Track {
     prizes: [1, 2, 3].map((rank) => ({ rank, amount: "" })),
     noAwardAllowed: false,
   };
-}
-
-/** What a track still needs, in the words of its own boxes. */
-function missingFrom(track: Track): string[] {
-  const criteria = writtenIn(track);
-  const weight = criteria.reduce((sum, c) => sum + c.weightBps, 0);
-
-  return [
-    /* Names measured as the symbols they will become. A track or a criterion
-       called "!!" is a phrase with nothing in it once the contract has it. */
-    ...(symbolOf(track.id).length === 0 ? ["Track name"] : []),
-    ...(track.prizes.some((prize) => toSmallestUnit(prize.amount) <= BigInt(0)) ? ["Every prize needs an amount, or remove it"] : []),
-    ...(criteria.some((criterion) => symbolOf(criterion.id).length === 0) ? ["Criterion name"] : []),
-    /* Every criterion explained. A symbol and a weight are enough to count a
-       score and not enough to give one, and the AI review is handed nothing
-       else to read. */
-    ...(criteria.some((criterion) => (criterion.description ?? "").trim().length === 0)
-      ? ["What judges should look for"]
-      : []),
-    /* The contract refuses a criterion worth nothing and two that share a name,
-       and says only that the constitution is invalid. */
-    ...(criteria.some((criterion) => criterion.weightBps === 0) ? ["Every criterion needs points"] : []),
-    ...(new Set(criteria.map((criterion) => symbolOf(criterion.id))).size !== criteria.length
-      ? ["Two criteria share a name"]
-      : []),
-    ...(weight === WEIGHT_TOTAL_BPS ? [] : ["Points have to add up to 100"]),
-  ];
 }
 
 function ordinal(rank: number): string {
@@ -1929,14 +1953,6 @@ function format(amount: bigint): string {
     ? whole.toLocaleString("en-US")
     : `${whole.toLocaleString("en-US")}.${fraction}`;
 }
-
-const REQUIRED_FIELDS: { field: keyof SubmissionFields; label: string }[] = [
-  { field: "repository", label: "Repository" },
-  { field: "demoVideo", label: "Demo video" },
-  { field: "liveUrl", label: "Live site" },
-  { field: "pitchDeck", label: "Pitch deck" },
-  { field: "deployedContract", label: "Deployed contract" },
-];
 
 /** One question and its answers, side by side where there is room. */
 function Question({ title, children }: { title: string; children: React.ReactNode }) {

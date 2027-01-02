@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useRouter } from "next/navigation";
 
+import { PlanSummary } from "../../components/plan-summary";
 import { Button } from "../../components/primitives";
 import { FORMATS, JUDGING, type Application } from "../../../lib/organizing";
 import { answer } from "./actions";
@@ -207,6 +208,19 @@ function Row({ application, number }: { application: Application; number: number
           </a>
         )}
       </div>
+
+      {application.plan !== null && (
+        <details className="group mt-5">
+          <summary className="inline-flex h-10 cursor-pointer list-none items-center gap-2 rounded-full bg-signal-bright px-4 text-[0.9375rem] font-semibold text-ink transition-colors duration-150 ease-settle hover:bg-signal-bright/80 [&::-webkit-details-marker]:hidden">
+            <span className="group-open:hidden">See the full application</span>
+            <span className="hidden group-open:inline">Hide the application</span>
+          </summary>
+
+          <div className="mt-4">
+            <PlanSummary plan={application.plan} />
+          </div>
+        </details>
+      )}
 
       {!pending && application.decisionNote !== null && (
         <p className="mt-4 max-w-[42rem] text-[0.9375rem] leading-relaxed text-ink-soft">

@@ -9,6 +9,7 @@ import { currentUser } from "../../../lib/supabase/server";
 import { linkedToAccount, organizerOf, rememberLink } from "../../../lib/authority";
 import { signedByOrganizer } from "../../../lib/organizer";
 import { feeHonoured } from "../../../lib/organizing";
+import { claimApproval } from "../../../lib/claim";
 
 /**
  * Writing what a hackathon looks like, for the wallet the contract calls the
@@ -249,6 +250,14 @@ export async function POST(request: Request) {
     not move the page somebody bookmarked.
   */
   const fresh = (await metadataOf(body.contract)) === null;
+
+  /* A hackathon is listed only on an approval of its own. */
+  if (fresh && !(await claimApproval(user.id, body.contract))) {
+    return NextResponse.json(
+      { error: "this hackathon has no approved application" },
+      { status: 403 },
+    );
+  }
 
   if (fresh) {
     patch["contract_id"] = body.contract;

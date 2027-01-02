@@ -5,8 +5,7 @@ import { revalidatePath } from "next/cache";
 import { isTier, type Tier } from "../../../lib/organizing";
 import { serverClient } from "../../../lib/supabase/server";
 import { tellThem } from "../../../lib/notify";
-import { approvalMail } from "../../../lib/approval-mail";
-import { SITE } from "../../../lib/site";
+import { approvalMail, refusalMail } from "../../../lib/approval-mail";
 
 /**
  * Answering an application.
@@ -73,22 +72,11 @@ export async function answer(
     const written = note.trim();
     const event = String(data["event_name"]);
 
+    const about = { event, dates: String(data["event_window"]), note: written };
+
     await tellThem(
       String(data["contact_email"]),
-      verdict === "approved"
-        ? approvalMail({ event, dates: String(data["event_window"]), note: written })
-        : {
-            subject: "About your StelHacks organizer application",
-            body: [
-              `Thank you for applying with ${event}. We are not able to approve it this time.`,
-              "",
-              written,
-              "",
-              `You can apply again any time: ${SITE}/organize`,
-              "",
-              "The StelHacks team",
-            ].join("\n"),
-          },
+      verdict === "approved" ? approvalMail(about) : refusalMail(about),
     );
   }
 

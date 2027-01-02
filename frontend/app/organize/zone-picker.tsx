@@ -2,31 +2,7 @@
 
 import { useState } from "react";
 
-import { isZone } from "../../lib/organizing";
 import { offsetOf } from "../../lib/time-zone";
-
-/**
- * Whose clock the two times above are on.
- *
- * Starts on the zone the browser is in, which is right for almost everybody,
- * and says so with its offset. It can be changed for an event run somewhere
- * other than where the form is being filled in.
- */
-export function ZonePicker({ initial }: { initial: string }) {
-  const [chosen, setChosen] = useState(() => (isZone(initial) ? initial : zoneHere()));
-
-  return (
-    <label className="grid gap-2">
-      <span className="text-[0.9375rem] font-semibold text-ink">Time zone</span>
-
-      <ZoneSelect name="timeZone" value={chosen} onChange={setChosen} className="h-12 w-full ring-ink/80" />
-
-      <span className="text-[0.875rem] text-ink-soft">
-        The start and end above are in {offsetOf(chosen)} time.
-      </span>
-    </label>
-  );
-}
 
 /** The zone this browser is in. */
 export function zoneHere(): string {

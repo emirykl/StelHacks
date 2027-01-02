@@ -1,46 +1,29 @@
 import { ApplyPanel } from "../components/organizer-apply";
-import { Measure } from "../components/primitives";
+import { currentUser } from "../../lib/supabase/server";
 import { standingNow } from "../../lib/standing";
 
 /**
- * The same panel, at an address.
+ * Asking to run a hackathon, by filling in the hackathon.
  *
- * The modal is the way most people meet this, opened over the page they were
- * reading. A page is needed anyway for the two cases a modal cannot serve:
- * somebody who was sent to sign in and has to land somewhere afterwards, and
- * somebody who was sent a link to this by a colleague.
- *
- * It renders the identical component rather than its own copy of the form, so
- * the two can never end up asking for different things.
+ * The whole form rather than a few questions about it, so what we read is what
+ * will be created and nobody types it twice. The same page shows where an
+ * application that was already sent has got to.
  */
 
 export const dynamic = "force-dynamic";
 
 export default async function Organize() {
-  const standing = await standingNow();
+  const [standing, user] = await Promise.all([standingNow(), currentUser()]);
 
   return (
     <main className="flex-1">
-      <section>
-        <Measure wide className="pt-8">
-          <h1 className="text-[1.5rem] font-bold">Organizer application</h1>
-        </Measure>
-      </section>
+      <div className="mx-auto w-full max-w-[80rem] px-6 pt-8 pb-16">
+        <h1 className="text-[1.5rem] font-bold">Apply to run a hackathon</h1>
 
-      <Measure wide className="pt-6 pb-16">
-        <div className="grid items-start gap-12 lg:grid-cols-[minmax(0,48rem)_1fr]">
-          <ApplyPanel standing={standing} />
-
-          {/* The mascot from the listing, so the wide right half of the page
-              is the product's face rather than empty paper. Hidden where the
-              form already takes the whole width. */}
-          <div className="hidden lg:block">
-            <div className="sticky top-28 mx-auto aspect-[4/3] w-full max-w-[26rem] overflow-hidden">
-              <img src="/gif/cat.gif" alt="" width={440} height={330} className="size-full object-cover" />
-            </div>
-          </div>
+        <div className="mt-6">
+          <ApplyPanel standing={standing} userId={user?.id ?? null} />
         </div>
-      </Measure>
+      </div>
     </main>
   );
 }

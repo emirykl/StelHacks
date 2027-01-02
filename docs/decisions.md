@@ -696,6 +696,20 @@ no longer add to a track whose winners are known. Scoring needs a linked wallet
 rather than a signature, because a score decides nothing; selecting and answering
 are signed, because they do.
 
+## 31. An application is the whole hackathon, and one approval creates one
+
+**Decision.** An organizer fills in the full creation form, plus who they are, and
+sends it to us. Staff read all of it and approve or refuse. An approved plan is
+created as it stands by the organizer's wallet; only its dates may move. The
+approval is used up when the hackathon is listed.
+
+**Why.** Asked for on 2 January 2027. A short application approved a person rather
+than an event, and whoever held it could create anything afterwards.
+
+**What it does not stop.** The contract is open to anybody, so this decides what
+this site lists. The rules of a hackathon can also still be edited while it is a
+draft, before they are locked.
+
 ---
 
 ## Still open

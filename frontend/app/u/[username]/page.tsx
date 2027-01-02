@@ -147,7 +147,7 @@ export default async function PublicProfile({
       <Measure wide className="py-14">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
           <section>
-            {application !== null && <ApplicationProgress application={application} />}
+            {application !== null && application.contractId === null && <ApplicationProgress application={application} />}
 
             <HackathonTabs
               initial={show}

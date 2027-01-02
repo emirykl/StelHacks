@@ -7,61 +7,27 @@ import {
   columnsFrom,
   feeBpsForPrize,
   feeHonoured,
+  gapsAbout,
   handleOf,
-  suggestionFrom,
-  whatIsWrong,
+  isReady,
+  type About,
   type Application,
-  type Draft,
 } from "./organizing";
+import { PLAN } from "./plan.test-data";
 
-const draft: Draft = {
-  organization: "Acme",
-  contactEmail: "team@acme.dev",
-  link: "",
-  eventName: "Acme Hack",
-  prizeEstimate: "10000",
-  format: "online",
-  city: "",
-  xHandle: "",
-  startsAt: "2027-03-12T10:00",
-  endsAt: "2027-03-14T18:00",
-  timeZone: "Europe/Istanbul",
-  teamSize: "4",
-  soloAllowed: "",
-  judging: "judges",
-};
+const about: About = { organization: "Acme", contactEmail: "team@acme.dev", link: "", xHandle: "" };
 
-describe("organizer application format", () => {
-  /* Without it a reviewer cannot tell a weekend in a hall from a month online,
-     and has to write back to ask before deciding anything. */
-  it("refuses an application that does not say how the event is held", () => {
-    expect(whatIsWrong({ ...draft, format: "" })).not.toBeNull();
+describe("who is applying", () => {
+  it("asks for a name and an email, and for nothing else", () => {
+    expect(gapsAbout(about)).toEqual([]);
+    expect(gapsAbout({ organization: " ", contactEmail: "acme.dev", link: "", xHandle: "" })).toHaveLength(2);
   });
 
-  it("asks for a city only when somebody will be in a room", () => {
-    expect(whatIsWrong(draft)).toBeNull();
-    expect(whatIsWrong({ ...draft, format: "in_person" })).not.toBeNull();
-    expect(whatIsWrong({ ...draft, format: "hybrid", city: "Istanbul" })).toBeNull();
-  });
-
-  /* A city typed and then abandoned by switching to online would otherwise be
-     stored as if the event had one. */
-  it("drops the city of an online event", () => {
-    expect(columnsFrom({ ...draft, city: "Istanbul" }, "someone").city).toBeNull();
-  });
-});
-
-describe("organizer application details", () => {
-  /* An end before the start is a typo, and a reviewer reading it cannot tell
-     which of the two was meant. */
-  it("refuses an end that is not after the start", () => {
-    expect(whatIsWrong({ ...draft, endsAt: "2027-03-12T09:00" })).not.toBeNull();
-    expect(whatIsWrong({ ...draft, endsAt: "2027-03-12T18:00" })).toBeNull();
-  });
-
-  it("records solo entry only when the box was ticked", () => {
-    expect(columnsFrom(draft, "someone").solo_allowed).toBe(false);
-    expect(columnsFrom({ ...draft, soloAllowed: "yes" }, "someone").solo_allowed).toBe(true);
+  /* Almost nobody types the front of an address, and the column insists on it. */
+  it("takes a website without its https", () => {
+    expect(gapsAbout({ ...about, link: "acme.com" })).toEqual([]);
+    expect(columnsFrom({ ...about, link: "acme.com" }, PLAN, "someone").link).toBe("https://acme.com");
+    expect(gapsAbout({ ...about, link: "acme" })).toHaveLength(1);
   });
 
   it("reads an X username however it was typed", () => {
@@ -69,60 +35,47 @@ describe("organizer application details", () => {
     expect(handleOf("https://x.com/ada_dev")).toBe("ada_dev");
     expect(handleOf("not a handle")).toBeNull();
   });
+});
+
+describe("what an application is filed under", () => {
+  it("takes the prize from the whole prize table", () => {
+    expect(columnsFrom(about, PLAN, "someone").prize_estimate).toBe(1500);
+  });
 
   /* A time with no zone beside it is a different moment to every reader. */
   it("writes the window with its hours and its zone", () => {
-    expect(columnsFrom(draft, "someone").event_window).toBe(
-      "12 March 2027 10:00 – 14 March 2027 18:00 (GMT+3)",
-    );
-    expect(whatIsWrong({ ...draft, timeZone: "" })).not.toBeNull();
-    expect(whatIsWrong({ ...draft, timeZone: "Mars/Olympus" })).not.toBeNull();
+    expect(columnsFrom(about, PLAN, "someone").event_window).toBe("12 March 2027 10:00 – 26 March 2027 10:00 (GMT+3)");
   });
 
   /* The column refuses anything longer than eighty characters. */
   it("fits the longest window in its column", () => {
-    const longest = {
-      ...draft,
-      startsAt: "2027-09-12T10:00",
-      endsAt: "2027-09-24T18:00",
-      timeZone: "Asia/Kathmandu",
-    };
+    const dates = { ...PLAN.dates, opens: "2027-09-12T10:00", judgingCloses: "2027-09-24T18:00" };
 
-    expect(columnsFrom(longest, "someone").event_window.length).toBeLessThanOrEqual(80);
+    expect(
+      columnsFrom(about, { ...PLAN, zone: "Asia/Kathmandu", dates }, "someone").event_window.length,
+    ).toBeLessThanOrEqual(80);
   });
 
   /* Clocks go forward in Berlin on 28 March 2027, so the offset has to be the
      one in force when the event starts rather than today's. */
   it("uses the offset in force on the day", () => {
-    const berlin = { ...draft, timeZone: "Europe/Berlin", endsAt: "2027-04-02T18:00" };
+    const from = (opens: string) =>
+      columnsFrom(about, { ...PLAN, zone: "Europe/Berlin", dates: { ...PLAN.dates, opens, judgingCloses: "2027-04-20T18:00" } }, "someone").event_window;
 
-    expect(columnsFrom({ ...berlin, startsAt: "2027-03-27T10:00" }, "someone").event_window).toContain("(GMT+1)");
-    expect(columnsFrom({ ...berlin, startsAt: "2027-03-29T10:00" }, "someone").event_window).toContain("(GMT+2)");
+    expect(from("2027-03-27T10:00")).toContain("(GMT+1)");
+    expect(from("2027-03-29T10:00")).toContain("(GMT+2)");
   });
 });
 
-describe("what an application hands to the creation form", () => {
-  const sent = {
-    eventName: "Open House",
-    eventWindow: "12 March 2027 10:00 – 14 March 2027 18:00 (GMT+5:30)",
-    startsOn: "2027-03-12",
-    endsOn: "2027-03-14",
-    format: "online",
-    city: null,
-  } as Application;
+describe("which application may become a hackathon", () => {
+  const approved = { status: "approved", plan: PLAN, contractId: null } as Application;
 
-  /* The hours were typed on the applicant's clock, and the form may be opened
-     on another one, so what travels is the moment and not the digits. */
-  it("reads the moments back with the offset they were written in", () => {
-    const { startsAt, endsAt, location } = suggestionFrom(sent);
-
-    expect(startsAt).toBe(Date.parse("2027-03-12T04:30:00Z") / 1000);
-    expect(endsAt).toBe(Date.parse("2027-03-14T12:30:00Z") / 1000);
-    expect(location).toBe("Virtual");
-  });
-
-  it("offers no dates from an application that described them in words", () => {
-    expect(suggestionFrom({ ...sent, eventWindow: "Sometime in March" }).startsAt).toBeNull();
+  /* One approval used twice would be a hackathon nobody read. */
+  it("is an approved one that has not become a hackathon yet", () => {
+    expect(isReady(approved)).toBe(true);
+    expect(isReady({ ...approved, contractId: "C1" })).toBe(false);
+    expect(isReady({ ...approved, status: "pending" })).toBe(false);
+    expect(isReady({ ...approved, plan: null })).toBe(false);
   });
 });
 
